@@ -1,8 +1,8 @@
 <div align="center">
 
-[`EN` English](README.md) · [`PT` Português (BR)](README.pt-BR.md) · `ES` **Español**
+[`EN` English](../README.md) · [`PT` Português (BR)](README.pt-BR.md) · `ES` **Español** · [`AR` العربية](README.ar.md)
 
-<img src="fastlane/metadata/android/en-US/images/icon.png" alt="Ícono de la app Lightspeed" width="112" />
+<img src="../fastlane/metadata/android/en-US/images/icon.png" alt="Ícono de la app Lightspeed" width="112" />
 
 # 🚀 Lightspeed
 
@@ -39,11 +39,11 @@
 > **Otras tiendas:** También disponible en [**ShizuStore**](https://shizustore.com/apps/lightspeed) y [**Orion Store**](https://rookieenough.github.io/Orion-Data/redirect.html?id=lightspeed) *(el enlace de Orion se abre dentro de la app Orion Store, por lo que debe estar instalada)*.
 
 <p align="center">
-  <a href="#1-category-cruise"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/01_Category_Cruise_1st_jump.jpg" alt="Category Cruise" width="26%" /></a>
+  <a href="#1-category-cruise"><img src="../fastlane/metadata/android/en-US/images/phoneScreenshots/01_Category_Cruise_1st_jump.jpg" alt="Category Cruise" width="26%" /></a>
   &nbsp;&nbsp;
-  <a href="#2-cockpit"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/05_Cockpit_Hangar_main.jpg" alt="Hangar del Cockpit" width="26%" /></a>
+  <a href="#2-cockpit"><img src="../fastlane/metadata/android/en-US/images/phoneScreenshots/05_Cockpit_Hangar_main.jpg" alt="Hangar del Cockpit" width="26%" /></a>
   &nbsp;&nbsp;
-  <a href="#3-central-command"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/07_Central_Command_HUD_STRIP.jpg" alt="Comando Central" width="26%" /></a>
+  <a href="#3-central-command"><img src="../fastlane/metadata/android/en-US/images/phoneScreenshots/07_Central_Command_HUD_STRIP.jpg" alt="Comando Central" width="26%" /></a>
 </p>
 
 <a id="index"></a>
@@ -109,7 +109,7 @@ En la parte superior de Category Cruise hay un **HUD Deck** personalizable (hast
 <br>
 
 <p align="center">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/01_Category_Cruise_1st_jump.jpg" alt="Category Cruise — navegación cinética de apps con cuadrícula de íconos en vivo" width="320" />
+  <img src="../fastlane/metadata/android/en-US/images/phoneScreenshots/01_Category_Cruise_1st_jump.jpg" alt="Category Cruise — navegación cinética de apps con cuadrícula de íconos en vivo" width="320" />
 </p>
 
 <p align="center"><sub>🌠 <em>Category Cruise — navegación cinética de apps con cuadrícula de íconos en vivo</em></sub></p>
@@ -117,7 +117,7 @@ En la parte superior de Category Cruise hay un **HUD Deck** personalizable (hast
 <br>
 
 <p align="center">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/02_Category_Cruise_2nd_jump.jpg" alt="Category Cruise — navegación en el 2.º salto" width="320" />
+  <img src="../fastlane/metadata/android/en-US/images/phoneScreenshots/02_Category_Cruise_2nd_jump.jpg" alt="Category Cruise — navegación en el 2.º salto" width="320" />
 </p>
 
 <p align="center"><sub>🌠 <em>Category Cruise — navegación en el 2.º salto</em></sub></p>
@@ -125,7 +125,7 @@ En la parte superior de Category Cruise hay un **HUD Deck** personalizable (hast
 <br>
 
 <p align="center">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/03_Category_Cruise_app_launching.jpg" alt="Category Cruise — abriendo una app" width="320" />
+  <img src="../fastlane/metadata/android/en-US/images/phoneScreenshots/03_Category_Cruise_app_launching.jpg" alt="Category Cruise — abriendo una app" width="320" />
 </p>
 
 <p align="center"><sub>🌠 <em>Category Cruise — abriendo una app</em></sub></p>
@@ -152,7 +152,7 @@ El Menú de selección de acciones también incluye la propuesta distintiva de L
 <br>
 
 <p align="center">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/04_Cockpit_Gear_Sets.jpg" alt="Conjuntos de engranajes del Cockpit (elementos favoritos)" width="320" />
+  <img src="../fastlane/metadata/android/en-US/images/phoneScreenshots/04_Cockpit_Gear_Sets.jpg" alt="Conjuntos de engranajes del Cockpit (elementos favoritos)" width="320" />
 </p>
 
 <p align="center"><sub>⚙️ <em>Conjuntos de engranajes del Cockpit (elementos favoritos)</em></sub></p>
@@ -160,7 +160,7 @@ El Menú de selección de acciones también incluye la propuesta distintiva de L
 <br>
 
 <p align="center">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/05_Cockpit_Hangar_main.jpg" alt="Hangar del Cockpit — dos anillos de engranajes orbitales con controles táctiles" width="320" />
+  <img src="../fastlane/metadata/android/en-US/images/phoneScreenshots/05_Cockpit_Hangar_main.jpg" alt="Hangar del Cockpit — dos anillos de engranajes orbitales con controles táctiles" width="320" />
 </p>
 
 <p align="center"><sub>⚙️ <em>Hangar del Cockpit — dos anillos de engranajes orbitales con controles táctiles completos para expulsar, rotar y editar</em></sub></p>
@@ -168,7 +168,7 @@ El Menú de selección de acciones también incluye la propuesta distintiva de L
 <br>
 
 <p align="center">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/06_Cockpit_Hangar_edit_item.jpg" alt="Hangar del Cockpit — edición de elementos del hangar" width="320" />
+  <img src="../fastlane/metadata/android/en-US/images/phoneScreenshots/06_Cockpit_Hangar_edit_item.jpg" alt="Hangar del Cockpit — edición de elementos del hangar" width="320" />
 </p>
 
 <p align="center"><sub>⚙️ <em>Hangar del Cockpit — edición de elementos del hangar</em></sub></p>
@@ -183,7 +183,7 @@ Se puede acceder al Comando Central directamente tocando el **ícono de la app L
 <br>
 
 <p align="center">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/07_Central_Command_HUD_STRIP.jpg" alt="Comando Central — HUD Strip, área de sensores, casco y maniobras de la nave, System Override y Bóveda de Configuración" width="320" />
+  <img src="../fastlane/metadata/android/en-US/images/phoneScreenshots/07_Central_Command_HUD_STRIP.jpg" alt="Comando Central — HUD Strip, área de sensores, casco y maniobras de la nave, System Override y Bóveda de Configuración" width="320" />
 </p>
 
 <p align="center"><sub>🛰️ <em>Comando Central — HUD Strip, área de sensores, casco y maniobras de la nave, System Override y Bóveda de Configuración</em></sub></p>
@@ -191,7 +191,7 @@ Se puede acceder al Comando Central directamente tocando el **ícono de la app L
 <br>
 
 <p align="center">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/08_Central_Command_lang.jpg" alt="Comando Central — ajustes de idioma" width="320" />
+  <img src="../fastlane/metadata/android/en-US/images/phoneScreenshots/08_Central_Command_lang.jpg" alt="Comando Central — ajustes de idioma" width="320" />
 </p>
 
 <p align="center"><sub>🛰️ <em>Comando Central — ajustes de idioma</em></sub></p>
@@ -205,7 +205,7 @@ El **Deck de control de vuelo** está organizado en tres tarjetas. La primera co
 <br>
 
 <p align="center">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/09_Flight_Control_Deck_main.jpg" alt="Deck de control de vuelo — vista general" width="320" />
+  <img src="../fastlane/metadata/android/en-US/images/phoneScreenshots/09_Flight_Control_Deck_main.jpg" alt="Deck de control de vuelo — vista general" width="320" />
 </p>
 
 <p align="center"><sub>🛰️ <em>Deck de control de vuelo — vista general</em></sub></p>
@@ -213,7 +213,7 @@ El **Deck de control de vuelo** está organizado en tres tarjetas. La primera co
 <br>
 
 <p align="center">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/10_Flight_Control_Deck_theme.jpg" alt="Deck de control de vuelo — selección de tema" width="320" />
+  <img src="../fastlane/metadata/android/en-US/images/phoneScreenshots/10_Flight_Control_Deck_theme.jpg" alt="Deck de control de vuelo — selección de tema" width="320" />
 </p>
 
 <p align="center"><sub>🛰️ <em>Deck de control de vuelo — selección de tema</em></sub></p>
@@ -229,7 +229,7 @@ El **Vigía del Núcleo** también contiene una **minitarjeta/botón de Material
 <br>
 
 <p align="center">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/11_Perimeter_watch.jpg" alt="Vigía del Perímetro — monitoreo de servicios de accesibilidad" width="320" />
+  <img src="../fastlane/metadata/android/en-US/images/phoneScreenshots/11_Perimeter_watch.jpg" alt="Vigía del Perímetro — monitoreo de servicios de accesibilidad" width="320" />
 </p>
 
 <p align="center"><sub>🛰️ <em>Vigía del Perímetro — monitoreo de servicios de accesibilidad</em></sub></p>
@@ -239,7 +239,7 @@ El **Vigía del Perímetro** también contiene una **minitarjeta/botón azul cla
 <br>
 
 <p align="center">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/12_Battery_exemption_control.jpg" alt="Eximir más apps — control de exención de batería" width="320" />
+  <img src="../fastlane/metadata/android/en-US/images/phoneScreenshots/12_Battery_exemption_control.jpg" alt="Eximir más apps — control de exención de batería" width="320" />
 </p>
 
 <p align="center"><sub>🛰️ <em>Eximir más apps — control de exención de batería</em></sub></p>
@@ -647,5 +647,5 @@ El nivel **Lightspeed Infinity** es un desbloqueo único de **$1.99** en [Buy Me
 
 <sup><a href="#index">[↑ Volver al índice]</a></sup>
 
-- **Licencia**: Código disponible para uso personal y no comercial. Consulta [LICENSE](LICENSE).
-- **Créditos e inspiraciones**: Los reconocimientos detallados de inspiraciones de terceros, el espíritu de la comunidad de código abierto y los avisos obligatorios (incluida la API de Shizuku, MIT) se pueden consultar en [CREDITS.md](CREDITS.md).
+- **Licencia**: Código disponible para uso personal y no comercial. Consulta [LICENSE](../LICENSE).
+- **Créditos e inspiraciones**: Los reconocimientos detallados de inspiraciones de terceros, el espíritu de la comunidad de código abierto y los avisos obligatorios (incluida la API de Shizuku, MIT) se pueden consultar en [CREDITS.md](../CREDITS.md).

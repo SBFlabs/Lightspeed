@@ -1,0 +1,7 @@
+🛡️ v1.5.1 — Sentinel Equilibrium & Vault Continuum
+
+• Cut background wakeups via dynamic Accessibility flags & screen-off gating.
+• Restored 3rd-party widgets across Config Vault (Shizuku grantbind + 1-tap card).
+• Added 7-day cumulative battery %, corrected Vitals shortcuts & SD mount health.
+• Restored Action Picker long-press preview, Airlock & PiP HUD fixes.
+• Fixed Android 9 DisplayCutout, Hunter exit grid, Back Tap, Watchdog & Decks.

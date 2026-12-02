@@ -1,6 +1,6 @@
 <div align="center">
 
-`EN` **English** · [`PT` Português (BR)](README.pt-BR.md) · [`ES` Español](README.es.md)
+`EN` **English** · [`PT` Português (BR)](docs/README.pt-BR.md) · [`ES` Español](docs/README.es.md) · [`AR` العربية](docs/README.ar.md)
 
 <img src="fastlane/metadata/android/en-US/images/icon.png" alt="Lightspeed App Icon" width="112" />
 

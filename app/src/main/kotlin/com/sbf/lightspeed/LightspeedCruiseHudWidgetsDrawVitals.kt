@@ -100,7 +100,10 @@ internal fun LightspeedCruiseOverlay.drawBatterySystemHudWidget(
         "chart" -> {
             // Spacecraft-grade battery telemetry + capacity + health/cycles + peak/min charge + 2x2 grid
             val leftColX = bounds.left + 13f * density
-            val rightRight = bounds.right - 13f * density
+            val rightRight = bounds.right - 11f * density
+            val gridTop = bounds.top + 84f * density
+            val gridBot = bounds.bottom - 8f * density
+            val hasGrid = (gridBot - gridTop) >= 36f * density
             val batColor = when {
                 snap.levelPct <= 15 -> Color.argb((255 * alpha).toInt(), 239, 68, 68)
                 snap.levelPct <= 30 -> Color.argb((255 * alpha).toInt(), 245, 158, 11)
@@ -119,11 +122,13 @@ internal fun LightspeedCruiseOverlay.drawBatterySystemHudWidget(
             }
 
             val rightLeft = bounds.left + (bounds.width() * 0.46f)
-            // Subtle 1-tap contextual pill -> native Android Battery Usage
-            val usagePillW = 46f * density
+            // Subtle 1-tap contextual pill flush-right -> native Android Battery dashboard
+            textPaint.typeface = cockpitMonoBold
+            textPaint.textSize = 7.0f * density
+            val usagePillW = maxOf(54f * density, textPaint.measureText("BATTERY ↗") + 10f * density)
             val usagePillH = 12.5f * density
-            val usagePillRight = rightLeft - 8f * density
-            val usagePillLeft = (usagePillRight - usagePillW).coerceAtLeast(leftColX + 60f * density)
+            val usagePillRight = rightRight
+            val usagePillLeft = usagePillRight - usagePillW
             val usagePillTop = bounds.top + 30.5f * density
             vitalsBatteryBtnRect.set(usagePillLeft, usagePillTop, usagePillRight, usagePillTop + usagePillH)
             highlightPaint.style = Paint.Style.FILL
@@ -138,7 +143,7 @@ internal fun LightspeedCruiseOverlay.drawBatterySystemHudWidget(
             textPaint.textSize = 7.0f * density
             textPaint.color = accent
             val uFm = textPaint.fontMetrics
-            canvas.drawText("USAGE ↗", vitalsBatteryBtnRect.centerX(), vitalsBatteryBtnRect.centerY() - ((uFm.descent + uFm.ascent) / 2f), textPaint)
+            canvas.drawText("BATTERY ↗", vitalsBatteryBtnRect.centerX(), vitalsBatteryBtnRect.centerY() - ((uFm.descent + uFm.ascent) / 2f), textPaint)
 
             // Top Left: Battery Icon + Label + Hero % + mAh Capacity
             drawCockpitVectorIcon(canvas, if (snap.isCharging) "BOLT" else "BATTERY", leftColX + 5f * density, bounds.top + 36.5f * density, 9f * density, accent, density)
@@ -151,7 +156,7 @@ internal fun LightspeedCruiseOverlay.drawBatterySystemHudWidget(
             } else {
                 com.sbf.lightspeed.system.lsString(R.string.hud_bat_cell).ifBlank { "CELL CHARGE" }
             }
-            val maxBatLblW = (usagePillLeft - (leftColX + 14f * density) - 4f * density).coerceAtLeast(28f * density)
+            val maxBatLblW = (minOf(rightLeft, usagePillLeft) - (leftColX + 14f * density) - 6f * density).coerceAtLeast(28f * density)
             canvas.drawText(clipTextToWidth(batStateLbl, maxBatLblW), leftColX + 14f * density, bounds.top + 40f * density, textPaint)
 
             textPaint.typeface = cockpitMonoBold
@@ -161,7 +166,7 @@ internal fun LightspeedCruiseOverlay.drawBatterySystemHudWidget(
             canvas.drawText(batPctText, leftColX, bounds.top + 62f * density, textPaint)
 
             val leftColMaxW = (rightLeft - leftColX - 8f * density).coerceAtLeast(36f * density)
-            val rightColMaxW = (rightRight - rightLeft - 4f * density).coerceAtLeast(40f * density)
+            val rightColMaxW = (rightRight - rightLeft - 2f * density).coerceAtLeast(40f * density)
 
             textPaint.typeface = cockpitMonoBold
             textPaint.textSize = 9.2f * density
@@ -173,26 +178,9 @@ internal fun LightspeedCruiseOverlay.drawBatterySystemHudWidget(
                 textPaint
             )
 
-            // Top Right: Segmented Charge Bar + Health/Cycle Count + Live Wattage/Voltage
-            val healthCycleStr = if (snap.cycleCount > 0) {
-                "${snap.healthLabel} · ${LightspeedCruiseHudPods.flipDigitsIfActive("${snap.cycleCount}", seedOffset = 4)} CYC"
-            } else {
-                lsString(R.string.hud_health_prefix, if (snap.healthLabel.equals("GOOD", ignoreCase = true)) lsString(R.string.hud_health_good) else snap.healthLabel)
-            }
-            drawCockpitVectorIcon(canvas, "HEART", rightLeft + 5f * density, bounds.top + 36.5f * density, 8.5f * density, batColor, density)
-            textPaint.textAlign = Paint.Align.LEFT
-            textPaint.typeface = cockpitMonoBold
-            textPaint.textSize = 9.2f * density
-            textPaint.color = Color.WHITE
-            canvas.drawText(
-                clipTextToWidth(healthCycleStr, (rightColMaxW - 14f * density).coerceAtLeast(24f * density)),
-                rightLeft + 14f * density,
-                bounds.top + 40f * density,
-                textPaint
-            )
-
-            val barTop = bounds.top + 45f * density
-            val barBot = barTop + 8f * density
+            // Top Right: Segmented Charge Bar (below BATTERY pill) + Health/Cycle Count + 7D Avg (or Live Wattage when grid hidden)
+            val barTop = bounds.top + 47.5f * density
+            val barBot = barTop + 7.5f * density
             drawCockpitSegmentedBar(
                 canvas = canvas,
                 left = rightLeft,
@@ -206,29 +194,45 @@ internal fun LightspeedCruiseOverlay.drawBatterySystemHudWidget(
                 density = density
             )
 
+            val healthCycleStr = if (snap.cycleCount > 0) {
+                "${snap.healthLabel} · ${LightspeedCruiseHudPods.flipDigitsIfActive("${snap.cycleCount}", seedOffset = 4)} CYC"
+            } else {
+                lsString(R.string.hud_health_prefix, if (snap.healthLabel.equals("GOOD", ignoreCase = true)) lsString(R.string.hud_health_good) else snap.healthLabel)
+            }
+            drawCockpitVectorIcon(canvas, "HEART", rightLeft + 4.5f * density, bounds.top + 62f * density, 8.5f * density, batColor, density)
             textPaint.textAlign = Paint.Align.LEFT
             textPaint.typeface = cockpitMonoBold
             textPaint.textSize = 9.2f * density
-            textPaint.color = Color.argb(230, 215, 232, 255)
-            val liveWattVoltStr = LightspeedCruiseHudPods.flipDigitsIfActive(
-                "${snap.wattageStr} · ${intFmt.format(snap.voltageMv)}mV",
-                seedOffset = 5
+            textPaint.color = Color.WHITE
+            canvas.drawText(
+                clipTextToWidth(healthCycleStr, (rightColMaxW - 13.5f * density).coerceAtLeast(24f * density)),
+                rightLeft + 13.5f * density,
+                bounds.top + 65.5f * density,
+                textPaint
             )
-            canvas.drawText(clipTextToWidth(liveWattVoltStr, rightColMaxW), rightLeft, bounds.top + 65.5f * density, textPaint)
 
-            textPaint.typeface = Typeface.MONOSPACE
-            textPaint.textSize = 8.6f * density
-            textPaint.color = Color.argb(200, 195, 215, 240)
-            val avg7dStr = LightspeedCruiseHudPods.flipDigitsIfActive(
-                String.format(Locale.US, "%.1fh/D", snap.sevenDayDailyAvgHrs),
-                seedOffset = 6
-            )
-            canvas.drawText(clipTextToWidth(lsString(R.string.hud_7d_avg, avg7dStr), rightColMaxW), rightLeft, bounds.top + 77.5f * density, textPaint)
+            if (hasGrid) {
+                textPaint.typeface = Typeface.MONOSPACE
+                textPaint.textSize = 8.6f * density
+                textPaint.color = Color.argb(200, 195, 215, 240)
+                val avg7dStr = LightspeedCruiseHudPods.flipDigitsIfActive(
+                    String.format(Locale.US, "%.1fh/D", snap.sevenDayDailyAvgHrs),
+                    seedOffset = 6
+                )
+                canvas.drawText(clipTextToWidth(lsString(R.string.hud_7d_avg, avg7dStr), rightColMaxW), rightLeft, bounds.top + 76.5f * density, textPaint)
+            } else {
+                textPaint.typeface = cockpitMonoBold
+                textPaint.textSize = 9.0f * density
+                textPaint.color = Color.argb(230, 215, 232, 255)
+                val liveWattVoltStr = LightspeedCruiseHudPods.flipDigitsIfActive(
+                    "${snap.wattageStr} · ${intFmt.format(snap.voltageMv)}mV",
+                    seedOffset = 5
+                )
+                canvas.drawText(clipTextToWidth(liveWattVoltStr, rightColMaxW), rightLeft, bounds.top + 76.5f * density, textPaint)
+            }
 
             // 2x2 Real Battery Telemetry Grid in lower card space
-            val gridTop = bounds.top + 84f * density
-            val gridBot = bounds.bottom - 8f * density
-            if (gridBot - gridTop >= 36f * density) {
+            if (hasGrid) {
                 val cellW = ((rightRight - leftColX) - 7f * density) / 2f
                 val cellH = ((gridBot - gridTop) - 5f * density) / 2f
                 val thermalState = vitalsTempStateLabel(snap.tempC)
@@ -288,7 +292,7 @@ internal fun LightspeedCruiseOverlay.drawBatterySystemHudWidget(
             val mLeft = bounds.left + 13f * density
             val rightMarginRight = bounds.right - 11f * density
 
-            val batSubPillW = 54f * density
+            val batSubPillW = 48f * density
             val batSubPillH = 12.5f * density
             val batSubPillTop = bounds.top + 30.5f * density
             val batSubPillLeft = rightMarginRight - batSubPillW
@@ -359,7 +363,7 @@ internal fun LightspeedCruiseOverlay.drawBatterySystemHudWidget(
                 textPaint.textSize = 7.0f * density
                 textPaint.color = accent
                 val bFm = textPaint.fontMetrics
-                canvas.drawText("BATTERY ↗", vitalsBatteryBtnRect.centerX(), vitalsBatteryBtnRect.centerY() - ((bFm.descent + bFm.ascent) / 2f), textPaint)
+                canvas.drawText("USAGE ↗", vitalsBatteryBtnRect.centerX(), vitalsBatteryBtnRect.centerY() - ((bFm.descent + bFm.ascent) / 2f), textPaint)
                 val drainApps = LightspeedCruiseHudPods.getShizukuBatteryDrainApps(context, effectiveSpanKey)
                 val totalListH = drainApps.size * rowStep
                 val batteryAppsMaxScroll = kotlin.math.max(0f, totalListH - listH)
@@ -402,6 +406,7 @@ internal fun LightspeedCruiseOverlay.drawBatterySystemHudWidget(
                     canvas.save()
                     canvas.translate(0f, -batteryAppsScrollOffset)
 
+                    val barMaxPct = maxOf(100f, drainApps.firstOrNull()?.drainPct ?: 100f)
                     var rY = listTop + 11.5f * density
                     for (entry in drainApps) {
                         val mahStr = if (entry.drainMah >= 10f) {
@@ -435,7 +440,7 @@ internal fun LightspeedCruiseOverlay.drawBatterySystemHudWidget(
                             top = bTop,
                             right = rowRight,
                             bottom = bTop + 4.5f * density,
-                            ratio = (entry.drainPct / 100f).coerceIn(0.01f, 1f),
+                            ratio = (entry.drainPct / barMaxPct).coerceIn(0.01f, 1f),
                             segments = 14,
                             fillColor = accent,
                             bgColor = Color.argb(40, 255, 255, 255),
@@ -746,7 +751,8 @@ internal fun LightspeedCruiseOverlay.drawBatterySystemHudWidget(
             val intFree = LightspeedCruiseHudPods.formatStorageSize(snap.freeIntBytes, snap.freeIntGb)
             val intUsedPct = if (snap.totalIntBytes > 0L) ((snap.usedIntBytes * 100L) / snap.totalIntBytes).toInt().coerceIn(0, 100)
                 else if (snap.totalIntGb > 0) ((snap.usedIntGb * 100) / snap.totalIntGb).coerceIn(0, 100) else 50
-            val intColor = vitalsPctColor(intUsedPct, alpha)
+            val intFreeBytesEst = if (snap.freeIntBytes > 0L) snap.freeIntBytes else snap.freeIntGb.toLong() * 1024L * 1024L * 1024L
+            val intColor = internalStorageColor(intUsedPct, intFreeBytesEst, alpha)
 
             val ext = snap.externalStorage
             var barSectionY = gaugeTop + gaugeDiameter + 17f * density
@@ -764,20 +770,26 @@ internal fun LightspeedCruiseOverlay.drawBatterySystemHudWidget(
                 )
 
                 barSectionY += 20f * density
-                val extTot = LightspeedCruiseHudPods.formatStorageSize(ext.totalBytes, ext.totalGb)
-                val extUsed = LightspeedCruiseHudPods.formatStorageSize(ext.usedBytes, ext.usedGb)
-                val extFree = LightspeedCruiseHudPods.formatStorageSize(ext.freeBytes, ext.freeGb)
                 val extUsedPct = if (ext.totalBytes > 0L) ((ext.usedBytes * 100L) / ext.totalBytes).toInt().coerceIn(0, 100)
                     else if (ext.totalGb > 0) ((ext.usedGb * 100) / ext.totalGb).coerceIn(0, 100) else 0
-                val extColor = vitalsPctColor(extUsedPct, alpha)
+                val extColor = sdStorageColor(extUsedPct, estimateExtFreeBytes(ext), ext.healthState, alpha)
+                val sdHealthTag = sdHealthDisplayTag(ext.healthState)
+                val extLabel = if (ext.totalBytes > 0L || ext.totalGb > 0) {
+                    val extTot = LightspeedCruiseHudPods.formatStorageSize(ext.totalBytes, ext.totalGb)
+                    val extUsed = LightspeedCruiseHudPods.formatStorageSize(ext.usedBytes, ext.usedGb)
+                    val extFree = LightspeedCruiseHudPods.formatStorageSize(ext.freeBytes, ext.freeGb)
+                    if (ext.healthState != "HEALTHY") "${ext.label} [$sdHealthTag]: $extUsed/$extTot" else "${ext.label}: $extUsed/$extTot ($extFree FREE · $sdHealthTag)"
+                } else {
+                    "${ext.label} [$sdHealthTag]"
+                }
                 vitalsExtStorageBarRect.set(mLeft, barSectionY - 12f * density, mRight, barSectionY + 10f * density)
                 drawStorageProgressBar(
                     canvas = canvas,
                     left = mLeft,
                     right = mRight,
                     labelY = barSectionY,
-                    label = "${ext.label}: $extUsed/$extTot ($extFree FREE)",
-                    pct = extUsedPct,
+                    label = extLabel,
+                    pct = if (ext.totalBytes > 0L || ext.totalGb > 0) extUsedPct else if (ext.healthState == "CORRUPT") 100 else 0,
                     barColor = extColor,
                     density = density
                 )

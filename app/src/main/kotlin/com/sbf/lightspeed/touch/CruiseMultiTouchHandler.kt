@@ -330,13 +330,7 @@ internal fun LightspeedCruiseOverlay.handleSameWindowMultiTouch(
                 val activeTarget = st.secondaryWidgetTarget
                 if (activeTarget != null && ev.pointerCount > 1) {
                     // Promote Finger 2's widget interaction into pinned mode cleanly without cutting off drag/scroll.
-                    isStickyPinned = true
-                    currentLayer = CruiseLayer.GRID
-                    isCruising = false
-                    isCurrentlyTouched = false
-                    currentActiveZone = TouchZone.NONE
-                    updateMetricsDimensions()
-                    invalidate()
+                    promoteCruiseSessionToPinnedGrid()
                 } else {
                     val secIdx = if (st.secondaryPointerId != MotionEvent.INVALID_POINTER_ID) {
                         ev.findPointerIndex(st.secondaryPointerId)
@@ -467,12 +461,8 @@ private fun LightspeedCruiseOverlay.tryExecuteSecondaryCruiseTap(x: Float, y: Fl
     if (handleTopHudStripTap(x, y)) {
         st.secondaryWidgetTappedThisSession = true
         if (isVitalsModalOpen || isAlertsHistoryModalOpen || isFirewallModalOpen || isCountdownModalOpen) {
-            isStickyPinned = true
-            isCruising = false
-            currentLayer = CruiseLayer.GRID
             st.secondaryActionCommitted = true
-            updateMetricsDimensions()
-            invalidate()
+            promoteCruiseSessionToPinnedGrid()
         }
         return true
     }

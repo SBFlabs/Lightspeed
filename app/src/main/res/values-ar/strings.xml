@@ -53,7 +53,7 @@
     <string name="wel_station_command_desc">طبقة التحكم لنظام Android والإعدادات الرئيسية. افتحه من أيقونة Lightspeed، أو اسحب للأسفل متجاوزا أسفل فئة إبحار الفئات حتى تشعر باهتزاز لمسي قوي.</string>
     <string name="wel_action_title">شاهده أثناء العمل (فيديوهات ولقطات شاشة)</string>
     <string name="wel_action_body">دون حشو نصي — يبدأ ملف README على GitHub بفيديوهات عرض قصيرة ولقطات شاشة خطوة بخطوة، إضافة إلى فهرس محتويات قابل للتوسيع مع روابط عودة لتقفز مباشرة إلى ما تحتاجه.</string>
-    <string name="wel_pill_videos">فيديوهات عرض</string>
+    <string name="wel_pill_videos">فيديوهات</string>
     <string name="wel_pill_screenshots">لقطات شاشة</string>
     <string name="wel_pill_index">فهرس سريع</string>
     <string name="wel_watch_demos_title">شاهد العروض وافتح الدليل الإرشادي</string>
@@ -84,7 +84,7 @@
     <string name="wn_welcome_title">أهلا بك على متن المكوك</string>
     <string name="wn_whats_new_version">ما الجديد في Lightspeed · v%1$s</string>
     <string name="wn_welcome_subtitle">مشغّل إضافي وطبقة تحكم لنظام Android</string>
-    <string name="wn_release_tagline">🎙️ الأفق الصوتي وتكامل منصات النظام</string>
+    <string name="wn_release_tagline">🛡️ توازن الحارس واستمرارية الخزنة</string>
     <string name="wn_cd_close_welcome">إغلاق الترحيب</string>
     <string name="wn_cd_close_whats_new">إغلاق ما الجديد</string>
     <string name="wn_milestone_30d">30 يوما بسرعة الضوء</string>
@@ -95,21 +95,21 @@
     <string name="wn_dont_show_again">عدم الإظهار مجددا</string>
     <string name="wn_mission_unlocked">شكرا لتفعيل Lightspeed ∞ — أنت تساهم في بقاء Lightspeed مجانيا ودون اتصال ومتاح المصدر على GitHub.</string>
     <string name="wn_mission_locked">يفتح Lightspeed ∞ (دفعة واحدة $1.99 عبر Buy Me a Coffee · Google Pay) جميع السمات المميزة ومجموعات تروس قمرة القيادة غير المحدودة. اضغط هنا لعرض المزايا أو إدخال مفتاح.</string>
-    <string name="wn_hl_cruise_title">🎙️ منصتا الصوت والمشهد + عزل صوتي 48 kHz</string>
-    <string name="wn_hl_cruise_b1">ترقية سطح الصوت وسطح المشهد إلى أقسام رئيسية في شريط HUD مع سحب موحد للفتح وأشرطة تحكم سريعة للصوت والبصريات.</string>
-    <string name="wn_hl_cruise_b2" formatted="false">عزل الصوت البشري العصبي 2.0 يعمل باستيريو 48 kHz عبر معالج C++ محلي — ليحفظ نقاء الترددات العالية مع بوابة VAD ومحدّد ذروة ناعم، 100% دون اتصال.</string>
-    <string name="wn_hl_cruise_b3">مزامنة عتادية 1:1 مع حماية العين الأصلية في النظام بمعزل عن التعتيم الإضافي وإعادة ضبط السطوع، مع شبكات بكسلات ذكية 1x1 و2x2 و4x4.</string>
-    <string name="wn_hl_refuel_title">🌍 تعريب كامل وتخطيط مستقل لليد اليسرى / RTL</string>
-    <string name="wn_hl_refuel_b1">تعريب فصيح شامل عبر القيادة المركزية والدليل الإرشادي والوضع ثنائي اللغة ومحطة التزود بالوقود وقمرة القيادة والأدوات والسمات الـ 13.</string>
-    <string name="wn_hl_refuel_b2">مفتاح مستقل للتخطيط من اليمين لليسار / لليد اليسرى يعكس اللوحات لأي لغة مع إبقاء أجنحة الحارفات مثبتة على حواف الشاشة الفعلية.</string>
-    <string name="wn_hl_refuel_b3">ضبط ثنائي الاتجاه لعلامات الترقيم في نصائح اللوحة والتراكبات، مع مسافات أسطر تحفظ الحروف والنقاط العربية دون اقتصاص.</string>
-    <string name="wn_hl_display_title">🚀 شريط القياس الحي وشاشات Alpha-Shade</string>
-    <string name="wn_hl_display_b1" formatted="false">شريط قياس مصغّر يمرر اللمس بنسبة 100% بـ 4 أنماط (Alpha Shade، كبسولة زجاجية، وحدات معيارية، عدادات دقيقة) مع مقابض دفع صاروخية ومنتقي خطوط ومعاينة حية.</string>
-    <string name="wn_hl_display_b2">خمس شاشات HUD مميزة بلا إطار بتوهج داكن مكثّف (Sonic وSolar وChrono وThruster وTimeline Shade) فوق أي تطبيق (18 نمطاً إجمالاً).</string>
-    <string name="wn_hl_styles_title">✨ معاينات حية، اتصال مباشر وتحسينات جوهرية</string>
-    <string name="wn_hl_styles_b1">معاينات حية للتجربة قبل التفعيل لجميع سمات سطح التحكم بالطيران وأشكال تروس القمرة والمصوّبات ضمن شبكة متوازنة من 13 سمة.</string>
-    <string name="wn_hl_styles_b2">إجراء اتصال مباشر مدمج مع منتقي جهات الاتصال، وأشرطة إيماءات في صف واحد بتلاشي حواف، ومخطط تبويب بنقرتين دون تأخير، ونصائح سياقية.</string>
-    <string name="wn_hl_styles_b3">إنهاء انقطاع لمس الحارفات الجانبية ووميض شريط الأفق وتقطّع تبديل التبويبات والتقاط الواجهة لنفسها عند تغيير السمة، مع استعادة كاملة لمجموعات التروس.</string>
+    <string name="wn_hl_cruise_title">🔋 توازن الطاقة والحارس المحيطي</string>
+    <string name="wn_hl_cruise_b1">الأعلام الديناميكية لإمكانية الوصول وتخطي نوافذ PiP/الإشعارات وإيقاف الحلقات أثناء انطفاء الشاشة تقلّص الاستهلاك الخلفي دون أي تأثير على السجلات.</string>
+    <string name="wn_hl_cruise_b2">الحارس المحيطي يفحص الآن حالة تشغيل الخدمة فعليًا ويُعيد إحياء الخدمات المتوقفة مثل Bitwarden تلقائيًا.</string>
+    <string name="wn_hl_cruise_b3">غرفة الضغط الهوائي تتجاهل سحب الإشعارات وانتقالات Android 12+، بينما يتجاهل النقر الخلفي الاهتزازات الجانبية ودوران الجهاز ولمس الشاشة.</string>
+    <string name="wn_hl_refuel_title">💾 استعادة ودجات الخزنة ودقة المؤشرات</string>
+    <string name="wn_hl_refuel_b1">خزنة الإعدادات تصدّر وتستعيد ودجات الجهات الخارجية في التحليق الفئوي ومحطة التزود عبر الربط الصامت بـ Shizuku أو بطاقات الاستعادة بنقرة واحدة.</string>
+    <string name="wn_hl_refuel_b2">إحصاءات البطارية لـ 7 أيام تعرض النسبة التراكمية من كامل سعة البطارية (مطابقةً لـ One UI)، مع تصحيح اختصاري BATTERY وUSAGE للشاشات الأصلية.</string>
+    <string name="wn_hl_refuel_b3">عتبات تخزين ذكية ومؤشرات حالة صحة بطاقة SD المباشرة (سليمة، للقراءة فقط، تالفة، قيد الفحص) في شاشة المؤشرات وتبويب التخزين.</string>
+    <string name="wn_hl_display_title">🎯 معاينة القائمة وشريط القياس المصغّر</string>
+    <string name="wn_hl_display_b1">اضغط مطوّلًا على إجراءات النظام أو الاختصارات في قائمة اختيار الإجراءات لاختبارها دون تثبيت مع دعم الإطلاق المباشر وShizuku.</string>
+    <string name="wn_hl_display_b2">إصلاح تجمّد شريط القياس عند التحوّل إلى نافذة PiP العائمة واستعادة ظهوره داخل ألعاب DroidDeck.</string>
+    <string name="wn_hl_styles_title">🎛️ حالات المنصات والبكسلات وإصلاح أندرويد 9</string>
+    <string name="wn_hl_styles_b1">أزرار حية لكتم الكل وعدم الإزعاج والصامت في المنصة الصوتية، وتدوير متوازن للبكسلات الذكية ضد التطبيع، وضبط مؤقت الإيقاظ والخروج بالنقر المزدوج في محطة التزود.</string>
+    <string name="wn_hl_styles_b2">منزلقات حماية العين السلسة تعطل الوضع التكيفي في سامسونج عند تعديل الدفء يدويًا وتتزامن لحظيًا مع أزرار الإعدادات السريعة.</string>
+    <string name="wn_hl_styles_b3">إصلاح تعطل فتحة الكاميرا على أندرويد 9 في التحليق الفئوي، واستعادة شبكة التطبيقات كاملةً عند إغلاق صائد المستنزفات، وإضافة الدليل الشامل بالعربية.</string>
     <string name="wn_supporter_title_unlocked">💙 شكرا لك، داعم Lightspeed ∞</string>
     <string name="wn_supporter_title_locked">💙 ادعم التطوير المستقل</string>
     <string name="wn_supporter_body_unlocked" formatted="false">يتطلب بناء واختبار مشغّل إضافي وطبقة تحكم لنظام Android دون اتصال وقتا وعناية حقيقيين. دعمك يساعد على بقاء Lightspeed مجانيا للأبد، 100% دون اتصال، بلا إعلانات، ومتاح المصدر على GitHub.\n\nوضع نجمة على GitHub أو الانضمام إلينا في منتديات XDA (وكذلك Reddit وYouTube) يساعد الآخرين على اكتشاف Lightspeed أيضا.</string>
@@ -210,7 +210,7 @@
     <string name="gb_deflectors_au">مناطق لمس مخصصة على الحافتين اليسرى واليمنى تدعم النقر المفرد والمزدوج والسحب الاتجاهي والارتداد وإيماءات الخطوتين والتثبيت.</string>
     <string name="gb_beacon_vt">منارات المعلومات</string>
     <string name="gb_beacon_at">القياس عن بعد والمؤشرات</string>
-    <string name="gb_beacon_vl">مصفوفة قياس ثنائية القناة تجمع بين سكة الأفق (خط التقدم العلوي في منارات المعلومات) وكبسولة المدار (طبقة فتحة الكاميرا في المختبرات التجريبية).</string>
+    <string name="gb_beacon_vl">مصفوفة قياس ثنائية القناة تجمع بين سكة الأفق (خط التقدم العلوي في منارات المعلومات) وكبسولة المدار (طبقة فتحة الكاميرا في المعامل التجريبية).</string>
     <string name="gb_beacon_au">تقدم التنزيل والوسائط بالوقت الفعلي عبر شريط التقدم العلوي و/أو كبسولة الكاميرا الأمامية (في الميزات التجريبية) مع التمرير المتتابع وأزرار المشغل المصغّر.</string>
     <string name="gb_hwkeys_vt">مناورات هيكل المكوك</string>
     <string name="gb_hwkeys_at">إيماءات الأزرار الفيزيائية والهيكل</string>
@@ -458,7 +458,7 @@
     <string name="act_tactical_flyout_short">القائمة التكتيكية</string>
     <string name="act_shields_down">عباءة التخفي الرئيسية (إغلاق بارد)</string>
     <string name="act_pass_through">وضع اللمس النافذ (5ث)</string>
-    <string name="act_smart_pixels">بكسلات OLED الذكية (تبديل)</string>
+    <string name="act_smart_pixels">البكسلات الذكية (تبديل)</string>
     <string name="act_eye_care">حماية العين من الضوء الأزرق (تبديل)</string>
     <string name="act_extra_dim">تعتيم إضافي (تبديل)</string>
     <string name="act_vocal_isolation">عزل الصوت البشري العصبي (تبديل)</string>
@@ -1100,7 +1100,7 @@
     <string name="well_fullscreen">ملء الشاشة</string>
     <string name="well_notif">إشعار</string>
     <string name="well_test_2020">اختبار تذكير 20-20-20 الآن</string>
-    <string name="well_sp_hdr">بكسلات OLED الذكية</string>
+    <string name="well_sp_hdr">البكسلات الذكية</string>
     <string name="well_sp_sub">شبكة آمنة ضد احتراق البكسلات الفرعية + تجاوز المثبّت</string>
     <string name="well_mesh_dens">كثافة الشبكة</string>
     <string name="well_autodis_rec">تعطيل تلقائي عند التسجيل / البث</string>
@@ -1582,7 +1582,7 @@
     <string name="secd_hardware_gain_0_200_multi_chan" formatted="false">كسب العتاد (0..200%) وتوجيه متعدد القنوات</string>
     <string name="secd_real_time_speech_clarity_backg">وضوح الكلام الفوري وكتم أصوات الخلفية</string>
     <string name="secd_media_ring_notification_alarm">الوسائط والرنين والإشعارات والمنبه والمكالمات الصوتية والنظام</string>
-    <string name="secd_below_0_targets_extra_dim_oled" formatted="false">ما دون 0%، وخفض السطوع الإضافي، وبكسلات OLED الذكية، ومرشح الضوء الأزرق</string>
+    <string name="secd_below_0_targets_extra_dim_oled" formatted="false">ما دون 0%، وخفض السطوع الإضافي، والبكسلات الذكية، ومرشح الضوء الأزرق</string>
     <string name="secd_hardware_refresh_rate_selector">محدد معدل تحديث العتاد وقناع FPS والمعالج والحرارة وRAM والبطارية والواط لكل تطبيق</string>
     <string name="secd_mindful_delay_gate_screen_on_e">بوابة التأخير الواعي واستراحات راحة العين أثناء تشغيل الشاشة</string>
     <string name="warmup_badge_version">✦ إشعال المحرك · v%1$s</string>
@@ -1618,6 +1618,7 @@
     <string name="picker_sub_home_shortcuts">اختصارات الشاشة الرئيسية (%1$d)</string>
     <string name="picker_sub_deep_activities">الأنشطة العميقة (%1$d)</string>
     <string name="picker_shortcut_wizard_sub">معالج إنشاء الاختصارات</string>
+    <string name="picker_preview_reboot_blocked">تم تخطي إعادة التشغيل أثناء المعاينة — اضغط للتعيين</string>
     <string name="picker_sub_custom_intent">اختصار Intent مخصص</string>
     <string name="picker_sub_web_link">رابط ويب</string>
     <string name="picker_sub_home_shortcut_label">اختصار الشاشة الرئيسية</string>
@@ -1644,8 +1645,8 @@
     <string name="hud_apps_info_shizuku_line" formatted="false">• يرتب التطبيقات حسب استهلاك الطاقة الحقيقي دون شحن بالنسبة المئوية (mAh) عبر Shizuku dumpsys batterystats (دون بديل وقت الشاشة).</string>
     <string name="hud_apps_info_span_last_chg">• آخر شحن: دورة فصل الشاحن الحالية مباشرة من Android batterystats.</string>
     <string name="hud_apps_info_span_today">• اليوم: استهلاك Shizuku دون شحن المتراكم اليوم (يُملأ فورا عند أول قراءة).</string>
-    <string name="hud_apps_info_span_7d_full">• 7 أيام: سجل كامل متدرج لاستهلاك بطارية Shizuku دون شحن لمدة 7 أيام.</string>
-    <string name="hud_apps_info_span_7d_partial">• 7 أيام: %1$s من سجل استهلاك Shizuku مسجل حتى الآن (تمتلئ 7 أيام تلقائيا).</string>
+    <string name="hud_apps_info_span_7d_full" formatted="false">• 7 أيام: سجل استهلاك Shizuku التراكمي لـ 7 أيام كنسبة من السعة الكاملة للبطارية (100% = دورة شحن كاملة).</string>
+    <string name="hud_apps_info_span_7d_partial" formatted="false">• 7 أيام: %1$s من الاستهلاك التراكمي لسعة البطارية مسجل حتى الآن (تمتلئ 7 أيام تلقائيا).</string>
     <string name="bot_macro_scope_this_app">هذا التطبيق</string>
     <string name="bot_macro_scope_this_window">هذه النافذة</string>
     <string name="bot_macro_scope_global">عام</string>
@@ -2053,6 +2054,7 @@
     <string name="sdeck_state_muted">مكتوم</string>
     <string name="sdeck_state_live">حي</string>
     <string name="sdeck_state_std">عادي</string>
+    <string name="sdeck_state_vib">اهتزاز</string>
     <string name="sdeck_voice_hdr">عزل الصوت البشري &amp; كتم الضوضاء الخلفية</string>
     <string name="sdeck_preset_max">أقصى</string>
     <string name="sdeck_preset_custom">مخصّص</string>

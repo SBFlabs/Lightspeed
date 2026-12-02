@@ -77,6 +77,7 @@ object LightspeedScrollScrubEngine {
 
     private fun executeAccessibilityStepScroll(context: Context, scrollUp: Boolean): Boolean {
         val service = (context as? AccessibilityService) ?: LightspeedAccessibilityService.instance ?: return false
+        LightspeedAccessibilityFlagCoordinator.acquireTemporaryDeepScanLease(service, 3000L)
         val windows = service.windows
         val scrollableNodes = mutableListOf<AccessibilityNodeInfo>()
 

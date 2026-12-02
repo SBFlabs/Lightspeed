@@ -190,6 +190,51 @@ fun LightspeedCruiseOverlay.openCategoryCruisePinned(categoryId: String) {
     }
 }
 
+internal fun LightspeedCruiseOverlay.promoteCruiseSessionToPinnedGrid() {
+    uiHandler.removeCallbacks(neutralToCategoryRunnable)
+    if (cachedCategories.isEmpty()) {
+        cachedCategories = dataBridge.getLiveCategories()
+    }
+    if (activeCatIndex !in cachedCategories.indices ||
+        cachedCategories.getOrNull(activeCatIndex)?.id == "launcher_settings_virtual_id"
+    ) {
+        activeCatIndex = cachedCategories.indexOfLast { it.id != "launcher_settings_virtual_id" }.coerceAtLeast(0)
+    }
+    val wasNonGrid = currentLayer != CruiseLayer.GRID && currentLayer != CruiseLayer.STICKY_PIN
+    isStickyPinned = true
+    isCruising = false
+    isCurrentlyTouched = false
+    categoryScrubbingEngaged = false
+    maxVerticalDisplacement = 0f
+    currentActiveZone = TouchZone.NONE
+    currentLayer = CruiseLayer.GRID
+    updateMetricsDimensions()
+    computeHudSlotBounds()
+    updateCategoryAppWidgetView()
+    if (wasNonGrid || cachedApps.isEmpty() || placedAppsList.isEmpty()) {
+        viewportScrollOffset = 0f
+        loadActiveCategoryGrid()
+    }
+    invalidate()
+}
+
+internal fun LightspeedCruiseOverlay.restorePinnedCategoryGridAfterModalClose() {
+    if (!isStickyPinned && currentLayer != CruiseLayer.GRID && currentLayer != CruiseLayer.STICKY_PIN) return
+    if (cachedCategories.isEmpty()) {
+        cachedCategories = dataBridge.getLiveCategories()
+    }
+    if (activeCatIndex !in cachedCategories.indices ||
+        cachedCategories.getOrNull(activeCatIndex)?.id == "launcher_settings_virtual_id"
+    ) {
+        activeCatIndex = cachedCategories.indexOfLast { it.id != "launcher_settings_virtual_id" }.coerceAtLeast(0)
+    }
+    computeHudSlotBounds()
+    updateCategoryAppWidgetView()
+    if (cachedApps.isEmpty() || placedAppsList.isEmpty()) {
+        loadActiveCategoryGrid()
+    }
+}
+
 fun LightspeedCruiseOverlay.openHangarFromFlank(isLeftFlank: Boolean) {
     com.sbf.lightspeed.system.CockpitGearRepository.prewarmGearCache(context)
     uiHandler.removeCallbacks(neutralToCategoryRunnable)

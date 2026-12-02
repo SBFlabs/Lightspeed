@@ -381,7 +381,7 @@ ${lastCrashStack ?: lsString(R.string.wd_no_stack)}
                     if (checked) {
                         LightspeedWatchdogEngine.initSentinel(context)
                     } else {
-                        LightspeedWatchdogEngine.stopSentinel()
+                        LightspeedWatchdogEngine.stopSentinel(context)
                     }
                     onStateChanged()
                 }

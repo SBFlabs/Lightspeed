@@ -58,6 +58,7 @@ object LightspeedTelemetryHudOverlay {
 
     private var pollJob: Job? = null
     @Volatile private var currentForegroundPkg: String? = null
+    @Volatile private var currentRawForegroundPkg: String? = null
     @Volatile private var previewUntilUptimeMs: Long = 0L
 
     private val previewTimeoutRunnable = Runnable {
@@ -67,16 +68,29 @@ object LightspeedTelemetryHudOverlay {
 
     fun init(context: Context) {
         val fg = LightspeedAccessibilityService.lastAppPackage
-        onForegroundPackageChanged(context, fg)
+        onForegroundPackageChanged(context, fg, fg)
     }
 
-    fun onForegroundPackageChanged(context: Context, pkg: String?) {
+    fun onForegroundPackageChanged(context: Context, pkg: String?, rawPkg: String? = pkg) {
         if (!pkg.isNullOrBlank() && pkg != "com.android.systemui" && pkg != context.packageName) {
             currentForegroundPkg = pkg
         } else if (pkg == null) {
             currentForegroundPkg = null
         }
+        if (!rawPkg.isNullOrBlank() && rawPkg != "com.android.systemui" && !rawPkg.contains("systemui") && rawPkg != context.packageName) {
+            currentRawForegroundPkg = rawPkg
+        } else if (rawPkg == null) {
+            currentRawForegroundPkg = null
+        }
         mainHandler.post { evaluateVisibility(context) }
+    }
+
+    fun onScreenStateChanged(context: Context, isScreenOn: Boolean) {
+        if (!isScreenOn) {
+            mainHandler.post { detachOverlay() }
+        } else {
+            refreshState(context)
+        }
     }
 
     fun refreshState(context: Context) {
@@ -188,6 +202,11 @@ object LightspeedTelemetryHudOverlay {
             detachOverlay()
             return
         }
+        val pm = service.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+        if (pm?.isInteractive == false) {
+            detachOverlay()
+            return
+        }
         val kg = service.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
         if (kg?.isKeyguardLocked == true) {
             detachOverlay()
@@ -207,7 +226,8 @@ object LightspeedTelemetryHudOverlay {
                 return
             }
             val allowedPkgs = prefs.getStringSet(LightspeedPreferences.KEY_TELEMETRY_HUD_PACKAGES, emptySet()) ?: emptySet()
-            val activePkg = currentForegroundPkg ?: LightspeedAccessibilityService.lastAppPackage
+            val rawCandidate = currentRawForegroundPkg?.takeIf { it in allowedPkgs }
+            val activePkg = rawCandidate ?: currentForegroundPkg ?: LightspeedAccessibilityService.lastAppPackage
             if (allowedPkgs.isEmpty() || activePkg.isNullOrBlank() || activePkg !in allowedPkgs) {
                 detachOverlay()
                 return

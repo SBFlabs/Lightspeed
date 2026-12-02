@@ -106,8 +106,9 @@ object LightspeedLocaleEngine {
     /** GitHub README matching the primary language (`EN` falls back to the root `README.md`). */
     fun readmeUrl(): String {
         val file = when (_state.primary) {
-            AppLanguage.PT -> "README.pt-BR.md"
-            AppLanguage.ES -> "README.es.md"
+            AppLanguage.PT -> "docs/README.pt-BR.md"
+            AppLanguage.ES -> "docs/README.es.md"
+            AppLanguage.AR -> "docs/README.ar.md"
             else -> return "https://github.com/SBFlabs/Lightspeed#readme"
         }
         return "https://github.com/SBFlabs/Lightspeed/blob/master/$file"

@@ -55,9 +55,9 @@
     <string name="wel_station_command_desc">Tu capa de control de Android y ajustes principales. Ábrelo desde el ícono de Lightspeed o desliza hacia abajo más allá de la última categoría de Category Cruise hasta sentir una vibración fuerte.</string>
     <string name="wel_action_title">Míralo en Acción (Videos y Capturas)</string>
     <string name="wel_action_body">Sin muros de texto: el README en GitHub abre con videos cortos de demostración y capturas paso a paso, además de un índice desplegable con enlaces de regreso para ir directo a lo que necesitas.</string>
-    <string name="wel_pill_videos">Videos Demo</string>
+    <string name="wel_pill_videos">Videos</string>
     <string name="wel_pill_screenshots">Capturas</string>
-    <string name="wel_pill_index">Índice Rápido</string>
+    <string name="wel_pill_index">Índice</string>
     <string name="wel_watch_demos_title">Ver Demos y Abrir Guía</string>
     <string name="wel_watch_demos_sub">Videos de demostración, capturas e índice desplegable</string>
     <string name="wel_offline_guide_tip">¿Prefieres empezar de forma más ligera dentro de la app primero? Toca el ícono del libro en la esquina superior derecha de Comando Central en cualquier momento para ver una guía rápida sin conexión.</string>
@@ -86,7 +86,7 @@
     <string name="wn_welcome_title">Bienvenido a Bordo</string>
     <string name="wn_whats_new_version">Novedades en Lightspeed · v%1$s</string>
     <string name="wn_welcome_subtitle">Meta-lanzador y capa de control para Android</string>
-    <string name="wn_release_tagline">🎙️ Horizonte Sónico y Continuum de Decks</string>
+    <string name="wn_release_tagline">🛡️ Equilibrio Centinela y Bóveda Continua</string>
     <string name="wn_cd_close_welcome">Cerrar Bienvenida</string>
     <string name="wn_cd_close_whats_new">Cerrar Novedades</string>
     <string name="wn_milestone_30d">30 DÍAS EN LIGHTSPEED</string>
@@ -97,21 +97,21 @@
     <string name="wn_dont_show_again">No volver a mostrar esto</string>
     <string name="wn_mission_unlocked">Gracias por desbloquear Lightspeed ∞: ayudas a mantener Lightspeed gratuito, sin conexión y con código disponible en GitHub.</string>
     <string name="wn_mission_locked">Lightspeed ∞ (US$ 1.99 pago único en Buy Me a Coffee · Google Pay) desbloquea todos los temas exclusivos y conjuntos ilimitados de Cockpit. Toca aquí para ver beneficios o ingresar una clave.</string>
-    <string name="wn_hl_cruise_title">🎙️ Sonic &amp; Vista Decks + Aislamiento de Voz 48 kHz</string>
-    <string name="wn_hl_cruise_b1">Sonic Deck y Vista Deck pasan a la pestaña HUD Strip con el Continuum unificado de deslizar para abrir y barras rápidas Quick Sonic / Quick Optics.</string>
-    <string name="wn_hl_cruise_b2" formatted="false">Aislamiento de Voz Neuronal 2.0 en estéreo a 48 kHz mediante DSP C++ nativo — conserva la claridad aguda de la voz con puerta VAD y limitador suave, 100% sin conexión.</string>
-    <string name="wn_hl_cruise_b3">Sincronización 1:1 con el Cuidado Visual nativo del sistema, desacoplada de Extra Dim y del reinicio de brillo, más cuadrículas Smart Pixels 1x1, 2x2 y 4x4.</string>
-    <string name="wn_hl_refuel_title">🌍 Árabe Completo y Diseño RTL Desacoplado</string>
-    <string name="wn_hl_refuel_b1">Localización completa al árabe estándar moderno en Central Command, Guía, modo Bilingüe, Bahía de Recarga, Cockpit, widgets y los 13 temas.</string>
-    <string name="wn_hl_refuel_b2">Interruptor independiente de Diseño RTL / para Zurdos que invierte paneles en cualquier idioma manteniendo los Deflectores anclados a los bordes físicos.</string>
-    <string name="wn_hl_refuel_b3">Orden Bidi nativo de puntuación en consejos sobre Canvas y superposiciones, con tipografía árabe fluida y sin recortes.</string>
-    <string name="wn_hl_display_title">🚀 Micro-HUD de Telemetría y HUDs Alpha-Shade</string>
-    <string name="wn_hl_display_b1" formatted="false">Micro-HUD de Telemetría 100% transparente al tacto en 4 estilos (Alpha Shade, Glass Capsule, Modular Pods, Micro Gauges) con asas de propulsor doble, selector de fuente y vista previa.</string>
-    <string name="wn_hl_display_b2">Cinco HUDs de Firma Alpha-Shade sin marco (Sonic, Solar, Chrono, Thruster, Timeline Shade) con halo oscuro nítido sobre cualquier app (18 estilos en total).</string>
-    <string name="wn_hl_styles_title">✨ Vistas Previas, Llamada Directa y Pulido</string>
-    <string name="wn_hl_styles_b1">Vistas previas en vivo para probar antes de desbloquear todos los temas del Flight Control Deck, formas del Cockpit y retículas en una cuadrícula de 13 temas.</string>
-    <string name="wn_hl_styles_b2">Acción integrada de Llamada Directa con selector de contactos, rieles de chips en una fila, Blueprint de pestaña con doble toque en 0ms y consejos rotativos.</string>
-    <string name="wn_hl_styles_b3">Eliminados los cortes táctiles en Deflectores laterales, el parpadeo del Horizon Rail, los tirones entre pestañas y las autocapturas al cambiar tema, más restauración íntegra de anillos.</string>
+    <string name="wn_hl_cruise_title">🔋 Equilibrio de Energía y Guardián</string>
+    <string name="wn_hl_cruise_b1">Banderas dinámicas de Accesibilidad, filtrado de PiP/notificaciones y pausa en pantalla apagada reducen los despertares en segundo plano sin perder registros ni velocidad.</string>
+    <string name="wn_hl_cruise_b2">El Guardián del Perímetro ahora verifica el estado real del servicio enlazado y reactiva servicios atascados (como Bitwarden) automáticamente.</string>
+    <string name="wn_hl_cruise_b3">La Esclusa ignora la cortina de notificaciones y pantallas splash de Android 12+, mientras Back Tap descarta sacudidas laterales, giros del dispositivo y toques en pantalla.</string>
+    <string name="wn_hl_refuel_title">💾 Bóveda de Widgets y Salud de Almacenamiento</string>
+    <string name="wn_hl_refuel_b1">La Bóveda exporta y restaura widgets de terceros en Category Cruise y Bahía de Recarga mediante enlace silencioso con Shizuku o tarjetas de restauración en 1 toque.</string>
+    <string name="wn_hl_refuel_b2">Las estadísticas de batería de 7 días muestran el % acumulado de capacidad total (como One UI), con atajos BATTERY / USAGE corregidos hacia las pantallas nativas.</string>
+    <string name="wn_hl_refuel_b3">Umbrales inteligentes por capacidad y telemetría de salud de montaje SD (HEALTHY, READ-ONLY, CORRUPT, CHECKING) en Vitals y pestaña Almacenamiento.</string>
+    <string name="wn_hl_display_title">🎯 Vista Previa en Picker y Micro-HUD</string>
+    <string name="wn_hl_display_b1">Mantén pulsadas acciones del sistema o atajos en el Menú de Acciones para probarlos sin guardar, con contexto en primer plano y respaldo Shizuku.</string>
+    <string name="wn_hl_display_b2">Corregido el congelamiento del Micro-HUD al pasar a PiP y restaurado su renderizado dentro de juegos de DroidDeck.</string>
+    <string name="wn_hl_styles_title">🎛️ Decks, Píxeles Inteligentes y Android 9</string>
+    <string name="wn_hl_styles_b1">Controles Silenciar Todo, No Molestar y Silencio con estado en vivo, rotación uniforme anti-quemado en Píxeles Inteligentes y temporizadores fiables en Bahía de Recarga.</string>
+    <string name="wn_hl_styles_b2">Los controles fluidos de Vista Eye Care desactivan el modo adaptativo de Samsung al ajustar la calidez y se sincronizan en vivo con los Ajustes Rápidos.</string>
+    <string name="wn_hl_styles_b3">Corregido un cierre por DisplayCutout en Android 9 al abrir Category Cruise, restaurada la cuadrícula de apps al cerrar Culprit Hunter y añadida la Guía en árabe.</string>
     <string name="wn_supporter_title_unlocked">💙 Gracias, Colaborador de Lightspeed ∞</string>
     <string name="wn_supporter_title_locked">💙 Apoya el Desarrollo Independiente</string>
     <string name="wn_supporter_body_unlocked" formatted="false">Construir y probar un meta-lanzador sin conexión y capa de control para Android requiere tiempo y dedicación reales. Tu apoyo ayuda a mantener Lightspeed gratis para siempre, 100% sin conexión, sin anuncios y con código disponible en GitHub.\n\nDar una estrella en GitHub o unirte en XDA Forums (así como en Reddit y YouTube) también ayuda a que otros descubran Lightspeed.</string>
@@ -460,7 +460,7 @@
     <string name="act_tactical_flyout_short">Menú Táctico</string>
     <string name="act_shields_down">Camuflaje Maestro (Apagado en Frío)</string>
     <string name="act_pass_through">Modo Toque Directo (5s)</string>
-    <string name="act_smart_pixels">Píxeles Inteligentes OLED (Alternar)</string>
+    <string name="act_smart_pixels">Píxeles Inteligentes (Alternar)</string>
     <string name="act_eye_care">Filtro de Luz Azul (Alternar)</string>
     <string name="act_extra_dim">Atenuación Extra (Alternar)</string>
     <string name="act_vocal_isolation">Aislamiento Vocal Neural (Alternar)</string>
@@ -1102,7 +1102,7 @@
     <string name="well_fullscreen">Pantalla Completa</string>
     <string name="well_notif">Notificación</string>
     <string name="well_test_2020">Probar Recordatorio 20-20-20 Ahora</string>
-    <string name="well_sp_hdr">PÍXELES INTELIGENTES OLED</string>
+    <string name="well_sp_hdr">PÍXELES INTELIGENTES</string>
     <string name="well_sp_sub">Malla anti-burn-in de subpíxeles + omisión de instalador</string>
     <string name="well_mesh_dens">Densidad de Malla</string>
     <string name="well_autodis_rec">Desactivar al Grabar / Transmitir</string>
@@ -1584,7 +1584,7 @@
     <string name="secd_hardware_gain_0_200_multi_chan" formatted="false">Ganancia de hardware (0..200%) y enrutamiento multicanal</string>
     <string name="secd_real_time_speech_clarity_backg">Claridad del habla en tiempo real y atenuación del sonido de fondo</string>
     <string name="secd_media_ring_notification_alarm">Multimedia, Timbre, Notificación, Alarma, Llamada de Voz y Sistema</string>
-    <string name="secd_below_0_targets_extra_dim_oled" formatted="false">Metas por debajo de 0%, Atenuación Extra, Píxeles Inteligentes OLED y Filtro de Luz Azul</string>
+    <string name="secd_below_0_targets_extra_dim_oled" formatted="false">Metas por debajo de 0%, Atenuación Extra, Píxeles Inteligentes y Filtro de Luz Azul</string>
     <string name="secd_hardware_refresh_rate_selector">Selector de frecuencia de actualización y visor por app de FPS, CPU, temperatura, RAM, batería y vatios</string>
     <string name="secd_mindful_delay_gate_screen_on_e">Compuerta de retardo consciente y pausas de descanso visual con la pantalla encendida</string>
     <string name="warmup_badge_version">✦ ENCENDIDO DEL MOTOR · v%1$s</string>
@@ -1620,6 +1620,7 @@
     <string name="picker_sub_home_shortcuts">Atajos de Inicio (%1$d)</string>
     <string name="picker_sub_deep_activities">Actividades Profundas (%1$d)</string>
     <string name="picker_shortcut_wizard_sub">Asistente para Crear Atajos</string>
+    <string name="picker_preview_reboot_blocked">Reinicio omitido en vista previa — toca para asignar</string>
     <string name="picker_sub_custom_intent">Atajo de Intent Personalizado</string>
     <string name="picker_sub_web_link">Enlace Web</string>
     <string name="picker_sub_home_shortcut_label">Atajo de Inicio</string>
@@ -1646,8 +1647,8 @@
     <string name="hud_apps_info_shizuku_line" formatted="false">• Ordena las apps por el % real de consumo (mAh) desconectado vía Shizuku dumpsys batterystats (sin respaldo de tiempo en pantalla).</string>
     <string name="hud_apps_info_span_last_chg">• ÚLT CARGA: Ciclo actual desconectado directo desde batterystats de Android.</string>
     <string name="hud_apps_info_span_today">• HOY: Consumo Shizuku desconectado acumulado hoy (rellenado en la 1.ª lectura).</string>
-    <string name="hud_apps_info_span_7d_full">• 7 DÍAS: Registro completo de 7 días de consumo desconectado vía Shizuku.</string>
-    <string name="hud_apps_info_span_7d_partial">• 7 DÍAS: %1$s de historial Shizuku registrado hasta ahora (completa 7 días automáticamente).</string>
+    <string name="hud_apps_info_span_7d_full" formatted="false">• 7 DÍAS: Consumo acumulado en 7 días vía Shizuku como % de la capacidad total de batería (100% = 1 carga completa).</string>
+    <string name="hud_apps_info_span_7d_partial" formatted="false">• 7 DÍAS: %1$s de consumo acumulado de capacidad registrado hasta ahora (completa 7 días automáticamente).</string>
     <string name="bot_macro_scope_this_app">Esta App</string>
     <string name="bot_macro_scope_this_window">Esta Ventana</string>
     <string name="bot_macro_scope_global">Global</string>
@@ -2055,6 +2056,7 @@
     <string name="sdeck_state_muted">MUDO</string>
     <string name="sdeck_state_live">VIVO</string>
     <string name="sdeck_state_std">STD</string>
+    <string name="sdeck_state_vib">VIB</string>
     <string name="sdeck_voice_hdr">AISLAMIENTO DE VOZ Y ATENUADOR DE FONDO</string>
     <string name="sdeck_preset_max">MAX</string>
     <string name="sdeck_preset_custom">Personal.</string>

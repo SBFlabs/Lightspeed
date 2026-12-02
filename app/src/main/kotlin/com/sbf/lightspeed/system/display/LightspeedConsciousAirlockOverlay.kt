@@ -128,43 +128,83 @@ object LightspeedConsciousAirlockOverlay {
         activeAuthorizedSessionPkg = null
     }
 
+    fun onSystemHomeOrRecentsPressed(clearSession: Boolean = false) {
+        if (clearSession) {
+            clearAuthorizedSession()
+        }
+        if (composeView != null || pendingShowRunnable != null) {
+            trace("dismiss from system Home/Recents action (clearSession=$clearSession)")
+            dismiss()
+        }
+    }
+
+    private fun resolveTopPackageBypassingOverlay(service: AccessibilityService): String? {
+        val resumedPkg = LightspeedUsageStats.queryLatestResumedPackage(service, 3500L)
+        if (!resumedPkg.isNullOrBlank()) return resumedPkg
+        if (com.sbf.lightspeed.system.ElevatedTaskCloser.isShizukuActive) {
+            val info = try {
+                com.sbf.lightspeed.system.TaskInspector.getTopForegroundTaskInfo(service)
+            } catch (_: Exception) {
+                null
+            }
+            if (info != null) {
+                return info.packageName ?: "__launcher__"
+            }
+        }
+        return null
+    }
+
     /**
-     * Debounced auto-dismiss used on Launcher/Recents transitions so brief system overlays or
-     * in-app game update reloads never flicker Airlock off and back on repeatedly.
-     *
-     * Before actually dismissing, the gated app's window is re-checked: if it is still the topmost
-     * app window (quickstep / recents / launcher events fire briefly while the app is opening),
-     * the dismiss is skipped so the Airlock is never removed (and the app left unguarded) just
-     * because a transient system window event arrived. Bounded retries keep a genuine Home /
-     * Recents exit from ever leaving the Airlock stuck on screen.
+     * Debounced auto-dismiss used on Launcher/Recents transitions so brief system overlays,
+     * Android 12+ SplashScreen starting windows, or in-app reloads never flicker Airlock
+     * off and back on repeatedly, while genuine Home / Recents exits still dismiss cleanly.
      */
-    fun scheduleTransientDismiss(attempt: Int = 0, source: String? = null) {
+    fun scheduleTransientDismiss(
+        attempt: Int = 0,
+        confirmedFullscreenExit: Boolean = false,
+        source: String? = null
+    ) {
         if (composeView == null && pendingShowRunnable == null) return
         pendingDismissRunnable?.let { mainHandler.removeCallbacks(it) }
         val r = Runnable {
             pendingDismissRunnable = null
             val guardedPkg = showingPackage ?: pendingPackage
             val svc = com.sbf.lightspeed.LightspeedAccessibilityService.instance
-            val topPkg = if (svc != null && guardedPkg != null) {
-                try {
-                    com.sbf.lightspeed.system.bot.LightspeedBotScreenScanner
-                        .resolveUnderlyingAppWindow(svc)?.root?.packageName?.toString()
-                } catch (_: Exception) { null }
-            } else null
-            if (guardedPkg != null && topPkg == guardedPkg) {
-                // The gated app is still the topmost app window, so a Launcher/Recents/quickstep event
-                // is just system chrome flicker (gesture handle, floating overlays, animations). The
-                // Airlock belongs on screen: re-check a few times to follow animations, then keep it
-                // (never dismiss while the gated app is genuinely in front).
+            val inspection = com.sbf.lightspeed.system.bot.LightspeedBotScreenScanner.inspectTopAppWindow(svc)
+            val topPkg = inspection.packageName
+            if (guardedPkg != null && (topPkg == guardedPkg || inspection.hasUnresolvedFullscreenTopApp)) {
                 if (attempt < MAX_TRANSIENT_DISMISS_RECHECKS) {
-                    trace("transient dismiss deferred: $guardedPkg still top app window (attempt=$attempt)")
-                    scheduleTransientDismiss(attempt + 1, source)
+                    trace("transient dismiss deferred: $guardedPkg still top/splash (attempt=$attempt)")
+                    scheduleTransientDismiss(attempt + 1, confirmedFullscreenExit, source)
                 } else {
-                    trace("transient dismiss dropped: $guardedPkg stayed top app window; keeping Airlock")
+                    trace("transient dismiss dropped: $guardedPkg stayed top/splash; keeping Airlock")
                 }
-            } else {
-                trace("transient dismiss executing: guarded=$guardedPkg top=$topPkg attempt=$attempt source=$source")
+                return@Runnable
+            }
+            if (!topPkg.isNullOrBlank() && topPkg != guardedPkg) {
+                trace("transient dismiss executing: guarded=$guardedPkg confirmedTop=$topPkg attempt=$attempt source=$source")
                 dismiss()
+                return@Runnable
+            }
+            val resolvedBypassPkg = if (svc != null && guardedPkg != null) resolveTopPackageBypassingOverlay(svc) else null
+            if (guardedPkg != null && resolvedBypassPkg == guardedPkg) {
+                if (attempt < MAX_TRANSIENT_DISMISS_RECHECKS) {
+                    trace("transient dismiss deferred (bypass): $guardedPkg still resumed (attempt=$attempt)")
+                    scheduleTransientDismiss(attempt + 1, confirmedFullscreenExit, source)
+                } else {
+                    trace("transient dismiss dropped (bypass): $guardedPkg stayed resumed; keeping Airlock")
+                }
+            } else if (!resolvedBypassPkg.isNullOrBlank() && resolvedBypassPkg != guardedPkg) {
+                trace("transient dismiss executing (bypass): guarded=$guardedPkg top=$resolvedBypassPkg attempt=$attempt source=$source")
+                dismiss()
+            } else {
+                val ageMs = SystemClock.elapsedRealtime() - lastShownElapsedMs
+                if (confirmedFullscreenExit && ageMs >= 700L) {
+                    trace("transient dismiss executing (fullscreen exit): guarded=$guardedPkg ageMs=$ageMs source=$source")
+                    dismiss()
+                } else {
+                    trace("transient dismiss skipped: unresolved null top during splash/transition (confirmed=$confirmedFullscreenExit ageMs=$ageMs source=$source)")
+                }
             }
         }
         pendingDismissRunnable = r
@@ -335,8 +375,10 @@ object LightspeedConsciousAirlockOverlay {
                     WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS,
             PixelFormat.TRANSLUCENT
         ).apply {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
             @Suppress("RtlHardcoded")
             gravity = Gravity.TOP or Gravity.LEFT

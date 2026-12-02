@@ -8,6 +8,7 @@ import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import com.sbf.lightspeed.LightspeedAccessibilityService
+import com.sbf.lightspeed.destroyAppWidgetHost
 import com.sbf.lightspeed.settings.BackdropBlurModeManager
 import com.sbf.lightspeed.settings.DeckThemeManager
 import java.text.SimpleDateFormat
@@ -146,6 +147,12 @@ object LightspeedBackupEngine {
                 val arr = JSONArray()
                 manualOverrides.forEach { arr.put(it) }
                 put("manual_icon_overrides", arr)
+            }
+
+            // Export 3rd-party AppWidget provider/dimension manifest across Hosts 2048/2049/2050
+            val hostedWidgets = LightspeedHostedWidgetBackupHelper.exportHostedWidgets(context, context.defaultPrefs())
+            if (hostedWidgets.length() > 0) {
+                put("hosted_widgets", hostedWidgets)
             }
         }
 
@@ -437,6 +444,11 @@ object LightspeedBackupEngine {
                 editor.apply()
             }
 
+            // Re-allocate & silently rebind 3rd-party AppWidgets (and persist 1-tap fallbacks if needed)
+            try {
+                LightspeedHostedWidgetBackupHelper.importHostedWidgets(context, prefs, root)
+            } catch (e: Exception) { logSwallowed(TAG, "importFromJson:hostedWidgets", e) }
+
             // Restore custom shortcut icons from Base64
             // Includes shortcuts AND manually overridden app: tokens
             val iconsObject = root.optJSONObject("shortcut_icons")
@@ -483,6 +495,7 @@ object LightspeedBackupEngine {
                 com.sbf.lightspeed.system.bot.LightspeedBotEngine.stopContinuousLoop()
                 com.sbf.lightspeed.system.bot.LightspeedBotTrackpadOverlay.reload(context)
                 com.sbf.lightspeed.system.bot.LightspeedBotTrackpadOverlay.refreshMacroButtonsState()
+                com.sbf.lightspeed.widget.LightspeedWidgetHostEngine.startIfNeeded(context)
                 com.sbf.lightspeed.widget.LightspeedStackWidgetProvider.notifyUpdate(context)
                 com.sbf.lightspeed.widget.SpacePodWidgetProvider.notifyUpdate(context)
                 com.sbf.lightspeed.widget.LightspeedFolderWidgetProvider.notifyUpdate(context)
@@ -504,6 +517,7 @@ object LightspeedBackupEngine {
                             overlay.categoryGridCache.clear()
                             overlay.categoryHeightCache.clear()
                             overlay.lastLoadedCategoryId = null
+                            overlay.destroyAppWidgetHost()
                             overlay.invalidate()
                         }
                     }

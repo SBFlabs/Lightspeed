@@ -98,6 +98,7 @@ object LightspeedScrollHelper {
 
     fun scroll(context: Context, toBottom: Boolean) {
         cancelPendingSwipes()
+        LightspeedAccessibilityFlagCoordinator.acquireTemporaryDeepScanLease(context, 3000L)
         val service = (context as? AccessibilityService) ?: LightspeedAccessibilityService.instance ?: return
         val token = if (toBottom) "system:scroll_to_bottom" else "system:scroll_to_top"
         val siblingToken = if (toBottom) "system:scroll_to_top" else "system:scroll_to_bottom"

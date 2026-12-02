@@ -227,6 +227,8 @@ internal object LightspeedShizukuBatteryDrainStore {
 
     private fun rebuildCachesLocked(context: Context) {
         val pm = context.packageManager
+        val fullCapMah = LightspeedCruiseHudTelemetryPoller.resolveDesignBatteryCapacityMah(context)
+            .let { if (it > 0) it.toFloat() else 5000f }
         val lastChargeList = buildSortedEntries(pm, lastRawPkgMah, lastRawTotalMah)
 
         val todayKey = formatDayKey(System.currentTimeMillis())
@@ -245,7 +247,12 @@ internal object LightspeedShizukuBatteryDrainStore {
                 combinedPkgs[pkg] = (combinedPkgs[pkg] ?: 0f) + mah
             }
         }
-        val sevenDayList = buildSortedEntries(pm, combinedPkgs, combinedTotal)
+        val sevenDayList = buildSortedEntries(
+            pm = pm,
+            pkgMahMap = combinedPkgs,
+            totalDrainMah = combinedTotal,
+            capacityDenomMah = fullCapMah
+        )
 
         snapshot = Snapshot(
             bySpan = mapOf(
@@ -261,10 +268,16 @@ internal object LightspeedShizukuBatteryDrainStore {
     private fun buildSortedEntries(
         pm: PackageManager,
         pkgMahMap: Map<String, Float>,
-        totalDrainMah: Float
+        totalDrainMah: Float,
+        capacityDenomMah: Float? = null
     ): List<LightspeedCruiseHudPods.AppBatteryDrainEntry> {
         if (pkgMahMap.isEmpty()) return emptyList()
-        val denom = maxOf(totalDrainMah, pkgMahMap.values.sum()).coerceAtLeast(0.1f)
+        val isCumulativeCapacity = capacityDenomMah != null && capacityDenomMah > 0f
+        val denom = if (isCumulativeCapacity) {
+            capacityDenomMah!!.coerceAtLeast(100f)
+        } else {
+            maxOf(totalDrainMah, pkgMahMap.values.sum()).coerceAtLeast(0.1f)
+        }
         return pkgMahMap.entries
             .filter { it.value >= 0.05f }
             .map { (pkg, mah) ->
@@ -273,10 +286,16 @@ internal object LightspeedShizukuBatteryDrainStore {
                 } catch (_: Exception) {
                     pkg
                 }.also { pkgLabelCache[pkg] = it }
+                val rawPct = (mah / denom) * 100f
+                val drainPct = if (isCumulativeCapacity) {
+                    rawPct.coerceAtLeast(0.1f)
+                } else {
+                    rawPct.coerceIn(0.1f, 100f)
+                }
                 LightspeedCruiseHudPods.AppBatteryDrainEntry(
                     packageName = pkg,
                     label = label,
-                    drainPct = ((mah / denom) * 100f).coerceIn(0.1f, 100f),
+                    drainPct = drainPct,
                     drainMah = mah
                 )
             }

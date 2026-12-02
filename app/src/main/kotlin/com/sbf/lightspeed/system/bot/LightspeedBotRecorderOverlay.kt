@@ -459,8 +459,10 @@ object LightspeedBotRecorderOverlay {
                     WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
             @Suppress("RtlHardcoded")
             gravity = Gravity.TOP or Gravity.LEFT
@@ -469,6 +471,7 @@ object LightspeedBotRecorderOverlay {
         try {
             wm.addView(root, params)
             overlayView = root
+            com.sbf.lightspeed.system.LightspeedAccessibilityFlagCoordinator.syncFlags(service)
             LightspeedBotTrackpadOverlay.setPendingRecordingLaunch(false)
         } catch (_: Exception) {
             LightspeedBotEngine.stopRecording(context)
@@ -489,6 +492,7 @@ object LightspeedBotRecorderOverlay {
         targetsCanvasView = null
         isScopeLocked = false
         lockedScopeLabel = ""
+        com.sbf.lightspeed.system.LightspeedAccessibilityFlagCoordinator.syncFlags(LightspeedAccessibilityService.instance)
         if (restoreTrackpad) {
             LightspeedBotTrackpadOverlay.setPendingRecordingLaunch(false)
             if (!BotMacroEditorDialog.isActive) {

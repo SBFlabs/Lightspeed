@@ -195,6 +195,17 @@ class LightspeedAccessibilityService : AccessibilityService() {
             key == LightspeedPreferences.KEY_DEFLECTOR_RIGHT_ENABLED) {
             updateOverlaysVisibility()
             LightspeedFlightNotificationManager.update(this)
+            LightspeedAccessibilityFlagCoordinator.syncFlags(this)
+        }
+        if (key != null && (key == LightspeedPreferences.KEY_VOL_GESTURES_ENABLED ||
+            key == LightspeedPreferences.KEY_CUSTOM_VOLUME_HUD_ENABLED ||
+            key == LightspeedPreferences.KEY_POWER_GESTURES_ENABLED ||
+            key.startsWith("pref_key_vol_") ||
+            key.startsWith("pref_key_power_") ||
+            key.startsWith("pref_power_") ||
+            key.startsWith("pref_bot_"))
+        ) {
+            LightspeedAccessibilityFlagCoordinator.syncFlags(this)
         }
         if (key == LightspeedPreferences.KEY_FLIGHT_NOTIFICATION_ENABLED) {
             LightspeedFlightNotificationManager.update(this)
@@ -207,7 +218,9 @@ class LightspeedAccessibilityService : AccessibilityService() {
         }
         if (key == "pref_service_intentionally_stopped") {
             val isStopped = prefs.getBoolean("pref_service_intentionally_stopped", false)
-            LightspeedGuardHelper.setPaused(this, isStopped)
+            if (prefs.getBoolean(LightspeedPreferences.KEY_ACCESSIBILITY_SENTINEL_ENABLED, false)) {
+                ElevatedTaskCloser.executor.execute { LightspeedGuardHelper.setPaused(this, isStopped) }
+            }
         }
     }
 
@@ -253,6 +266,7 @@ class LightspeedAccessibilityService : AccessibilityService() {
             LightspeedPowerKeyEngine.resetPowerState()
         LightspeedWatchdogEngine.initSentinel(this)
         LightspeedOrientationManager.evaluateGravityCascade(this)
+        LightspeedAccessibilityFlagCoordinator.syncFlags(this)
         updateOverlaysVisibility()
         LightspeedFlightNotificationManager.update(this)
         com.sbf.lightspeed.system.display.LightspeedTelemetryHudOverlay.refreshState(this)
@@ -322,6 +336,7 @@ class LightspeedAccessibilityService : AccessibilityService() {
 
     override fun onKeyEvent(event: KeyEvent?): Boolean {
         if (event == null) return false
+        com.sbf.lightspeed.system.LightspeedBackTapEngine.noteTouchOrKeyActivity()
         if (!LightspeedPreferences.isMasterFlightArmed(this)) return false
         return LightspeedKeyEngine.onKeyEvent(this, event)
     }
@@ -381,7 +396,9 @@ class LightspeedAccessibilityService : AccessibilityService() {
             }
             if (!isStillEnabled) {
                 defaultPrefs().edit().putBoolean("pref_service_intentionally_stopped", true).apply()
-                LightspeedGuardHelper.setPaused(this, true)
+                if (defaultPrefs().getBoolean(LightspeedPreferences.KEY_ACCESSIBILITY_SENTINEL_ENABLED, false)) {
+                    ElevatedTaskCloser.executor.execute { LightspeedGuardHelper.setPaused(this, true) }
+                }
                 Log.i(TAG, "onDestroy: Lightspeed service removed from enabled_accessibility_services. Marked pref_service_intentionally_stopped = true")
             }
 

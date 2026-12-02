@@ -471,7 +471,7 @@ fun VistaOpticsSection(
         eyeCareTemp = syncedKelvin.toFloat()
     }
 
-    DisposableEffect(prefs) {
+    DisposableEffect(prefs, service) {
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             when (key) {
                 LightspeedPreferences.KEY_EXTRA_DIM_ENABLED -> extraDimEnabled = prefs.getBoolean(key, false)
@@ -486,7 +486,14 @@ fun VistaOpticsSection(
             }
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
-        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+        val eyeCareObserver = LightspeedEyeCareEngine.registerSystemEyeCareObserver(service) { syncedOn, syncedKelvin ->
+            eyeCareEnabled = syncedOn
+            eyeCareTemp = syncedKelvin.toFloat()
+        }
+        onDispose {
+            prefs.unregisterOnSharedPreferenceChangeListener(listener)
+            LightspeedEyeCareEngine.unregisterSystemEyeCareObserver(service, eyeCareObserver)
+        }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -374,12 +374,14 @@ object LightspeedOrientationEngine {
 
     fun isLauncherPackage(context: Context, pkg: String?): Boolean {
         if (pkg.isNullOrBlank()) return false
+        val defaultLauncher = getDefaultLauncherPackage(context)
+        if (!defaultLauncher.isNullOrBlank() && !defaultLauncher.endsWith("ResolverActivity")) {
+            return pkg == defaultLauncher || KNOWN_TRANSSION_LAUNCHERS.contains(pkg)
+        }
         if (KNOWN_TRANSSION_LAUNCHERS.contains(pkg)) return true
         if (pkg.contains("com.transsion.") && (pkg.contains("launcher", ignoreCase = true) || pkg.contains("quickstep", ignoreCase = true))) {
             return true
         }
-        val defaultLauncher = getDefaultLauncherPackage(context)
-        if (pkg == defaultLauncher) return true
         return getLauncherPackages(context).contains(pkg) || isDefaultLauncherPackage(context, pkg)
     }
 
@@ -411,13 +413,17 @@ object LightspeedOrientationEngine {
             }
             val resolveInfo = context.packageManager.resolveActivity(intent, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
             val pkg = resolveInfo?.activityInfo?.packageName
-            if (!pkg.isNullOrBlank() && pkg != "android") {
+            if (!pkg.isNullOrBlank() && pkg != "android" && !pkg.endsWith("ResolverActivity")) {
                 pkg
             } else {
-                // Fallback: check query list or known OEM installed launcher
+                // Fallback: prefer system HOME launchers before third-party console frontends
                 val list = context.packageManager.queryIntentActivities(intent, 0)
-                val candidate = list.firstOrNull { it.activityInfo?.packageName != null && it.activityInfo.packageName != "android" }?.activityInfo?.packageName
-                candidate ?: KNOWN_TRANSSION_LAUNCHERS.firstOrNull { oemPkg ->
+                val systemHome = list.firstOrNull { ri ->
+                    val p = ri.activityInfo?.packageName
+                    val isSys = (ri.activityInfo?.applicationInfo?.flags ?: 0) and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0
+                    !p.isNullOrBlank() && p != "android" && isSys
+                }?.activityInfo?.packageName
+                systemHome ?: KNOWN_TRANSSION_LAUNCHERS.firstOrNull { oemPkg ->
                     try {
                         context.packageManager.getPackageInfo(oemPkg, 0)
                         true

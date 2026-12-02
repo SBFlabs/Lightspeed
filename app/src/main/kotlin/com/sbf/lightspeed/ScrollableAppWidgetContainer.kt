@@ -12,19 +12,31 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.sbf.lightspeed.system.LightspeedHostedWidgetBackupHelper
 import com.sbf.lightspeed.ui.theme.LightspeedStyle
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -211,8 +223,12 @@ fun AppWidgetContainerView(
     onSwipeDelta: ((Float) -> Unit)? = null,
     onSwipeEnd: ((Float, Float) -> Unit)? = null
 ) {
-    key(widgetId) {
-        val appWidgetInfo = remember(widgetId) {
+    val restoreVer = LightspeedHostedWidgetBackupHelper.pendingVersion.intValue
+    val pendingRestore = remember(widgetId, restoreVer) {
+        LightspeedHostedWidgetBackupHelper.getPendingRestore(activity, widgetId)
+    }
+    key(widgetId, restoreVer) {
+        val appWidgetInfo = remember(widgetId, restoreVer) {
             try {
                 appWidgetManager.getAppWidgetInfo(widgetId)
             } catch (_: Exception) {
@@ -220,7 +236,43 @@ fun AppWidgetContainerView(
             }
         }
 
-        if (appWidgetInfo != null) {
+        if (pendingRestore != null && (appWidgetInfo == null || pendingRestore.needsConfigure)) {
+            val lsColors = LightspeedStyle.colors
+            val cardShape = RoundedCornerShape(14.dp)
+            Box(
+                modifier = modifier
+                    .clip(cardShape)
+                    .background(lsColors.dialogSurface.copy(alpha = 0.55f))
+                    .border(1.dp, lsColors.accent.copy(alpha = 0.55f), cardShape)
+                    .clickable(enabled = !isEditMode) {
+                        (activity as? LightspeedHostedWidgetBackupHelper.PendingWidgetRestoreHost)?.restorePendingWidget(pendingRestore)
+                    }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text(
+                        text = pendingRestore.label,
+                        color = lsColors.textPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = "TAP TO RESTORE WIDGET",
+                        color = lsColors.accent,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        } else if (appWidgetInfo != null) {
             BoxWithConstraints(modifier = modifier) {
                 val widthDp = maxWidth.value.roundToInt().coerceAtLeast(40)
                 val heightDp = maxHeight.value.roundToInt().coerceAtLeast(40)

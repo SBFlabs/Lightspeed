@@ -56,7 +56,7 @@
     <string name="wel_station_command_desc">Your Android control layer &amp; main settings. Open from the Lightspeed icon, or swipe down past the bottom Category Cruise category until you feel strong haptic feedback.</string>
     <string name="wel_action_title">See It in Action (Videos &amp; Screenshots)</string>
     <string name="wel_action_body">No wall of text — the GitHub README opens with short demo videos and step-by-step screenshots, plus an expandable Table of Contents index with back links so you jump straight to what you need.</string>
-    <string name="wel_pill_videos">Demo Videos</string>
+    <string name="wel_pill_videos">Videos</string>
     <string name="wel_pill_screenshots">Screenshots</string>
     <string name="wel_pill_index">Jump Index</string>
     <string name="wel_watch_demos_title">Watch Demos &amp; Open Guidebook</string>
@@ -87,7 +87,7 @@
     <string name="wn_welcome_title">Welcome Aboard</string>
     <string name="wn_whats_new_version">What\'s New in Lightspeed · v%1$s</string>
     <string name="wn_welcome_subtitle">Meta-launcher &amp; Android control layer</string>
-    <string name="wn_release_tagline">🎙️ Sonic Horizon &amp; System Deck Continuum</string>
+    <string name="wn_release_tagline">🛡️ Sentinel Equilibrium &amp; Vault Continuum</string>
     <string name="wn_cd_close_welcome">Close Welcome Aboard</string>
     <string name="wn_cd_close_whats_new">Close What\'s New</string>
     <string name="wn_milestone_30d">30 DAYS AT LIGHTSPEED</string>
@@ -98,21 +98,21 @@
     <string name="wn_dont_show_again">Don\'t show this again</string>
     <string name="wn_mission_unlocked">Thank you for unlocking Lightspeed ∞ — you help keep Lightspeed free, offline, and source-available on GitHub.</string>
     <string name="wn_mission_locked">Lightspeed ∞ ($1.99 one-time on Buy Me a Coffee · Google Pay) unlocks all signature themes &amp; unlimited Cockpit Gear sets. Tap here to view perks or enter a key.</string>
-    <string name="wn_hl_cruise_title">🎙️ Sonic &amp; Vista Decks + 48 kHz Voice Isolation</string>
-    <string name="wn_hl_cruise_b1">Sonic Deck and Vista Deck graduate onto the HUD Strip tab with a unified pull-to-open System Deck Continuum and Quick Sonic / Quick Optics strips.</string>
-    <string name="wn_hl_cruise_b2" formatted="false">Neural Voice Isolation 2.0 runs at 48 kHz stereo via native C++ DSP — preserving crisp high-frequency voice air with a smart VAD gate and soft limiter, 100% offline.</string>
-    <string name="wn_hl_cruise_b3">Pure 1:1 native hardware Eye Care sync decoupled from Extra Dim and brightness resets, plus configurable 1x1, 2x2, and 4x4 Smart Pixels grids.</string>
-    <string name="wn_hl_refuel_title">🌍 Full Arabic Localization &amp; Decoupled RTL</string>
-    <string name="wn_hl_refuel_b1">Complete Modern Standard Arabic localization across Central Command, Guidebook, Bilingual mode, Refueling Bay, Cockpit, widgets, and all 13 themes.</string>
-    <string name="wn_hl_refuel_b2">Independent RTL / Left-Handed Layout toggle mirrors UI panels for any language while keeping Deflector wings anchored to physical screen edges.</string>
-    <string name="wn_hl_refuel_b3">Native Bidi punctuation ordering across Canvas tips and overlays, plus cursive-safe Arabic typography with zero glyph clipping.</string>
-    <string name="wn_hl_display_title">🚀 Telemetry Micro-HUD &amp; Alpha-Shade HUDs</string>
-    <string name="wn_hl_display_b1" formatted="false">100% touch pass-through Telemetry Micro-HUD in 4 styles (Alpha Shade, Glass Capsule, Modular Pods, Micro Gauges) with dual rocket-thruster handles, font picker, and live preview.</string>
-    <string name="wn_hl_display_b2">Five frameless Alpha-Shade Signature HUDs (Sonic, Solar, Chrono, Thruster, Timeline Shade) floating crisp dark-halo readouts over any app (18 Scrubber HUDs total).</string>
-    <string name="wn_hl_styles_title">✨ Live Previews, Direct Call &amp; Core Polish</string>
-    <string name="wn_hl_styles_b1">Live Try-Before-You-Buy previews for all locked Flight Control Deck themes, sculpted Cockpit gear shapes, and reticle collimators in a balanced 13-theme grid.</string>
-    <string name="wn_hl_styles_b2">Built-in Direct Call system action with contact picker, single-row feathered gesture chip rails, 0ms double-tap Tab Blueprint, and window-aware rotating tips.</string>
-    <string name="wn_hl_styles_b3">Eliminated side Deflector touch drops, Horizon Rail flicker, tab-switch stutter, and theme-switch self-screenshots, plus lossless large ring-set backup restores.</string>
+    <string name="wn_hl_cruise_title">🔋 Power Equilibrium &amp; Sentinel Watchdog</string>
+    <string name="wn_hl_cruise_b1">Dynamic Accessibility flags, PiP/shade window short-circuiting, and screen-off loops sharply cut background wakeups without sacrificing history or Airlock speed.</string>
+    <string name="wn_hl_cruise_b2">Perimeter Watchdog now verifies live bound AccessibilityService state and revives stuck third-party services (like Bitwarden) automatically.</string>
+    <string name="wn_hl_cruise_b3">Astrogation Airlock ignores notification-shade pulls and Android 12+ splash transitions, while Back Tap rejects off-axis jolts, device rotation, and screen touches.</string>
+    <string name="wn_hl_refuel_title">💾 Widget Vault Restore &amp; Vitals Precision</string>
+    <string name="wn_hl_refuel_b1">Config Vault exports and restores 3rd-party widgets across Category Cruise and Refueling Bay via silent Shizuku binding or 1-tap restore cards.</string>
+    <string name="wn_hl_refuel_b2">7-Day battery stats show cumulative full-battery capacity % (matching One UI), alongside corrected BATTERY / USAGE shortcuts to native Android screens.</string>
+    <string name="wn_hl_refuel_b3">Capacity-aware Internal/SD thresholds plus live SD mount-health telemetry (HEALTHY, READ-ONLY, CORRUPT, CHECKING) across Vitals and Storage tabs.</string>
+    <string name="wn_hl_display_title">🎯 Picker Preview &amp; Telemetry Micro-HUD</string>
+    <string name="wn_hl_display_b1">Long-press System Actions or shortcuts inside the Action Selection Menu to test them without committing, using foreground launch permissions and Shizuku fallback.</string>
+    <string name="wn_hl_display_b2">Fixed fullscreen-to-PiP Telemetry Micro-HUD freezes and restored reliable overlay rendering inside DroidDeck games.</string>
+    <string name="wn_hl_styles_title">🎛️ Deck States, Smart Pixels &amp; Android 9 Fix</string>
+    <string name="wn_hl_styles_b1">Stateful Sonic Deck Mute All, DND, and Silent controls, even full-grid Smart Pixels burn-in rotation, and reliable Refueling Bay wake and double-tap exit timers.</string>
+    <string name="wn_hl_styles_b2">Smooth Vista Eye Care sliders disable Samsung adaptive warmth on manual drags and stay in live sync with system Quick Settings toggles.</string>
+    <string name="wn_hl_styles_b3">Fixed an Android 9 DisplayCutout crash in Category Cruise, restored full app grids when closing Culprit Hunter, and added Arabic Guidebook support.</string>
     <string name="wn_supporter_title_unlocked">💙 Thank You, Lightspeed ∞ Supporter</string>
     <string name="wn_supporter_title_locked">💙 Support Indie Development</string>
     <string name="wn_supporter_body_unlocked" formatted="false">Building and testing an offline meta-launcher &amp; Android control layer takes real time and care. Your support helps keep Lightspeed free forever, 100% offline, ad-free, and source-available on GitHub.\n\nStarring on GitHub or joining us on XDA Forums (as well as Reddit &amp; YouTube) helps others discover Lightspeed too.</string>
@@ -461,7 +461,7 @@
     <string name="act_tactical_flyout_short">Tactical Flyout</string>
     <string name="act_shields_down">Master Stealth Cloak (Cold Shutdown)</string>
     <string name="act_pass_through">Pass-Through Touch Mode (5s)</string>
-    <string name="act_smart_pixels">OLED Smart Pixels (Toggle)</string>
+    <string name="act_smart_pixels">Smart Pixels (Toggle)</string>
     <string name="act_eye_care">Eye Care Blue Light (Toggle)</string>
     <string name="act_extra_dim">Extra Dim (Toggle)</string>
     <string name="act_vocal_isolation">Neural Vocal Isolation (Toggle)</string>
@@ -1103,7 +1103,7 @@
     <string name="well_fullscreen">Full-Screen</string>
     <string name="well_notif">Notification</string>
     <string name="well_test_2020">Test 20-20-20 Reminder Now</string>
-    <string name="well_sp_hdr">OLED SMART PIXELS</string>
+    <string name="well_sp_hdr">SMART PIXELS</string>
     <string name="well_sp_sub">Subpixel burn-in safe mesh + installer bypass</string>
     <string name="well_mesh_dens">Mesh Density</string>
     <string name="well_autodis_rec">Auto-Disable on Record / Cast</string>
@@ -1585,7 +1585,7 @@
     <string name="secd_hardware_gain_0_200_multi_chan" formatted="false">Hardware gain (0..200%) &amp; multi-channel routing</string>
     <string name="secd_real_time_speech_clarity_backg">Real-time speech clarity &amp; background sound muffle</string>
     <string name="secd_media_ring_notification_alarm">Media, Ring, Notification, Alarm, Voice Call &amp; System</string>
-    <string name="secd_below_0_targets_extra_dim_oled" formatted="false">Below 0% targets, Extra Dim, OLED Smart Pixels &amp; Blue Light Filter</string>
+    <string name="secd_below_0_targets_extra_dim_oled" formatted="false">Below 0% targets, Extra Dim, Smart Pixels &amp; Blue Light Filter</string>
     <string name="secd_hardware_refresh_rate_selector">Hardware refresh rate selector &amp; per-app FPS, CPU, Temp, RAM, Battery, Watts visor</string>
     <string name="secd_mindful_delay_gate_screen_on_e">Mindful delay gate &amp; screen-on eye rest breaks</string>
     <string name="warmup_badge_version">✦ ENGINE IGNITION · v%1$s</string>
@@ -1621,6 +1621,7 @@
     <string name="picker_sub_home_shortcuts">Home Shortcuts (%1$d)</string>
     <string name="picker_sub_deep_activities">Deep Activities (%1$d)</string>
     <string name="picker_shortcut_wizard_sub">Shortcut Creator Wizard</string>
+    <string name="picker_preview_reboot_blocked">Reboot skipped in preview — tap to assign</string>
     <string name="picker_sub_custom_intent">Custom Intent Shortcut</string>
     <string name="picker_sub_web_link">Web Link</string>
     <string name="picker_sub_home_shortcut_label">Home Shortcut</string>
@@ -1647,8 +1648,8 @@
     <string name="hud_apps_info_shizuku_line" formatted="false">• Ranks apps by real unplugged % power drain (mAh) via Shizuku dumpsys batterystats (no screen-time fallback).</string>
     <string name="hud_apps_info_span_last_chg">• LAST CHG: Current unplug cycle directly from Android batterystats.</string>
     <string name="hud_apps_info_span_today">• TODAY: Shizuku unplugged drain accumulated today (seeded immediately on first read).</string>
-    <string name="hud_apps_info_span_7d_full">• 7-DAY: Full 7-day rolling Shizuku unplugged battery drain log.</string>
-    <string name="hud_apps_info_span_7d_partial">• 7-DAY: %1$s of Shizuku drain history logged so far (7 days fills automatically).</string>
+    <string name="hud_apps_info_span_7d_full" formatted="false">• 7-DAY: Full 7-day cumulative Shizuku drain as % of full battery capacity (100% = 1 full charge).</string>
+    <string name="hud_apps_info_span_7d_partial" formatted="false">• 7-DAY: %1$s of Shizuku cumulative capacity drain logged so far (7 days fills automatically).</string>
     <string name="bot_macro_scope_this_app">This App</string>
     <string name="bot_macro_scope_this_window">This Window</string>
     <string name="bot_macro_scope_global">Global</string>
@@ -2056,6 +2057,7 @@
     <string name="sdeck_state_muted">MUTED</string>
     <string name="sdeck_state_live">LIVE</string>
     <string name="sdeck_state_std">STD</string>
+    <string name="sdeck_state_vib">VIB</string>
     <string name="sdeck_voice_hdr">VOICE ISOLATION &amp; BACKGROUND MUFFLER</string>
     <string name="sdeck_preset_max">MAX</string>
     <string name="sdeck_preset_custom">Custom</string>

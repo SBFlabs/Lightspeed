@@ -339,12 +339,23 @@ private fun UnifiedSystemDeckBody(
     var lastUnmutedMediaVol by remember {
         mutableFloatStateOf(if (mediaVol > 0f) mediaVol else 0.45f)
     }
-    var isSilent by remember {
-        mutableStateOf(
-            try { audioManager.ringerMode == AudioManager.RINGER_MODE_SILENT } catch (_: Exception) { false }
+    var ringerMode by remember {
+        mutableIntStateOf(
+            try { audioManager.ringerMode } catch (_: Exception) { AudioManager.RINGER_MODE_NORMAL }
         )
     }
+    var streamSyncEpoch by remember { mutableIntStateOf(0) }
     var appResetEpoch by remember { mutableIntStateOf(0) }
+
+    fun syncAudioStatesFromSystem() {
+        val max = try { audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).toFloat().coerceAtLeast(1f) } catch (_: Exception) { 15f }
+        val cur = try { audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() } catch (_: Exception) { 0f }
+        val nextVol = (cur / max).coerceIn(0f, 1f)
+        if (nextVol > 0.001f) lastUnmutedMediaVol = nextVol
+        mediaVol = nextVol
+        ringerMode = try { audioManager.ringerMode } catch (_: Exception) { AudioManager.RINGER_MODE_NORMAL }
+        streamSyncEpoch++
+    }
 
     Column(
         modifier = Modifier
@@ -469,7 +480,7 @@ private fun UnifiedSystemDeckBody(
                 snapshot = snapshot,
                 voiceOn = voiceOn,
                 isMuted = mediaVol <= 0.001f,
-                isSilent = isSilent,
+                ringerMode = ringerMode,
                 onToggleVoice = {
                     val next = !voiceOn
                     voiceOn = next
@@ -483,36 +494,35 @@ private fun UnifiedSystemDeckBody(
                             val restore = lastUnmutedMediaVol.coerceIn(0.1f, 1f)
                             val targetStep = kotlin.math.round(restore * max).toInt().coerceAtLeast(1)
                             audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, targetStep, 0)
-                            mediaVol = targetStep.toFloat() / max
                         } else {
                             lastUnmutedMediaVol = mediaVol
                             audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0)
-                            mediaVol = 0f
                         }
                     } catch (_: Exception) {}
+                    syncAudioStatesFromSystem()
                 },
                 onToggleSilent = {
                     try {
                         val nm = service.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                        val currentlySilentOrVib = ringerMode != AudioManager.RINGER_MODE_NORMAL
                         if (nm != null && nm.isNotificationPolicyAccessGranted) {
-                            val nextSilent = !isSilent
-                            audioManager.ringerMode = if (nextSilent) {
-                                AudioManager.RINGER_MODE_SILENT
-                            } else {
+                            audioManager.ringerMode = if (currentlySilentOrVib) {
                                 AudioManager.RINGER_MODE_NORMAL
+                            } else {
+                                AudioManager.RINGER_MODE_SILENT
                             }
-                            isSilent = audioManager.ringerMode == AudioManager.RINGER_MODE_SILENT
+                        } else if (ElevatedTaskCloser.isShizukuActive) {
+                            val targetMode = if (currentlySilentOrVib) "NORMAL" else "SILENT"
+                            ElevatedTaskCloser.execShizuku("cmd audio set-ringer-mode $targetMode")?.waitFor()
                         } else {
-                            audioManager.ringerMode = if (audioManager.ringerMode == AudioManager.RINGER_MODE_SILENT ||
-                                audioManager.ringerMode == AudioManager.RINGER_MODE_VIBRATE
-                            ) {
+                            audioManager.ringerMode = if (currentlySilentOrVib) {
                                 AudioManager.RINGER_MODE_NORMAL
                             } else {
                                 AudioManager.RINGER_MODE_VIBRATE
                             }
-                            isSilent = audioManager.ringerMode != AudioManager.RINGER_MODE_NORMAL
                         }
                     } catch (_: Exception) {}
+                    syncAudioStatesFromSystem()
                 }
             )
             sonicOrder.forEach { secId ->
@@ -562,15 +572,13 @@ private fun UnifiedSystemDeckBody(
                             audioManager = audioManager,
                             snapshot = snapshot,
                             mediaVol = mediaVol,
+                            lastUnmutedMediaVol = lastUnmutedMediaVol,
+                            streamSyncEpoch = streamSyncEpoch,
                             onMediaVolChange = { next ->
                                 if (next > 0.001f) lastUnmutedMediaVol = next
                                 mediaVol = next
                             },
-                            onAllMuted = {
-                                if (mediaVol > 0.001f) lastUnmutedMediaVol = mediaVol
-                                try { audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0) } catch (_: Exception) {}
-                                mediaVol = 0f
-                            },
+                            onStreamsMutated = { syncAudioStatesFromSystem() },
                             onAppsReset = { appResetEpoch += 1 }
                         )
                     }

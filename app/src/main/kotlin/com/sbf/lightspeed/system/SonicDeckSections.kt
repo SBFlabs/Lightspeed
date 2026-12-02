@@ -342,8 +342,10 @@ internal fun SonicMasterStreamsSection(
     audioManager: AudioManager,
     snapshot: DeckThemeSnapshot,
     mediaVol: Float,
+    lastUnmutedMediaVol: Float,
+    streamSyncEpoch: Int,
     onMediaVolChange: (Float) -> Unit,
-    onAllMuted: () -> Unit,
+    onStreamsMutated: () -> Unit,
     onAppsReset: () -> Unit
 ) {
     val tint = Color(snapshot.effectiveTintArgb.toInt())
@@ -355,10 +357,59 @@ internal fun SonicMasterStreamsSection(
         return (cur / max).coerceIn(0f, 1f)
     }
 
+    fun readDndActive(): Boolean {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        if (nm != null && nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL) return true
+        return try {
+            android.provider.Settings.Global.getInt(context.contentResolver, "zen_mode", 0) != 0
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     var ringVol by remember { mutableFloatStateOf(readStreamRatio(AudioManager.STREAM_RING, 7f)) }
     var notifVol by remember { mutableFloatStateOf(readStreamRatio(AudioManager.STREAM_NOTIFICATION, 7f)) }
     var alarmVol by remember { mutableFloatStateOf(readStreamRatio(AudioManager.STREAM_ALARM, 7f)) }
     var callVol by remember { mutableFloatStateOf(readStreamRatio(AudioManager.STREAM_VOICE_CALL, 7f)) }
+    var lastUnmutedRingVol by remember { mutableFloatStateOf(if (ringVol > 0.001f) ringVol else 0.7f) }
+    var lastUnmutedNotifVol by remember { mutableFloatStateOf(if (notifVol > 0.001f) notifVol else 0.7f) }
+    var isDndActive by remember { mutableStateOf(readDndActive()) }
+
+    fun refreshAllStreams() {
+        val nextMedia = readStreamRatio(AudioManager.STREAM_MUSIC, 15f)
+        onMediaVolChange(nextMedia)
+        val nextRing = readStreamRatio(AudioManager.STREAM_RING, 7f)
+        if (nextRing > 0.001f) lastUnmutedRingVol = nextRing
+        ringVol = nextRing
+        val nextNotif = readStreamRatio(AudioManager.STREAM_NOTIFICATION, 7f)
+        if (nextNotif > 0.001f) lastUnmutedNotifVol = nextNotif
+        notifVol = nextNotif
+        alarmVol = readStreamRatio(AudioManager.STREAM_ALARM, 7f)
+        callVol = readStreamRatio(AudioManager.STREAM_VOICE_CALL, 7f)
+        isDndActive = readDndActive()
+    }
+
+    LaunchedEffect(streamSyncEpoch) {
+        refreshAllStreams()
+    }
+
+    DisposableEffect(context) {
+        val cr = context.contentResolver
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        val observer = object : android.database.ContentObserver(handler) {
+            override fun onChange(selfChange: Boolean) {
+                isDndActive = readDndActive()
+            }
+        }
+        try {
+            cr.registerContentObserver(android.provider.Settings.Global.getUriFor("zen_mode"), false, observer)
+        } catch (_: Exception) {}
+        onDispose {
+            try { cr.unregisterContentObserver(observer) } catch (_: Exception) {}
+        }
+    }
+
+    val isAllMuted = mediaVol <= 0.001f && ringVol <= 0.001f && notifVol <= 0.001f
 
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -415,21 +466,48 @@ internal fun SonicMasterStreamsSection(
         ) {
             DeckSubChip(
                 text = lsString(R.string.sdeck_btn_mute_all),
-                isActive = false,
+                isActive = isAllMuted,
                 snapshot = snapshot,
                 modifier = Modifier.weight(1f),
                 onClick = {
-                    onAllMuted()
-                    try { audioManager.setStreamVolume(AudioManager.STREAM_RING, 0, 0) } catch (_: Exception) {}
-                    try { audioManager.setStreamVolume(AudioManager.STREAM_NOTIFICATION, 0, 0) } catch (_: Exception) {}
-                    ringVol = 0f
-                    notifVol = 0f
+                    val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                    if (isAllMuted) {
+                        val mMax = try { audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) } catch (_: Exception) { 15 }
+                        val rMax = try { audioManager.getStreamMaxVolume(AudioManager.STREAM_RING).coerceAtLeast(1) } catch (_: Exception) { 7 }
+                        val nMax = try { audioManager.getStreamMaxVolume(AudioManager.STREAM_NOTIFICATION).coerceAtLeast(1) } catch (_: Exception) { 7 }
+                        val targetM = kotlin.math.round(lastUnmutedMediaVol.coerceIn(0.1f, 1f) * mMax).toInt().coerceAtLeast(1)
+                        val targetR = kotlin.math.round(lastUnmutedRingVol.coerceIn(0.1f, 1f) * rMax).toInt().coerceAtLeast(1)
+                        val targetN = kotlin.math.round(lastUnmutedNotifVol.coerceIn(0.1f, 1f) * nMax).toInt().coerceAtLeast(1)
+                        if (nm?.isNotificationPolicyAccessGranted == true) {
+                            try { audioManager.ringerMode = AudioManager.RINGER_MODE_NORMAL } catch (_: Exception) {}
+                        } else if (ElevatedTaskCloser.isShizukuActive) {
+                            ElevatedTaskCloser.execShizuku("cmd audio set-ringer-mode NORMAL")?.waitFor()
+                        } else {
+                            try { audioManager.ringerMode = AudioManager.RINGER_MODE_NORMAL } catch (_: Exception) {}
+                        }
+                        try { audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, targetM, 0) } catch (_: Exception) {}
+                        try { audioManager.setStreamVolume(AudioManager.STREAM_RING, targetR, 0) } catch (_: Exception) {}
+                        try { audioManager.setStreamVolume(AudioManager.STREAM_NOTIFICATION, targetN, 0) } catch (_: Exception) {}
+                    } else {
+                        if (ringVol > 0.001f) lastUnmutedRingVol = ringVol
+                        if (notifVol > 0.001f) lastUnmutedNotifVol = notifVol
+                        try { audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0) } catch (_: Exception) {}
+                        try { audioManager.setStreamVolume(AudioManager.STREAM_RING, 0, 0) } catch (_: Exception) {}
+                        try { audioManager.setStreamVolume(AudioManager.STREAM_NOTIFICATION, 0, 0) } catch (_: Exception) {}
+                        val rLeft = try { audioManager.getStreamVolume(AudioManager.STREAM_RING) } catch (_: Exception) { 0 }
+                        val nLeft = try { audioManager.getStreamVolume(AudioManager.STREAM_NOTIFICATION) } catch (_: Exception) { 0 }
+                        if ((rLeft > 0 || nLeft > 0) && ElevatedTaskCloser.isShizukuActive) {
+                            ElevatedTaskCloser.execShizuku("cmd audio set-ringer-mode SILENT")?.waitFor()
+                        }
+                    }
+                    refreshAllStreams()
+                    onStreamsMutated()
                 }
             )
 
             DeckSubChip(
                 text = lsString(R.string.sdeck_btn_dnd),
-                isActive = false,
+                isActive = isDndActive,
                 snapshot = snapshot,
                 modifier = Modifier.weight(1f),
                 onClick = {
@@ -441,12 +519,26 @@ internal fun SonicMasterStreamsSection(
                             NotificationManager.INTERRUPTION_FILTER_ALL
                         }
                         nm.setInterruptionFilter(newFilter)
+                        isDndActive = newFilter != NotificationManager.INTERRUPTION_FILTER_ALL
+                        refreshAllStreams()
+                        onStreamsMutated()
                     } else if (ElevatedTaskCloser.isShizukuActive) {
                         coroutineScope.launch(Dispatchers.IO) {
                             val curZen = ElevatedTaskCloser.execShizuku("settings get global zen_mode")?.readTextOrKill()?.trim() ?: "0"
                             val newZen = if (curZen == "0") "1" else "0"
-                            ElevatedTaskCloser.execShizuku("settings put global zen_mode $newZen")
+                            ElevatedTaskCloser.execShizuku("settings put global zen_mode $newZen")?.waitFor()
+                            kotlinx.coroutines.withContext(Dispatchers.Main) {
+                                refreshAllStreams()
+                                onStreamsMutated()
+                            }
                         }
+                    } else {
+                        try {
+                            val intent = android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).apply {
+                                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            context.startActivity(intent)
+                        } catch (_: Exception) {}
                     }
                 }
             )

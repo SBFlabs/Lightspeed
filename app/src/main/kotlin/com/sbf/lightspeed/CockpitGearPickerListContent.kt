@@ -101,6 +101,16 @@ internal fun CockpitGearPickerItemList(
                         onExpandedSubsectionsChanged(
                             if (item.isExpanded) expandedSubsections - customKey else expandedSubsections + customKey
                         )
+                    },
+                    onLongClick = {
+                        if (item.token == "none") return@PickerSystemActionRow
+                        if (item.token == "system:core_cooling") {
+                            LightspeedHapticEngine.tick(context)
+                            Toast.makeText(context, lsString(R.string.picker_preview_reboot_blocked), Toast.LENGTH_SHORT).show()
+                        } else {
+                            LightspeedHapticEngine.click(context)
+                            ActionDispatcher.execute(context, item.token)
+                        }
                     }
                 )
                 is PickerRowItem.SystemCustomizationSlider -> PickerCustomizationSliderRow(
@@ -316,9 +326,12 @@ internal fun CockpitGearPickerItemList(
                     onSelect = { onTokenSelected(item.token) },
                     onLaunchWizard = { onLaunchWizard(item.token) },
                     onLongClick = {
-                        if (!item.isPlugin) {
+                        if (item.isPlugin) {
+                            LightspeedHapticEngine.tick(context)
+                            Toast.makeText(context, lsString(R.string.picker_shortcut_wizard_sub), Toast.LENGTH_SHORT).show()
+                        } else {
                             LightspeedHapticEngine.click(context)
-                            ActionDispatcher.execute(context.applicationContext, item.token)
+                            ActionDispatcher.execute(context, item.token)
                         }
                     }
                 )

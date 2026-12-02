@@ -1,9 +1,11 @@
 package com.sbf.lightspeed.system
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.ComponentName
 import android.content.Context
 import android.provider.Settings
 import android.util.Log
+import android.view.accessibility.AccessibilityManager
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -17,57 +19,225 @@ object GriffinRecovery {
 
     private val lastRecoveryMap = ConcurrentHashMap<String, Long>()
 
+    data class AccessibilityDumpSnapshot(
+        val crashedPackages: Set<String>,
+        val crashedComponents: Set<ComponentName>,
+        val bindingComponents: Set<ComponentName>,
+        val boundComponents: Set<ComponentName>
+    )
+
+    private val componentTokenRegex = Regex("""[a-zA-Z0-9_.]+/[a-zA-Z0-9_.$]+""")
+    private val pkgOrComponentRegex = Regex("""[a-zA-Z0-9_.]+(?:/[a-zA-Z0-9_.$]+)?""")
+
+    /**
+     * Captures a single parsed snapshot of `dumpsys accessibility` covering
+     * Crashed, Binding, and Bound services across both full and shorthand component names.
+     */
+    fun captureAccessibilitySnapshot(): AccessibilityDumpSnapshot? {
+        if (!ElevatedTaskCloser.isShizukuActive) return null
+        val crashedPackages = mutableSetOf<String>()
+        val crashedComponents = mutableSetOf<ComponentName>()
+        val bindingComponents = mutableSetOf<ComponentName>()
+        val boundComponents = mutableSetOf<ComponentName>()
+        try {
+            val process = ElevatedTaskCloser.execShizuku("dumpsys accessibility 2>&1") ?: return null
+            val reader = process.inputStream.bufferedReader()
+            var section: String? = null
+            var line: String?
+
+            fun parseSectionText(targetSection: String, text: String) {
+                if (targetSection == "crashed") {
+                    extractPackages(text, crashedPackages)
+                    extractComponents(text, crashedComponents)
+                } else if (targetSection == "binding") {
+                    extractComponents(text, bindingComponents)
+                } else if (targetSection == "bound") {
+                    extractComponents(text, boundComponents)
+                }
+            }
+
+            while (reader.readLine().also { line = it } != null) {
+                val l = line!!
+                val trimmed = l.trim()
+                val nextHeader = when {
+                    trimmed.startsWith("Crashed services:", ignoreCase = true) -> "crashed"
+                    trimmed.startsWith("Binding services:", ignoreCase = true) -> "binding"
+                    trimmed.startsWith("Bound services:", ignoreCase = true) -> "bound"
+                    trimmed.startsWith("Client list") ||
+                        trimmed.startsWith("Enabled services") ||
+                        trimmed.startsWith("User state") ||
+                        trimmed.startsWith("Global state") ||
+                        trimmed.startsWith("Accessibility Display Listener") -> "other"
+                    else -> null
+                }
+                if (nextHeader != null) {
+                    section = if (nextHeader == "other") null else nextHeader
+                    if (section != null) {
+                        val content = trimmed.substringAfter(":", "").trim()
+                        if (content.isNotEmpty() && content != "{}") {
+                            parseSectionText(section, content)
+                        }
+                    }
+                    continue
+                }
+                section?.let { parseSectionText(it, l) }
+            }
+            process.waitForOrKill()
+        } catch (e: Exception) {
+            Log.w(TAG, "captureAccessibilitySnapshot failed", e)
+            return null
+        }
+        return AccessibilityDumpSnapshot(
+            crashedPackages = crashedPackages,
+            crashedComponents = crashedComponents,
+            bindingComponents = bindingComponents,
+            boundComponents = boundComponents
+        )
+    }
+
     /**
      * Inspects `dumpsys accessibility` and returns all package names listed
      * under the "Crashed services" section.
      */
-    fun getCrashedAccessibilityPackages(): Set<String> {
-        if (!ElevatedTaskCloser.isShizukuActive) return emptySet()
-        val crashedSet = mutableSetOf<String>()
-        try {
-            val process = ElevatedTaskCloser.execShizuku("dumpsys accessibility 2>&1") ?: return emptySet()
-            val reader = process.inputStream.bufferedReader()
-            var inCrashedSection = false
-            var line: String?
+    fun getCrashedAccessibilityPackages(): Set<String> =
+        captureAccessibilitySnapshot()?.crashedPackages ?: emptySet()
 
-            while (reader.readLine().also { line = it } != null) {
-                val l = line!!
-                if (l.contains("Crashed services:", ignoreCase = true)) {
-                    val content = l.substringAfter("Crashed services:", "").trim()
-                    if (content.isNotEmpty() && content != "{}") {
-                        extractPackages(content, crashedSet)
-                    }
-                    inCrashedSection = true
-                    continue
-                }
-                if (inCrashedSection) {
-                    val trimmed = l.trim()
-                    if (trimmed.startsWith("Client list") || trimmed.startsWith("Bound services") ||
-                        trimmed.startsWith("Enabled services") || trimmed.startsWith("Binding services") ||
-                        trimmed.startsWith("User state") || trimmed.startsWith("Global state") ||
-                        trimmed.startsWith("Accessibility Display Listener")) {
-                        inCrashedSection = false
-                        continue
-                    }
-                    extractPackages(l, crashedSet)
-                }
-            }
-            process.waitForOrKill()
-        } catch (e: Exception) {
-            Log.w(TAG, "getCrashedAccessibilityPackages failed", e)
+    private fun extractComponents(text: String, outSet: MutableSet<ComponentName>) {
+        for (match in componentTokenRegex.findAll(text)) {
+            ComponentName.unflattenFromString(match.value)?.let { outSet.add(it) }
         }
-        return crashedSet
     }
 
     private fun extractPackages(text: String, outSet: MutableSet<String>) {
-        val regex = Regex("""[a-zA-Z0-9_.]+(?:/[a-zA-Z0-9_.]+)?""")
-        for (match in regex.findAll(text)) {
+        for (match in pkgOrComponentRegex.findAll(text)) {
             val str = match.value
             val pkg = if (str.contains('/')) str.substringBefore('/') else str
             if (pkg.isNotEmpty()) {
                 outSet.add(pkg.lowercase())
             }
         }
+    }
+
+    /**
+     * Verifies that an already-enabled accessibility service is genuinely bound/running rather than
+     * stuck in the Android Settings "Not working" state (e.g., OEM background-killed while still
+     * present in `enabled_accessibility_services`). Gracefully returns true when Shizuku is offline.
+     */
+    fun isServiceBoundAndHealthy(
+        context: Context,
+        targetCn: ComponentName,
+        snapshot: AccessibilityDumpSnapshot?
+    ): Boolean {
+        if (!ElevatedTaskCloser.isShizukuActive) return true
+        val dump = snapshot ?: captureAccessibilitySnapshot() ?: return true
+
+        val isCrashed = dump.crashedComponents.contains(targetCn) ||
+            dump.crashedPackages.contains(targetCn.packageName.lowercase())
+        if (isCrashed) return false
+        if (dump.bindingComponents.contains(targetCn) || dump.boundComponents.contains(targetCn)) {
+            return true
+        }
+
+        // Fast local binder check: AccessibilityManager reports currently bound services directly
+        try {
+            val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+            val boundList = am?.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+            if (boundList != null) {
+                val foundBound = boundList.any { sInfo ->
+                    val si = sInfo.resolveInfo?.serviceInfo
+                    val cnFromInfo = if (si != null) ComponentName(si.packageName, si.name) else null
+                    val cnFromId = ComponentName.unflattenFromString(sInfo.id)
+                    cnFromInfo == targetCn || cnFromId == targetCn
+                }
+                if (foundBound) return true
+            }
+        } catch (_: Exception) {}
+
+        // Confirm via targeted component service dump (covers feedbackType == 0 services)
+        return try {
+            val cmd = "dumpsys activity services ${shellSingleQuote(targetCn.flattenToString())} 2>/dev/null"
+            val proc = ElevatedTaskCloser.execShizuku(cmd) ?: return true
+            val out = proc.readTextOrKill().orEmpty()
+            val hasRecord = out.contains("ServiceRecord{")
+            val hasLiveApp = out.contains("app=ProcessRecord{") && !out.contains("app=null")
+            val hasBinding = out.contains("hasBound=true") || out.contains("Connections:")
+            hasRecord && hasLiveApp && hasBinding
+        } catch (e: Exception) {
+            Log.w(TAG, "isServiceBoundAndHealthy activity services check failed for $targetCn", e)
+            true
+        }
+    }
+
+    /**
+     * Revives a service that is present in `enabled_accessibility_services` yet unbound ("Not working")
+     * or crashed by cleanly toggling it off, waiting ~250ms, clearing background restrictions, and
+     * re-appending all enabled components of its package so AccessibilityManagerService re-binds it.
+     */
+    fun toggleRebindUnbound(
+        context: Context,
+        packageName: String,
+        componentString: String,
+        isCrashedInDumpsys: Boolean = false
+    ): Boolean {
+        if (isCrashedInDumpsys) {
+            return recover(context, packageName, componentString, skipDebounce = false)
+        }
+        if (packageName.isBlank() || componentString.isBlank() || !ShellArgGuard.isPackage(packageName)) return false
+
+        val targetCn = ComponentName.unflattenFromString(componentString)
+        val svcLong = targetCn?.flattenToString() ?: componentString
+        val now = System.currentTimeMillis()
+        val lastRecovery = lastRecoveryMap[svcLong] ?: 0L
+        if (now - lastRecovery < DEBOUNCE_MS) {
+            Log.i(TAG, "Debounced unbound toggle-rebind for $svcLong (${now - lastRecovery}ms < 60s)")
+            return false
+        }
+        lastRecoveryMap[svcLong] = now
+
+        val packageComponents = collectPackageComponents(context, packageName, svcLong)
+        Log.i(TAG, "Executing unbound toggle-rebind for $svcLong (components=$packageComponents)")
+        FlightLog.log("watchdog", true, "Revive attempt: $svcLong (enabled but unbound / not working)")
+
+        if (!toggleComponentsInSettings(context, packageComponents, packageName, enable = false)) {
+            FlightLog.log("watchdog", false, "Revive result: $svcLong (unbound strip failed)")
+            return false
+        }
+
+        try {
+            Thread.sleep(250L)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
+
+        if (ElevatedTaskCloser.isShizukuActive) {
+            val wakeCmd = "appops set $packageName RUN_IN_BACKGROUND allow 2>/dev/null; appops set $packageName RUN_ANY_IN_BACKGROUND allow 2>/dev/null; am startservice -n ${shellSingleQuote(svcLong)} 2>/dev/null || true"
+            ElevatedTaskCloser.execShizuku(wakeCmd)?.waitForOrKill()
+        }
+
+        val success = toggleComponentsInSettings(context, packageComponents, packageName, enable = true)
+        FlightLog.log(
+            "watchdog",
+            success,
+            "Revive result: $svcLong (unbound toggle-rebind ${if (success) "succeeded" else "failed"})"
+        )
+        return success
+    }
+
+    private fun collectPackageComponents(context: Context, packageName: String, fallbackLong: String): Set<String> {
+        val currentRaw = Settings.Secure.getString(
+            context.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: ""
+        val packageComponents = LinkedHashSet<String>()
+        for (entry in currentRaw.split(":").map { it.trim() }.filter { it.isNotEmpty() }) {
+            val cn = ComponentName.unflattenFromString(entry)
+            val entryPkg = cn?.packageName ?: if (entry.contains('/')) entry.substringBefore('/') else entry
+            if (entryPkg.equals(packageName, ignoreCase = true)) {
+                packageComponents.add(cn?.flattenToString() ?: entry)
+            }
+        }
+        packageComponents.add(fallbackLong)
+        return packageComponents
     }
 
     /**

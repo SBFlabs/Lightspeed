@@ -305,8 +305,10 @@ internal class TrackpadFlankView(context: Context, val isLeft: Boolean) : View(c
             @Suppress("RtlHardcoded")
             gravity = Gravity.TOP or (if (isLeft) Gravity.LEFT else Gravity.RIGHT)
             x = 0; y = yPos
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
         }
     }
@@ -328,6 +330,7 @@ internal class TrackpadFlankView(context: Context, val isLeft: Boolean) : View(c
         }
         invalidate(); invalidateCursor()
         LightspeedHapticEngine.click(context)
+        LightspeedAccessibilityFlagCoordinator.syncFlags(LightspeedAccessibilityService.instance)
     }
 
     internal fun retractInternal() = retract()
@@ -377,6 +380,7 @@ internal class TrackpadFlankView(context: Context, val isLeft: Boolean) : View(c
             }
         }
         invalidate(); invalidateCursor()
+        LightspeedAccessibilityFlagCoordinator.syncFlags(LightspeedAccessibilityService.instance)
     }
 
     private fun armLingerTimer() {

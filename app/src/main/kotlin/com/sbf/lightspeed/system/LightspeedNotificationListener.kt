@@ -401,8 +401,6 @@ class LightspeedNotificationListener : NotificationListenerService() {
             activeDownloads.remove(sbn.key)
             notifyTelemetryChanged()
         }
-
-        refreshMediaTelemetry()
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {

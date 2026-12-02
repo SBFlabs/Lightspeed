@@ -42,6 +42,7 @@ internal fun LightspeedCruiseOverlay.openFirewallManagerModal() {
 internal fun LightspeedCruiseOverlay.closeFirewallManagerModal() {
     isFirewallModalOpen = false
     firewallModalDraggingRail = false
+    restorePinnedCategoryGridAfterModalClose()
     invalidate()
 }
 

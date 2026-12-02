@@ -165,6 +165,7 @@ internal fun LightspeedCruiseOverlay.destroyAppWidgetHost() {
 
 internal fun LightspeedCruiseOverlay.isAppWidgetReadyAndVisible(widgetId: Int): Boolean {
     if (widgetSettlePending || widgetId <= 0) return false
+    if (com.sbf.lightspeed.system.LightspeedHostedWidgetBackupHelper.getPendingRestore(context, widgetId) != null) return false
     val container = cruiseAppWidgetHostContainers[widgetId] ?: return false
     val hostView = cruiseAppWidgetHostViews[widgetId] ?: return false
     return container.visibility == View.VISIBLE && hostView.visibility == View.VISIBLE
@@ -259,7 +260,8 @@ internal fun LightspeedCruiseOverlay.updateCategoryAppWidgetView() {
             null
         }
 
-        if (providerInfo == null) {
+        val pendingRestore = com.sbf.lightspeed.system.LightspeedHostedWidgetBackupHelper.getPendingRestore(context, widgetId)
+        if (providerInfo == null || pendingRestore != null) {
             cruiseAppWidgetHostContainers[widgetId]?.visibility = View.GONE
             cruiseAppWidgetHostViews[widgetId]?.visibility = View.GONE
             continue

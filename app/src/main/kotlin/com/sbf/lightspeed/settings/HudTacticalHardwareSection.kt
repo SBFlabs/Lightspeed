@@ -502,7 +502,7 @@ fun HudTacticalHardwareSection(
                     minVal = 3.0f,
                     maxVal = 18.0f,
                     step = 0.5f,
-                    defaultVal = 7.5f,
+                    defaultVal = com.sbf.lightspeed.system.LightspeedBackTapEngine.DEFAULT_THRESHOLD,
                     unit = "m/s²",
                     onValueChanged = {
                         onThresholdChange(it)

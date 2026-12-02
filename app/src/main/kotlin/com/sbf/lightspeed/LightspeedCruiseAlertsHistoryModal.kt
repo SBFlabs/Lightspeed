@@ -37,6 +37,7 @@ internal fun LightspeedCruiseOverlay.openAlertsHistoryModal(preselectPkg: String
 internal fun LightspeedCruiseOverlay.closeAlertsHistoryModal() {
     isAlertsHistoryModalOpen = false
     alertsHistoryDraggingRail = false
+    restorePinnedCategoryGridAfterModalClose()
     invalidate()
 }
 

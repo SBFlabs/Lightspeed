@@ -44,6 +44,8 @@ object LightspeedWatchdogEngine {
 
     private var a11yObserver: ContentObserver? = null
     private var fastTriggerReceiver: BroadcastReceiver? = null
+    @Volatile
+    private var sentinelAppContext: Context? = null
 
     fun recordInternalWrite() {
         lastInternalWriteTime = SystemClock.uptimeMillis()
@@ -430,40 +432,47 @@ object LightspeedWatchdogEngine {
      * and allow Android to enter deep sleep uninterrupted.
      */
     fun initSentinel(context: Context) {
-        val prefs = context.defaultPrefs()
+        val appCtx = context.applicationContext ?: context
+        sentinelAppContext = appCtx
+        val prefs = appCtx.defaultPrefs()
         val isEnabled = prefs.getBoolean(LightspeedPreferences.KEY_ACCESSIBILITY_SENTINEL_ENABLED, false)
         if (!isEnabled) {
-            stopSentinel()
+            stopSentinel(appCtx)
             return
         }
 
-        if (sentinelJob != null && sentinelJob?.isActive == true) {
-            LightspeedGuardHelper.start(context)
-            return
-        }
-
-        LightspeedGuardHelper.start(context)
         val isStopped = prefs.getBoolean("pref_service_intentionally_stopped", false)
-        LightspeedGuardHelper.setPaused(context, isStopped)
+        if (sentinelJob != null && sentinelJob?.isActive == true) {
+            watchdogScope.launch {
+                LightspeedGuardHelper.start(appCtx)
+                LightspeedGuardHelper.setPaused(appCtx, isStopped)
+            }
+            return
+        }
+
+        watchdogScope.launch {
+            LightspeedGuardHelper.start(appCtx)
+            LightspeedGuardHelper.setPaused(appCtx, isStopped)
+        }
 
         sentinelJob = watchdogScope.launch {
             while (isActive) {
                 delay(30_000L) // Poll every 30 seconds
                 try {
-                    val sentinelActive = context.defaultPrefs().getBoolean(LightspeedPreferences.KEY_ACCESSIBILITY_SENTINEL_ENABLED, false)
+                    val sentinelActive = appCtx.defaultPrefs().getBoolean(LightspeedPreferences.KEY_ACCESSIBILITY_SENTINEL_ENABLED, false)
                     if (!sentinelActive) break
 
                     // Skip entire cycle when screen is off — let Android enter deep sleep
-                    val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                    val pm = appCtx.getSystemService(Context.POWER_SERVICE) as? PowerManager
                     if (pm?.isInteractive == false) continue
 
                     // 1. Core Watchdog: Lightspeed's own service (uses isCrashed and recover)
                     if (LightspeedAccessibilityService.instance == null) {
-                        val isIntentionallyStopped = context.defaultPrefs().getBoolean("pref_service_intentionally_stopped", false)
+                        val isIntentionallyStopped = appCtx.defaultPrefs().getBoolean("pref_service_intentionally_stopped", false)
                         if (!isIntentionallyStopped) {
-                            if (GriffinRecovery.isCrashed(context.packageName)) {
+                            if (GriffinRecovery.isCrashed(appCtx.packageName)) {
                                 Log.w(TAG, "Sentinel alert: Core service instance is null and crashed! Executing Griffin recovery...")
-                                reviveAccessibilityService(context)
+                                reviveAccessibilityService(appCtx)
                             } else {
                                 Log.i(TAG, "Sentinel poll: Core service instance is null but not crashed in dumpsys.")
                             }
@@ -471,9 +480,9 @@ object LightspeedWatchdogEngine {
                     }
 
                     // 2. Perimeter Watchdog: External protected accessibility services
-                    val protectedStrings = LightspeedPreferences.getPerimeterProtectedServices(context)
+                    val protectedStrings = LightspeedPreferences.getPerimeterProtectedServices(appCtx)
                     if (protectedStrings.isNotEmpty()) {
-                        pulsePerimeterServices(context)
+                        pulsePerimeterServices(appCtx)
                     }
                 } catch (e: Exception) {
                     Log.e(TAG, "Sentinel poll cycle error", e)
@@ -515,7 +524,7 @@ object LightspeedWatchdogEngine {
         return false
     }
 
-    fun stopSentinel() {
+    fun stopSentinel(context: Context? = null) {
         sentinelJob?.cancel()
         sentinelJob = null
         missingPulseCounts.clear()
@@ -523,6 +532,15 @@ object LightspeedWatchdogEngine {
         presumedToggleOffLogged.clear()
         watchdogScope.cancel()
         watchdogScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val stopCtx = context?.applicationContext
+            ?: sentinelAppContext?.takeIf {
+                !it.defaultPrefs().getBoolean(LightspeedPreferences.KEY_ACCESSIBILITY_SENTINEL_ENABLED, false)
+            }
+        if (stopCtx != null) {
+            ElevatedTaskCloser.executor.execute {
+                LightspeedGuardHelper.stop(stopCtx)
+            }
+        }
     }
 
     /**

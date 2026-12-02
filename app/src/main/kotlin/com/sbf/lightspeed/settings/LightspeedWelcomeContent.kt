@@ -12,6 +12,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -53,6 +56,7 @@ import com.sbf.lightspeed.ui.theme.LightspeedStyle
  * new users to the indexed README guidebook, offline in-app guidebook, and issue/discussion channels
  * without any premature monetization or support prompts.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WelcomeIntroCardsContent(
     context: Context,
@@ -102,24 +106,22 @@ internal fun WelcomeIntroCardsContent(
                 color = lsColors.textPrimary.copy(alpha = 0.90f)
             )
             Spacer(modifier = Modifier.height(8.dp))
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 WelcomeMediaPill(
                     icon = Icons.Default.PlayArrow,
-                    label = lsString(R.string.wel_pill_videos),
-                    modifier = Modifier.weight(0.96f)
+                    label = lsString(R.string.wel_pill_videos)
                 )
                 WelcomeMediaPill(
                     icon = Icons.Default.Image,
-                    label = lsString(R.string.wel_pill_screenshots),
-                    modifier = Modifier.weight(1.12f)
+                    label = lsString(R.string.wel_pill_screenshots)
                 )
                 WelcomeMediaPill(
                     icon = Icons.Default.Bookmarks,
-                    label = lsString(R.string.wel_pill_index),
-                    modifier = Modifier.weight(0.92f)
+                    label = lsString(R.string.wel_pill_index)
                 )
             }
             Spacer(modifier = Modifier.height(8.dp))
@@ -440,7 +442,7 @@ private fun WelcomeMediaPill(
             .clip(RoundedCornerShape(8.dp))
             .background(lsColors.accent.copy(alpha = 0.10f))
             .border(0.7.dp, lsColors.accent.copy(alpha = 0.28f), RoundedCornerShape(8.dp))
-            .padding(horizontal = 6.dp, vertical = 5.dp),
+            .padding(horizontal = 8.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
@@ -450,8 +452,9 @@ private fun WelcomeMediaPill(
             tint = lsColors.accent,
             modifier = Modifier.size(13.dp)
         )
+        Spacer(modifier = Modifier.width(4.dp))
         Text(
-            text = " $label",
+            text = label,
             fontSize = 10.5.sp,
             fontWeight = FontWeight.SemiBold,
             color = lsColors.textPrimary,

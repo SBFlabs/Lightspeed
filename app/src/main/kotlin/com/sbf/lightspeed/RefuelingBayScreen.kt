@@ -158,6 +158,22 @@ fun RefuelingBayScreen(
     var isSleeping by remember { mutableStateOf(false) }
     var lastInteractionTimestamp by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
+    DisposableEffect(prefs) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            when (key) {
+                LightspeedPreferences.KEY_REFUELING_SLEEP_TIMEOUT -> {
+                    sleepTimeoutSetting = prefs.getString(key, "60s") ?: "60s"
+                    lastInteractionTimestamp = System.currentTimeMillis()
+                }
+                LightspeedPreferences.KEY_REFUELING_SLEEP_ACTION -> {
+                    sleepAction = prefs.getString(key, "overlay") ?: "overlay"
+                }
+            }
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+
     // Smart Stack Memory State
     var isStackMemoryEnabled by remember {
         mutableStateOf(LightspeedPreferences.isRefuelingStackMemoryEnabled(context))
@@ -197,44 +213,55 @@ fun RefuelingBayScreen(
     val activeLocale = localeState.primary.locale
 
     // Ticking Clock, Sleep Shield Timer & Burn-In Drift Loop
-    LaunchedEffect(clockFormat, dateFormat, showAlarm, activeLocale) {
+    LaunchedEffect(clockFormat, dateFormat, showAlarm, activeLocale, isSleeping) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
 
         var driftCounter = 0
 
         while (true) {
-            val now = Date()
-            currentTimeStr = when (clockFormat) {
-                "24h" -> SimpleDateFormat("HH:mm", activeLocale).format(now)
-                "12h_sec" -> SimpleDateFormat("hh:mm:ss a", activeLocale).format(now)
-                "12h" -> SimpleDateFormat("hh:mm a", activeLocale).format(now)
-                "orbital", "stardate" -> {
-                    val cal = java.util.Calendar.getInstance()
-                    val year = cal.get(java.util.Calendar.YEAR)
-                    val day = cal.get(java.util.Calendar.DAY_OF_YEAR)
-                    String.format(Locale.US, "SD %04d.%03d · %02d:%02d", year, day, cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE))
+            if (!isSleeping) {
+                val now = Date()
+                currentTimeStr = when (clockFormat) {
+                    "24h" -> SimpleDateFormat("HH:mm", activeLocale).format(now)
+                    "12h_sec" -> SimpleDateFormat("hh:mm:ss a", activeLocale).format(now)
+                    "12h" -> SimpleDateFormat("hh:mm a", activeLocale).format(now)
+                    "orbital", "stardate" -> {
+                        val cal = java.util.Calendar.getInstance()
+                        val year = cal.get(java.util.Calendar.YEAR)
+                        val day = cal.get(java.util.Calendar.DAY_OF_YEAR)
+                        String.format(Locale.US, "SD %04d.%03d · %02d:%02d", year, day, cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE))
+                    }
+                    else -> SimpleDateFormat("HH:mm:ss", activeLocale).format(now)
                 }
-                else -> SimpleDateFormat("HH:mm:ss", activeLocale).format(now)
-            }
 
-            currentDateStr = when (dateFormat) {
-                "short" -> SimpleDateFormat("EEE, MMM d, yyyy", activeLocale).format(now)
-                "iso" -> SimpleDateFormat("yyyy-MM-dd", activeLocale).format(now)
-                "compact" -> SimpleDateFormat("MMM d", activeLocale).format(now)
-                "hidden" -> ""
-                else -> SimpleDateFormat("EEEE, MMMM d", activeLocale).format(now)
-            }
+                currentDateStr = when (dateFormat) {
+                    "short" -> SimpleDateFormat("EEE, MMM d, yyyy", activeLocale).format(now)
+                    "iso" -> SimpleDateFormat("yyyy-MM-dd", activeLocale).format(now)
+                    "compact" -> SimpleDateFormat("MMM d", activeLocale).format(now)
+                    "hidden" -> ""
+                    else -> SimpleDateFormat("EEEE, MMMM d", activeLocale).format(now)
+                }
 
-            if (showAlarm) {
-                val nextAlarm = alarmManager?.nextAlarmClock
-                if (nextAlarm != null) {
-                    val alarmTime = SimpleDateFormat("hh:mm a", activeLocale).format(Date(nextAlarm.triggerTime))
-                    nextAlarmStr = lsString(R.string.ref_bay_next_alarm, alarmTime)
+                if (showAlarm) {
+                    val nextAlarm = alarmManager?.nextAlarmClock
+                    if (nextAlarm != null) {
+                        val alarmTime = SimpleDateFormat("hh:mm a", activeLocale).format(Date(nextAlarm.triggerTime))
+                        nextAlarmStr = lsString(R.string.ref_bay_next_alarm, alarmTime)
+                    } else {
+                        nextAlarmStr = null
+                    }
                 } else {
                     nextAlarmStr = null
                 }
-            } else {
-                nextAlarmStr = null
+
+                // Drift every 60 iterations (60 seconds)
+                driftCounter++
+                if (driftCounter >= 60) {
+                    driftCounter = 0
+                    // Shift between -2px and +2px to avoid OLED phosphor burn-in
+                    driftOffsetX = ((-2..2).random()).toFloat()
+                    driftOffsetY = ((-2..2).random()).toFloat()
+                }
             }
 
             // Ensure FLAG_KEEP_SCREEN_ON is held continuously until custom sleep timer triggers with "screen_off"
@@ -263,16 +290,6 @@ fun RefuelingBayScreen(
                     insetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                     insetsController.hide(WindowInsetsCompat.Type.systemBars())
                 }
-            }
-
-
-            // Drift every 60 iterations (60 seconds)
-            driftCounter++
-            if (driftCounter >= 60) {
-                driftCounter = 0
-                // Shift between -2px and +2px to avoid OLED phosphor burn-in
-                driftOffsetX = ((-2..2).random()).toFloat()
-                driftOffsetY = ((-2..2).random()).toFloat()
             }
 
             delay(1000L)
@@ -312,7 +329,7 @@ fun RefuelingBayScreen(
     }
 
     // Function to wake up from sleep shield
-    fun wakeShield(durationMs: Long = 15_000L) {
+    fun wakeShield() {
         val window = activity.window
         (activity as? LightspeedRefuelingActivity)?.isCustomSleepScreenOffTriggered = false
         (activity as? LightspeedRefuelingActivity)?.enforceKeepScreenOn()
@@ -325,11 +342,7 @@ fun RefuelingBayScreen(
         val lp = window.attributes
         lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         window.attributes = lp
-        if (sleepTimeoutMs < Long.MAX_VALUE) {
-            lastInteractionTimestamp = System.currentTimeMillis() - (sleepTimeoutMs - durationMs).coerceAtLeast(0L)
-        } else {
-            lastInteractionTimestamp = System.currentTimeMillis()
-        }
+        lastInteractionTimestamp = System.currentTimeMillis()
     }
 
     val animatedContentAlpha by animateFloatAsState(
@@ -538,8 +551,7 @@ fun RefuelingBayScreen(
                     .refuelingBayUnlockSwipe(context, activity, onDismiss)
                     .pointerInput(Unit) {
                         detectTapGestures(
-                            onPress = { wakeShield(15_000L) },
-                            onTap = { wakeShield(15_000L) },
+                            onTap = { wakeShield() },
                             onDoubleTap = {
                                 val window = activity.window
                                 val insetsController = WindowCompat.getInsetsController(window, window.decorView)

@@ -256,6 +256,7 @@ internal fun LightspeedCruiseOverlay.closeVitalsTaskManagerModal() {
     isVitalsModalOpen = false
     vitalsInfoOpen = false
     vitalsModalDraggingRail = false
+    restorePinnedCategoryGridAfterModalClose()
     invalidate()
 }
 

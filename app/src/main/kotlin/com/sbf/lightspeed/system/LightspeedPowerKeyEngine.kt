@@ -157,6 +157,7 @@ object LightspeedPowerKeyEngine {
     }
 
     fun handlePowerKeyEvent(context: Context, event: KeyEvent, now: Long): Boolean {
+        LightspeedBackTapEngine.noteTouchOrKeyActivity()
         // SAFETY INTERLOCK: Hardware Key Emergency Cancel
         if (event.action == KeyEvent.ACTION_DOWN) {
             LightspeedVolumeKeyEngine.stopAutoRepeat()

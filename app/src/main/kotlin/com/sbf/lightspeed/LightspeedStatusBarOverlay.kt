@@ -173,16 +173,7 @@ class LightspeedStatusBarOverlay(
             customCutoutWidth = prefs.getInt(LightspeedPreferences.KEY_NOTCH_CUTOUT_WIDTH, -1),
             customCutoutOffsetX = LightspeedPreferences.getEffectiveCutoutOffsetX(prefs)
         )
-        val isMediaRoutingEnabled = renderCache.mediaRouting != "none"
-        if (isMediaRoutingEnabled) {
-            val pm = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
-            if (pm?.isInteractive == true && isAttachedToWindow) {
-                uiHandler.removeCallbacks(horizonTickRunnable)
-                uiHandler.postDelayed(horizonTickRunnable, 5000L)
-            }
-        } else {
-            uiHandler.removeCallbacks(horizonTickRunnable)
-        }
+        syncHorizonMediaTicker()
     }
 
     internal val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -199,15 +190,32 @@ class LightspeedStatusBarOverlay(
 
     internal val uiHandler = Handler(Looper.getMainLooper())
     internal val telemetryListener: () -> Unit = {
-        postInvalidate()
+        uiHandler.post {
+            syncHorizonMediaTicker()
+            val pm = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+            if (pm?.isInteractive != false && isAttachedToWindow) {
+                postInvalidate()
+            }
+        }
+    }
+
+    internal fun syncHorizonMediaTicker() {
+        uiHandler.removeCallbacks(horizonTickRunnable)
+        if (renderCache.mediaRouting == "none" || !isAttachedToWindow) return
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+        val isPlaying = com.sbf.lightspeed.system.LightspeedNotificationListener.activeMediaTelemetry?.isPlaying == true
+        if (pm?.isInteractive == true && isPlaying) {
+            uiHandler.postDelayed(horizonTickRunnable, 5000L)
+        }
     }
 
     private val horizonTickRunnable = object : Runnable {
         override fun run() {
-            if (renderCache.mediaRouting == "none") return
+            if (renderCache.mediaRouting == "none" || !isAttachedToWindow) return
             val pm = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
-            if (pm?.isInteractive == true && isAttachedToWindow) {
-                com.sbf.lightspeed.system.LightspeedNotificationListener.instance?.refreshMediaTelemetry()
+            if (pm?.isInteractive != true) return
+            com.sbf.lightspeed.system.LightspeedNotificationListener.instance?.refreshMediaTelemetry()
+            if (com.sbf.lightspeed.system.LightspeedNotificationListener.activeMediaTelemetry?.isPlaying == true) {
                 postInvalidate()
                 uiHandler.postDelayed(this, 5000L)
             }
@@ -218,10 +226,10 @@ class LightspeedStatusBarOverlay(
         override fun onReceive(ctx: Context?, intent: android.content.Intent?) {
             when (intent?.action) {
                 android.content.Intent.ACTION_SCREEN_ON -> {
-                    uiHandler.removeCallbacks(horizonTickRunnable)
                     if (renderCache.mediaRouting != "none") {
-                        uiHandler.postDelayed(horizonTickRunnable, 5000L)
+                        com.sbf.lightspeed.system.LightspeedNotificationListener.instance?.refreshMediaTelemetry()
                     }
+                    syncHorizonMediaTicker()
                     postInvalidate()
                 }
                 android.content.Intent.ACTION_SCREEN_OFF -> {
@@ -417,11 +425,7 @@ class LightspeedStatusBarOverlay(
             )
             isScreenReceiverRegistered = true
         }
-        val pm = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
-        if (pm?.isInteractive == true && renderCache.mediaRouting != "none") {
-            uiHandler.removeCallbacks(horizonTickRunnable)
-            uiHandler.postDelayed(horizonTickRunnable, 5000L)
-        }
+        syncHorizonMediaTicker()
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration?) {

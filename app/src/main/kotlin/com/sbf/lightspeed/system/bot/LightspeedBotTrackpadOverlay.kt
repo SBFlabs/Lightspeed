@@ -60,6 +60,9 @@ object LightspeedBotTrackpadOverlay {
     internal var isPlaybackPassThroughActive = false
         private set
 
+    internal fun isDeepScanNeeded(): Boolean =
+        isCursorActive || leftFlankView?.isDeployed == true || rightFlankView?.isDeployed == true
+
     internal fun dispatchArbiterTouch(isLeft: Boolean, event: MotionEvent): Boolean {
         val view = if (isLeft) leftFlankView else rightFlankView
         return view?.handleArbiterTouchEvent(event) ?: false
@@ -147,6 +150,7 @@ object LightspeedBotTrackpadOverlay {
             isDomeHoldActive = false
             invalidateCursor()
             setFlankPassThroughTouchable(true)
+            LightspeedAccessibilityFlagCoordinator.syncFlags(LightspeedAccessibilityService.instance)
         }
         if (Looper.myLooper() == Looper.getMainLooper()) action() else mainHandler.post(action)
     }
@@ -159,6 +163,7 @@ object LightspeedBotTrackpadOverlay {
             } else {
                 isInjectingPassThrough = false
             }
+            LightspeedAccessibilityFlagCoordinator.syncFlags(LightspeedAccessibilityService.instance)
         }
         if (Looper.myLooper() == Looper.getMainLooper()) action() else mainHandler.post(action)
     }
@@ -286,6 +291,7 @@ object LightspeedBotTrackpadOverlay {
 
         resyncGeometryAndVisibility(service)
         invalidateCursor()
+        LightspeedAccessibilityFlagCoordinator.syncFlags(service)
     }
 
     fun resyncGeometryAndVisibility(service: LightspeedAccessibilityService? = LightspeedAccessibilityService.instance) {
@@ -352,6 +358,7 @@ object LightspeedBotTrackpadOverlay {
             cursorCanvasView = null
             isCursorActive = false
             isDomeHoldActive = false
+            LightspeedAccessibilityFlagCoordinator.syncFlags(LightspeedAccessibilityService.instance)
         }
         if (Looper.myLooper() == Looper.getMainLooper()) detach() else mainHandler.post(detach)
     }
@@ -380,6 +387,7 @@ object LightspeedBotTrackpadOverlay {
         leftFlankView?.let { try { wm.removeView(it) } catch (_: Exception) {} ; leftFlankView = null }
         rightFlankView?.let { try { wm.removeView(it) } catch (_: Exception) {} ; rightFlankView = null }
         isCursorActive = false
+        LightspeedAccessibilityFlagCoordinator.syncFlags(LightspeedAccessibilityService.instance)
     }
 
     internal fun invalidateCursor() {

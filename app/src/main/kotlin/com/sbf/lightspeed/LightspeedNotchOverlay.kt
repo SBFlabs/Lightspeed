@@ -203,7 +203,10 @@ class LightspeedNotchOverlay(context: Context) : View(context) {
 
     internal val telemetryListener: () -> Unit = {
         mainHandler.post {
-            updateCapsuleLayout()
+            val pm = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+            if (pm?.isInteractive != false) {
+                updateCapsuleLayout()
+            }
         }
     }
 

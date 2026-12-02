@@ -1,10 +1,13 @@
 package com.sbf.lightspeed.system.bot
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Context
 import android.graphics.Rect
+import android.os.PowerManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import com.sbf.lightspeed.system.ElevatedTaskCloser
+import com.sbf.lightspeed.system.LightspeedAccessibilityFlagCoordinator
 import com.sbf.lightspeed.system.LightspeedForegroundTracker
 import com.sbf.lightspeed.system.TaskInspector
 
@@ -55,43 +58,71 @@ object LightspeedBotScreenScanner {
         return LightspeedForegroundTracker.isInputMethodPackage(service, pkg)
     }
 
-    /**
-     * Resolves the primary underlying application window.
-     * Iterates service.windows in topmost-first order, picking the first window where
-     * window.type == AccessibilityWindowInfo.TYPE_APPLICATION and bounds height >= 50% screen height
-     * (falling back to >= 15% height for split-screen / keyboard-shrunk windows),
-     * effectively ignoring floating overlay panels, system UI, input methods, and own overlays.
-     */
-    fun resolveUnderlyingAppWindow(service: AccessibilityService?): AccessibilityWindowInfo? {
-        if (service == null) return null
-        val windows = try { service.windows } catch (_: Exception) { null } ?: return null
-        if (windows.isEmpty()) return null
+    data class TopAppWindowInspection(
+        val window: AccessibilityWindowInfo?,
+        val packageName: String?,
+        val hasUnresolvedFullscreenTopApp: Boolean
+    )
 
-        val (_, screenH) = LightspeedBotGestureDispatcher.resolveDisplayBounds(service)
+    /**
+     * Resolves the primary underlying application window along with unresolved splash/SurfaceView
+     * occlusion detection. Ignores PiP windows, own/SystemUI windows, IME, and screen-off queries.
+     */
+    fun inspectTopAppWindow(service: AccessibilityService?): TopAppWindowInspection {
+        if (service == null) return TopAppWindowInspection(null, null, false)
+        val pm = service.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        if (pm?.isInteractive == false) return TopAppWindowInspection(null, null, false)
+
+        val windows = try { service.windows } catch (_: Exception) { null }
+            ?: return TopAppWindowInspection(null, null, false)
+        if (windows.isEmpty()) return TopAppWindowInspection(null, null, false)
+
+        val (screenW, screenH) = LightspeedBotGestureDispatcher.resolveDisplayBounds(service)
         val primaryMinHeight = (screenH * 0.5f).toInt()
         val fallbackMinHeight = (screenH * 0.15f).toInt()
+        val fullscreenMinWidth = (screenW * 0.7f).toInt()
         val rect = Rect()
 
-        // Topmost window has the highest layer in AccessibilityService window stack
         val sorted = try {
             windows.sortedByDescending { it.layer }
         } catch (_: Exception) {
             windows.reversed()
         }
 
-        for (minH in intArrayOf(primaryMinHeight, fallbackMinHeight)) {
+        val minHeights = intArrayOf(primaryMinHeight, fallbackMinHeight)
+        for (passIdx in minHeights.indices) {
+            val minH = minHeights[passIdx]
             for (win in sorted) {
                 if (win.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
+                if (win.isInPictureInPictureMode) continue
                 win.getBoundsInScreen(rect)
                 if (rect.height() < minH) continue
-                val r = try { win.root } catch (_: Exception) { null } ?: continue
+                val r = try { win.root } catch (_: Exception) { null }
+                if (r == null) {
+                    // Opaque fullscreen starting/splash/SurfaceView window on top: never fall
+                    // through to an occluded Home Launcher window underneath it.
+                    if (passIdx == 0 && rect.width() >= fullscreenMinWidth) {
+                        return TopAppWindowInspection(null, null, hasUnresolvedFullscreenTopApp = true)
+                    }
+                    continue
+                }
                 val pkg = r.packageName?.toString()
                 if (isOwnOrSystemPackage(service, pkg)) continue
-                return win
+                return TopAppWindowInspection(win, pkg, false)
             }
         }
-        return null
+        return TopAppWindowInspection(null, null, false)
     }
+
+    /**
+     * Resolves the primary underlying application window.
+     * Iterates service.windows in topmost-first order, picking the first non-PiP window where
+     * window.type == AccessibilityWindowInfo.TYPE_APPLICATION and bounds height >= 50% screen height
+     * (falling back to >= 15% height for split-screen / keyboard-shrunk windows),
+     * effectively ignoring floating overlay panels, system UI, input methods, PiP, and own overlays.
+     */
+    fun resolveUnderlyingAppWindow(service: AccessibilityService?): AccessibilityWindowInfo? =
+        inspectTopAppWindow(service).window
 
     fun isLayoutContainer(className: String?): Boolean {
         if (className.isNullOrBlank()) return false
@@ -206,6 +237,7 @@ object LightspeedBotScreenScanner {
      */
     fun scanScreenTargets(service: AccessibilityService?): List<DetectedUiTarget> {
         if (service == null) return emptyList()
+        LightspeedAccessibilityFlagCoordinator.acquireTemporaryDeepScanLease(service, 3000L)
         val metrics = service.resources.displayMetrics
         val screenW = metrics.widthPixels
         val screenH = metrics.heightPixels
@@ -498,6 +530,7 @@ object LightspeedBotScreenScanner {
             val cls = LightspeedForegroundTracker.currentActivityClass
             return sanitizeToken(cls?.substringAfterLast('.')?.removeSuffix("Activity") ?: "Main")
         }
+        LightspeedAccessibilityFlagCoordinator.acquireTemporaryDeepScanLease(service, 3000L)
 
         var shizukuActivityShort: String? = null
         if (ElevatedTaskCloser.isShizukuActive) {

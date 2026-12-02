@@ -28,25 +28,81 @@ object LightspeedBatterySentinel {
     const val PROFILE_CRYO = "cryo"
 
     private var isInitialized = false
+    private var isBatteryReceiverRegistered = false
     private var hasAlertedThisSession = false
     private var registeredAppCtx: Context? = null
 
-    private val receiver = object : BroadcastReceiver() {
+    private val powerConnectionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent?) {
+            val appCtx = context.applicationContext ?: context
             when (intent?.action) {
+                Intent.ACTION_POWER_CONNECTED -> {
+                    registerBatteryReceiverIfNeeded(appCtx)
+                    evaluateStickyBattery(appCtx)
+                }
                 Intent.ACTION_POWER_DISCONNECTED -> {
                     hasAlertedThisSession = false
-                }
-                Intent.ACTION_BATTERY_CHANGED -> {
-                    val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
-                    val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
-                    val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
-                    val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
-                    val pct = (level * 100) / scale
-                    checkChargeLevel(context, pct, isCharging)
+                    unregisterBatteryReceiver(appCtx)
                 }
             }
         }
+    }
+
+    private val batteryChangedReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent?) {
+            if (intent?.action != Intent.ACTION_BATTERY_CHANGED) return
+            handleBatteryChangedIntent(context, intent)
+        }
+    }
+
+    private fun handleBatteryChangedIntent(context: Context, intent: Intent) {
+        val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
+        val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        val isCharging = plugged != 0 || status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+        val pct = (level * 100) / scale
+        checkChargeLevel(context, pct, isCharging)
+    }
+
+    private fun registerBatteryReceiverIfNeeded(appCtx: Context) {
+        if (isBatteryReceiverRegistered) return
+        try {
+            ContextCompat.registerReceiver(
+                appCtx,
+                batteryChangedReceiver,
+                IntentFilter(Intent.ACTION_BATTERY_CHANGED),
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            isBatteryReceiverRegistered = true
+        } catch (e: Exception) {
+            logSwallowed(TAG, "registerBatteryReceiverIfNeeded", e)
+        }
+    }
+
+    private fun unregisterBatteryReceiver(appCtx: Context) {
+        if (!isBatteryReceiverRegistered) return
+        try {
+            appCtx.unregisterReceiver(batteryChangedReceiver)
+        } catch (e: Exception) {
+            logSwallowed(TAG, "unregisterBatteryReceiver", e)
+        }
+        isBatteryReceiverRegistered = false
+    }
+
+    private fun evaluateStickyBattery(appCtx: Context): Boolean {
+        val sticky = try {
+            appCtx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        } catch (_: Exception) {
+            null
+        } ?: return false
+        val plugged = sticky.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
+        val status = sticky.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        val isCharging = plugged != 0 || status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+        if (isCharging) {
+            handleBatteryChangedIntent(appCtx, sticky)
+        }
+        return isCharging
     }
 
     fun init(context: Context) {
@@ -56,14 +112,16 @@ object LightspeedBatterySentinel {
             return
         }
         val filter = IntentFilter().apply {
-            addAction(Intent.ACTION_BATTERY_CHANGED)
             addAction(Intent.ACTION_POWER_DISCONNECTED)
             addAction(Intent.ACTION_POWER_CONNECTED)
         }
         try {
-            ContextCompat.registerReceiver(appCtx, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            ContextCompat.registerReceiver(appCtx, powerConnectionReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
             registeredAppCtx = appCtx
             isInitialized = true
+            if (evaluateStickyBattery(appCtx)) {
+                registerBatteryReceiverIfNeeded(appCtx)
+            }
         } catch (e: Exception) {
             logSwallowed(TAG, "init", e)
         }
@@ -71,9 +129,10 @@ object LightspeedBatterySentinel {
 
     fun destroy() {
         val appCtx = registeredAppCtx ?: return
+        unregisterBatteryReceiver(appCtx)
         if (isInitialized) {
             try {
-                appCtx.unregisterReceiver(receiver)
+                appCtx.unregisterReceiver(powerConnectionReceiver)
             } catch (e: Exception) {
                 logSwallowed(TAG, "destroy", e)
             }

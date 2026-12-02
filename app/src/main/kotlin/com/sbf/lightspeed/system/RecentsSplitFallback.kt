@@ -24,6 +24,7 @@ internal object RecentsSplitFallback {
             Log.w(TAG, "splitViaRecents already running, ignoring trigger")
             return
         }
+        LightspeedAccessibilityFlagCoordinator.acquireTemporaryDeepScanLease(service, 3500L)
 
         ElevatedTaskCloser.executor.execute {
             try {

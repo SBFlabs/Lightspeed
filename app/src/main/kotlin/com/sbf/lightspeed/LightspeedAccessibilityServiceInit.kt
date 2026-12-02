@@ -21,9 +21,7 @@ import com.sbf.lightspeed.system.sonic.SonicChannelRouter
 import com.sbf.lightspeed.system.sonic.SonicVoiceIsolationEngine
 
 internal fun LightspeedAccessibilityService.initializeServiceSession() {
-    val info = serviceInfo ?: AccessibilityServiceInfo()
-    info.flags = info.flags or AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS or AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
-    serviceInfo = info
+    LightspeedAccessibilityFlagCoordinator.syncFlags(this)
 
     LightspeedShortcutManager.purgeCorruptedIcons(this)
     LightspeedIconManager.clearCache()
@@ -35,14 +33,15 @@ internal fun LightspeedAccessibilityService.initializeServiceSession() {
     PowerLongPressTakeover.sync(this)
     LightspeedWatchdogEngine.initSentinel(this)
     LightspeedWatchdogEngine.registerFastTriggers(this)
-    LightspeedGuardHelper.start(this)
     LightspeedBatterySentinel.init(this)
     com.sbf.lightspeed.settings.CentralCommandWarmupCoordinator.scheduleServiceWarmup(applicationContext)
 
     val initPrefs = defaultPrefs()
     LightspeedPreferences.migrateLegacyPreferences(initPrefs)
     initPrefs.edit().putBoolean("pref_service_intentionally_stopped", false).apply()
-    LightspeedGuardHelper.setPaused(this, false)
+    if (initPrefs.getBoolean(LightspeedPreferences.KEY_ACCESSIBILITY_SENTINEL_ENABLED, false)) {
+        ElevatedTaskCloser.executor.execute { LightspeedGuardHelper.setPaused(this, false) }
+    }
     if (initPrefs.getBoolean("key_has_unreported_crash", false)) {
         initPrefs.edit().putBoolean("key_has_unreported_crash", false).apply()
         val crashMsg = initPrefs.getString("key_last_crash_message", "Core anomaly") ?: "Core anomaly"

@@ -213,10 +213,7 @@ private fun LightspeedCruiseOverlay.finishFlankTouchUp(rawX: Float, rawY: Float)
             maxVerticalDisplacement = 0f
             cruiseMultiTouch.reset()
         } else if (widgetTouchTarget != null) {
-            isStickyPinned = true
-            currentLayer = CruiseLayer.GRID
-            updateMetricsDimensions()
-            invalidate()
+            promoteCruiseSessionToPinnedGrid()
         } else if (cruiseMultiTouch.secondaryWidgetTappedThisSession) {
             dismissOverlay()
         } else if (currentLayer == CruiseLayer.STICKY_PIN) {

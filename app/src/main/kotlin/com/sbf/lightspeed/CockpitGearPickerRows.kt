@@ -240,6 +240,7 @@ fun PickerSystemCategoryHeaderRow(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PickerSystemActionRow(
     item: PickerRowItem.SystemAction,
@@ -247,7 +248,8 @@ fun PickerSystemActionRow(
     dynamicPrimary: Color,
     dynamicSecondary: Color,
     onSelect: () -> Unit,
-    onCustomizeToggle: () -> Unit
+    onCustomizeToggle: () -> Unit,
+    onLongClick: (() -> Unit)? = null
 ) {
     Row(
         modifier = Modifier
@@ -282,7 +284,10 @@ fun PickerSystemActionRow(
                         bottomEnd = if (item.isCustomizable) 4.dp else 10.dp
                     )
                 )
-                .clickable(onClick = onSelect)
+                .combinedClickable(
+                    onClick = onSelect,
+                    onLongClick = onLongClick
+                )
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {

@@ -2,6 +2,7 @@ package com.sbf.lightspeed.system
 
 import android.content.Context
 import android.view.KeyEvent
+import com.sbf.lightspeed.LightspeedAccessibilityService
 
 /**
  * Low-latency, customizable hardware volume button gesture engine for Lightspeed.
@@ -23,8 +24,15 @@ object LightspeedKeyEngine {
         get() = LightspeedKeyHudNav.onNavStateListener
         set(value) { LightspeedKeyHudNav.onNavStateListener = value }
 
-    fun startHudNav(context: Context) = LightspeedKeyHudNav.startHudNav(context)
-    fun exitHudNav() = LightspeedKeyHudNav.exitHudNav()
+    fun startHudNav(context: Context) {
+        LightspeedKeyHudNav.startHudNav(context)
+        LightspeedAccessibilityFlagCoordinator.syncFlags(LightspeedAccessibilityService.instance)
+    }
+
+    fun exitHudNav() {
+        LightspeedKeyHudNav.exitHudNav()
+        LightspeedAccessibilityFlagCoordinator.syncFlags(LightspeedAccessibilityService.instance)
+    }
 
     // Forwarding for Power button gestures
     val wasScreenInteractiveAtDown: Boolean

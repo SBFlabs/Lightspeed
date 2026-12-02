@@ -4,17 +4,25 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.PixelFormat
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.BatteryManager
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
 import androidx.core.content.ContextCompat
+import com.sbf.lightspeed.LightspeedAccessibilityService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.Dispatchers
@@ -23,20 +31,25 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.sqrt
 
 /**
  * Back Tap (Hull Tap) Engine for Lightspeed.
  *
- * Utilizes Sensor.TYPE_LINEAR_ACCELERATION (Z-axis) to detect sharp impulse peaks
- * for Double Tap (250-450ms) and Triple Tap (<= 700ms) gestures.
- *
- * Features a dedicated HandlerThread to prevent dropped sensor ticks, configurable impulse
- * threshold slider, real-time live impulse calibration stream, and smart battery failsafe guardrails.
+ * Utilizes Sensor.TYPE_LINEAR_ACCELERATION (with Z-axis dominance + quiet-valley pulse-shape gating),
+ * optional screen-on gyroscope rotation rejection, and brief touch/key suppression to detect crisp
+ * Double Tap (150-450ms) and Triple Tap (<= 700ms) impulses while minimizing false triggers.
  */
 object LightspeedBackTapEngine : SensorEventListener {
     private const val TAG = "LightspeedBackTap"
-    const val DEFAULT_THRESHOLD = 7.5f // m/s^2 peak threshold default
+    const val DEFAULT_THRESHOLD = 9.0f // m/s^2 peak threshold default
     private const val MIN_INTER_TAP_MS = 120L // debounces physical ringing of single tap
+    private const val MAX_IMPULSE_WIDTH_MS = 95L // rejects sustained jolts/bumps that fail to decay
+    private const val Z_DOMINANCE_RATIO = 1.55f
+    private const val GYRO_SUPPRESS_RAD_S = 2.2f
+    private const val GYRO_ABORT_RAD_S = 3.5f
+    private const val GYRO_SUPPRESS_WINDOW_MS = 160L
+    private const val TOUCH_KEY_SUPPRESS_WINDOW_MS = 150L
     private const val DOUBLE_TAP_MAX_WINDOW_MS = 450L
     private const val TRIPLE_TAP_MAX_WINDOW_MS = 700L
     private const val TAP_DISAMBIGUATION_DELAY_MS = 250L
@@ -45,18 +58,24 @@ object LightspeedBackTapEngine : SensorEventListener {
     private var appContext: Context? = null
     private var sensorManager: SensorManager? = null
     private var linearAccelSensor: Sensor? = null
+    private var gyroSensor: Sensor? = null
     private var powerManager: PowerManager? = null
     private var wakeLock: PowerManager.WakeLock? = null
 
     // Dedicated background HandlerThread for sensor event processing
     private var sensorThread: HandlerThread? = null
     private var sensorHandler: Handler? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     private var isSensorRegistered = false
+    private var isGyroRegistered = false
     private var isLiveSamplingActive = false
     private var isScreenOn = true
     private var isBatteryLowOrPowerSave = false
     private var currentBatteryLevel = 100
+
+    private var touchMonitorView: View? = null
+    private var touchMonitorWm: WindowManager? = null
 
     /**
      * Read-only property returning whether the device supports TYPE_LINEAR_ACCELERATION sensor.
@@ -74,6 +93,7 @@ object LightspeedBackTapEngine : SensorEventListener {
             appContext = context.applicationContext
             sensorManager = appContext?.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
             linearAccelSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
+            gyroSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
         }
         return isSupported
     }
@@ -81,14 +101,18 @@ object LightspeedBackTapEngine : SensorEventListener {
     private val tapTimestamps = mutableListOf<Long>()
     private var pendingDoubleTapJob: Job? = null
     private var lastPeakTime = 0L
-    @Volatile private var isReceiverRegistered = false
+    @Volatile private var awaitingQuietValley = false
+    @Volatile private var lastImpulseStartMs = 0L
+    @Volatile private var gyroSuppressedUntilMs = 0L
+    @Volatile private var touchKeySuppressedUntilMs = 0L
+    @Volatile private var isScreenReceiverRegistered = false
+    @Volatile private var isBatteryReceiverRegistered = false
     @Volatile private var cachedThreshold = DEFAULT_THRESHOLD
 
     // Live Impulse stream for UI calibration meter
     var onLiveImpulseListener: ((currentZ: Float, threshold: Float, crossed: Boolean) -> Unit)? = null
 
-    // Receiver for Battery, Power Save, Screen On/Off
-    private val stateReceiver = object : BroadcastReceiver() {
+    private val screenPowerReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (context == null || intent == null) return
             when (intent.action) {
@@ -100,14 +124,6 @@ object LightspeedBackTapEngine : SensorEventListener {
                     isScreenOn = false
                     evaluateMonitoringState()
                 }
-                Intent.ACTION_BATTERY_CHANGED -> {
-                    val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
-                    val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
-                    if (level >= 0 && scale > 0) {
-                        currentBatteryLevel = (level * 100) / scale
-                    }
-                    checkFailsafeStatus()
-                }
                 PowerManager.ACTION_POWER_SAVE_MODE_CHANGED -> {
                     checkFailsafeStatus()
                 }
@@ -115,31 +131,88 @@ object LightspeedBackTapEngine : SensorEventListener {
         }
     }
 
+    private val batteryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != Intent.ACTION_BATTERY_CHANGED) return
+            updateBatteryLevelFromIntent(intent)
+            checkFailsafeStatus()
+        }
+    }
+
+    private fun updateBatteryLevelFromIntent(intent: Intent?) {
+        if (intent == null) return
+        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+        if (level >= 0 && scale > 0) {
+            currentBatteryLevel = (level * 100) / scale
+        }
+    }
+
+    fun noteTouchOrKeyActivity(windowMs: Long = TOUCH_KEY_SUPPRESS_WINDOW_MS) {
+        val target = SystemClock.uptimeMillis() + windowMs.coerceIn(50L, 400L)
+        if (target > touchKeySuppressedUntilMs) {
+            touchKeySuppressedUntilMs = target
+        }
+    }
+
+    private fun syncReceiverRegistrations(needScreenReceiver: Boolean, needBatteryReceiver: Boolean) {
+        val ctx = appContext ?: return
+        if (needScreenReceiver && !isScreenReceiverRegistered) {
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+            }
+            try {
+                ContextCompat.registerReceiver(ctx, screenPowerReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+                isScreenReceiverRegistered = true
+            } catch (e: Exception) {
+                logSwallowed(TAG, "registerScreenReceiver", e)
+            }
+        } else if (!needScreenReceiver && isScreenReceiverRegistered) {
+            try {
+                ctx.unregisterReceiver(screenPowerReceiver)
+            } catch (e: Exception) {
+                logSwallowed(TAG, "unregisterScreenReceiver", e)
+            }
+            isScreenReceiverRegistered = false
+        }
+
+        if (needBatteryReceiver && !isBatteryReceiverRegistered) {
+            try {
+                val sticky = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                updateBatteryLevelFromIntent(sticky)
+                ContextCompat.registerReceiver(
+                    ctx,
+                    batteryReceiver,
+                    IntentFilter(Intent.ACTION_BATTERY_CHANGED),
+                    ContextCompat.RECEIVER_NOT_EXPORTED
+                )
+                isBatteryReceiverRegistered = true
+            } catch (e: Exception) {
+                logSwallowed(TAG, "registerBatteryReceiver", e)
+            }
+        } else if (!needBatteryReceiver && isBatteryReceiverRegistered) {
+            try {
+                ctx.unregisterReceiver(batteryReceiver)
+            } catch (e: Exception) {
+                logSwallowed(TAG, "unregisterBatteryReceiver", e)
+            }
+            isBatteryReceiverRegistered = false
+        }
+    }
+
     fun init(context: Context) {
         appContext = context.applicationContext
         sensorManager = appContext?.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         linearAccelSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
+        gyroSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
         powerManager = appContext?.getSystemService(Context.POWER_SERVICE) as? PowerManager
 
         try {
             wakeLock = powerManager?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Lightspeed:BackTapWakeLock")
             wakeLock?.setReferenceCounted(false)
         } catch (e: Exception) { logSwallowed(TAG, "init:104", e) }
-
-        if (!isReceiverRegistered) {
-            val filter = IntentFilter().apply {
-                addAction(Intent.ACTION_SCREEN_ON)
-                addAction(Intent.ACTION_SCREEN_OFF)
-                addAction(Intent.ACTION_BATTERY_CHANGED)
-                addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
-            }
-            try {
-                appContext?.let {
-                    ContextCompat.registerReceiver(it, stateReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
-                    isReceiverRegistered = true
-                }
-            } catch (e: Exception) { logSwallowed(TAG, "registerReceiver", e) }
-        }
 
         appContext?.let { cachedThreshold = getThreshold(it) }
         isScreenOn = powerManager?.isInteractive ?: true
@@ -177,9 +250,10 @@ object LightspeedBackTapEngine : SensorEventListener {
             appContext = context.applicationContext
             sensorManager = appContext?.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
             linearAccelSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
+            gyroSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
         }
         isLiveSamplingActive = true
-        startMonitoring(allowWakeLock = false)
+        evaluateMonitoringState()
     }
 
     fun stopLiveSampling() {
@@ -204,6 +278,7 @@ object LightspeedBackTapEngine : SensorEventListener {
 
     private fun evaluateMonitoringState() {
         if (isLiveSamplingActive) {
+            syncReceiverRegistrations(needScreenReceiver = true, needBatteryReceiver = false)
             startMonitoring(allowWakeLock = false)
             return
         }
@@ -213,9 +288,11 @@ object LightspeedBackTapEngine : SensorEventListener {
         val isEnabled = prefs.getBoolean(LightspeedPreferences.KEY_BACK_TAP_ENABLED, false)
         val scope = prefs.getString(LightspeedPreferences.KEY_BACK_TAP_SCOPE, "screen_on") ?: "screen_on"
 
-        // Unconditionally release wake lock if disabled or scope doesn't require it.
-        // This guards against stale wake locks from previous scope settings (e.g. "always" -> "screen_on").
         val scopeRequiresWakeLock = scope == "screen_off" || scope == "always"
+        syncReceiverRegistrations(
+            needScreenReceiver = isEnabled,
+            needBatteryReceiver = isEnabled && scopeRequiresWakeLock
+        )
         if (!isEnabled || !scopeRequiresWakeLock) {
             releaseWakeLock()
         }
@@ -241,20 +318,35 @@ object LightspeedBackTapEngine : SensorEventListener {
     }
 
     private fun startMonitoring(allowWakeLock: Boolean) {
-        if (!isSensorRegistered && linearAccelSensor != null) {
+        if (linearAccelSensor != null) {
             if (sensorThread == null) {
                 sensorThread = HandlerThread("LightspeedBackTapThread").apply { start() }
                 sensorHandler = Handler(sensorThread!!.looper)
             }
-            val registered = sensorManager?.registerListener(
-                this,
-                linearAccelSensor,
-                SensorManager.SENSOR_DELAY_GAME,
-                sensorHandler
-            ) == true
-            isSensorRegistered = registered
-            Log.d(TAG, "Back Tap sensor registered on HandlerThread: $registered")
+            if (!isSensorRegistered) {
+                val registered = sensorManager?.registerListener(
+                    this,
+                    linearAccelSensor,
+                    SensorManager.SENSOR_DELAY_GAME,
+                    sensorHandler
+                ) == true
+                isSensorRegistered = registered
+                Log.d(TAG, "Back Tap accel registered on HandlerThread: $registered")
+            }
+            val shouldRegisterGyro = isScreenOn && !isLiveSamplingActive && gyroSensor != null
+            if (shouldRegisterGyro && !isGyroRegistered) {
+                isGyroRegistered = sensorManager?.registerListener(
+                    this,
+                    gyroSensor,
+                    SensorManager.SENSOR_DELAY_GAME,
+                    sensorHandler
+                ) == true
+            } else if (!shouldRegisterGyro && isGyroRegistered) {
+                unregisterGyroOnly()
+            }
         }
+
+        updateOutsideTouchMonitor(active = isSensorRegistered && isScreenOn && !isLiveSamplingActive)
 
         if (allowWakeLock) {
             try {
@@ -268,12 +360,76 @@ object LightspeedBackTapEngine : SensorEventListener {
         }
     }
 
+    private fun unregisterGyroOnly() {
+        val gyro = gyroSensor
+        if (isGyroRegistered && gyro != null) {
+            try {
+                sensorManager?.unregisterListener(this, gyro)
+            } catch (_: Exception) {}
+        }
+        isGyroRegistered = false
+    }
+
+    private fun updateOutsideTouchMonitor(active: Boolean) {
+        val action = {
+            if (active && isSensorRegistered && isScreenOn && !isLiveSamplingActive) {
+                if (touchMonitorView == null) {
+                    val svc = LightspeedAccessibilityService.instance
+                    val wm = svc?.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+                    if (svc != null && wm != null) {
+                        val view = object : View(svc) {
+                            override fun onTouchEvent(event: MotionEvent?): Boolean {
+                                if (event?.actionMasked == MotionEvent.ACTION_OUTSIDE) {
+                                    noteTouchOrKeyActivity(TOUCH_KEY_SUPPRESS_WINDOW_MS)
+                                }
+                                return false
+                            }
+                        }.apply {
+                            isClickable = false
+                            isFocusable = false
+                        }
+                        @Suppress("DEPRECATION")
+                        val params = WindowManager.LayoutParams(
+                            1,
+                            1,
+                            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+                            PixelFormat.TRANSLUCENT
+                        ).apply {
+                            @Suppress("RtlHardcoded")
+                            gravity = Gravity.TOP or Gravity.LEFT
+                            x = 0
+                            y = 0
+                        }
+                        try {
+                            wm.addView(view, params)
+                            touchMonitorView = view
+                            touchMonitorWm = wm
+                        } catch (_: Exception) {}
+                    }
+                }
+            } else {
+                val v = touchMonitorView
+                if (v != null) {
+                    try { touchMonitorWm?.removeView(v) } catch (_: Exception) {}
+                    touchMonitorView = null
+                    touchMonitorWm = null
+                }
+            }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) action() else mainHandler.post(action)
+    }
+
     private fun stopMonitoring() {
-        if (isSensorRegistered) {
+        updateOutsideTouchMonitor(active = false)
+        if (isSensorRegistered || isGyroRegistered) {
             try {
                 sensorManager?.unregisterListener(this)
             } catch (e: Exception) { logSwallowed("LightspeedBackTapEngine", "stopMonitoring:264", e) }
             isSensorRegistered = false
+            isGyroRegistered = false
             Log.d(TAG, "Back Tap sensor unregistered")
         }
 
@@ -295,22 +451,62 @@ object LightspeedBackTapEngine : SensorEventListener {
     }
 
     override fun onSensorChanged(event: SensorEvent?) {
-        if (event == null || event.sensor.type != Sensor.TYPE_LINEAR_ACCELERATION) return
+        if (event == null) return
 
+        if (event.sensor.type == Sensor.TYPE_GYROSCOPE) {
+            val wx = event.values.getOrNull(0) ?: 0f
+            val wy = event.values.getOrNull(1) ?: 0f
+            val wz = event.values.getOrNull(2) ?: 0f
+            val omega = sqrt(wx * wx + wy * wy + wz * wz)
+            if (omega > GYRO_SUPPRESS_RAD_S) {
+                val until = SystemClock.uptimeMillis() + GYRO_SUPPRESS_WINDOW_MS
+                if (until > gyroSuppressedUntilMs) gyroSuppressedUntilMs = until
+                if (omega > GYRO_ABORT_RAD_S) {
+                    resetState(clearValley = false)
+                }
+            }
+            return
+        }
+
+        if (event.sensor.type != Sensor.TYPE_LINEAR_ACCELERATION) return
+
+        val xAccel = abs(event.values.getOrNull(0) ?: 0f)
+        val yAccel = abs(event.values.getOrNull(1) ?: 0f)
         val zAccel = abs(event.values.getOrNull(2) ?: 0f)
         val threshold = cachedThreshold
         val crossed = zAccel >= threshold
 
         onLiveImpulseListener?.invoke(zAccel, threshold, crossed)
+        if (isLiveSamplingActive) return
 
-        if (crossed && !isLiveSamplingActive) {
-            val now = SystemClock.uptimeMillis()
-            if (now - lastPeakTime < MIN_INTER_TAP_MS) {
-                return // Ignore ringing resonance from same physical tap
+        val now = SystemClock.uptimeMillis()
+        val quietFloor = (threshold * 0.35f).coerceAtLeast(2.2f)
+        val wasAwaitingValley = awaitingQuietValley
+        if (wasAwaitingValley) {
+            if (zAccel <= quietFloor && maxOf(xAccel, yAccel) <= quietFloor * 1.3f) {
+                awaitingQuietValley = false
+            } else if (now - lastImpulseStartMs > MAX_IMPULSE_WIDTH_MS) {
+                // Sustained shake / vibration failed to return to quiet floor -> clear partial sequence
+                resetState(clearValley = false)
+                return
             }
-            lastPeakTime = now
-            handleTapDetected(now)
         }
+
+        if (!crossed) return
+
+        // Latch quiet-valley requirement even if rejected so continuous noise cannot double-trigger later
+        val inFreshImpulse = !wasAwaitingValley
+        awaitingQuietValley = true
+        lastImpulseStartMs = now
+        if (!inFreshImpulse) return
+
+        val maxLateral = maxOf(xAccel, yAccel)
+        if (zAccel < maxLateral * Z_DOMINANCE_RATIO) return
+        if (now < gyroSuppressedUntilMs || now < touchKeySuppressedUntilMs) return
+        if (now - lastPeakTime < MIN_INTER_TAP_MS) return
+
+        lastPeakTime = now
+        handleTapDetected(now)
     }
 
     private fun handleTapDetected(now: Long) {
@@ -388,12 +584,15 @@ object LightspeedBackTapEngine : SensorEventListener {
         }
     }
 
-    private fun resetState() {
+    private fun resetState(clearValley: Boolean = true) {
         synchronized(tapTimestamps) {
             tapTimestamps.clear()
         }
         pendingDoubleTapJob?.cancel()
         pendingDoubleTapJob = null
+        if (clearValley) {
+            awaitingQuietValley = false
+        }
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
@@ -402,15 +601,11 @@ object LightspeedBackTapEngine : SensorEventListener {
         engineScope.cancel()
         engineScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
         stopMonitoring()
-        if (isReceiverRegistered) {
-            try {
-                appContext?.unregisterReceiver(stateReceiver)
-            } catch (e: Exception) { logSwallowed("LightspeedBackTapEngine", "destroy:391", e) }
-            isReceiverRegistered = false
-        }
+        syncReceiverRegistrations(needScreenReceiver = false, needBatteryReceiver = false)
         appContext = null
         sensorManager = null
         linearAccelSensor = null
+        gyroSensor = null
         powerManager = null
         wakeLock = null
     }

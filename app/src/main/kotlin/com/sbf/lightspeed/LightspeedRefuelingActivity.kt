@@ -32,7 +32,8 @@ import com.sbf.lightspeed.system.lsString
  * dynamic thermal/wattage color shifts, OLED Burn-In Shields (auto-sleep to true black & tap/swipe wake),
  * and Dual Docking Profiles (Smart Stack & Adaptive Grid layout memory).
  */
-class LightspeedRefuelingActivity : ComponentActivity() {
+class LightspeedRefuelingActivity : ComponentActivity(),
+    com.sbf.lightspeed.system.LightspeedHostedWidgetBackupHelper.PendingWidgetRestoreHost {
 
     companion object {
         const val APPWIDGET_HOST_ID = 2048
@@ -74,10 +75,13 @@ class LightspeedRefuelingActivity : ComponentActivity() {
         if (requestCode == REQUEST_CONFIG_WIDGET) {
             isWaitingForResult = false
             val widgetId = data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, pendingWidgetId) ?: pendingWidgetId
+            val wasRestore = isRestoringPendingWidget
+            isRestoringPendingWidget = false
             if (resultCode == Activity.RESULT_OK && widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                com.sbf.lightspeed.system.LightspeedHostedWidgetBackupHelper.clearPendingRestore(this, widgetId)
                 saveNewWidgetId(widgetId)
             } else {
-                if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                if (!wasRestore && widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
                     appWidgetHost?.deleteAppWidgetId(widgetId)
                 }
                 pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
@@ -105,6 +109,7 @@ class LightspeedRefuelingActivity : ComponentActivity() {
 
     private var isWaitingForResult: Boolean = false
     private var pendingProvider: AppWidgetProviderInfo? = null
+    private var isRestoringPendingWidget: Boolean = false
     @Volatile internal var isCustomSleepScreenOffTriggered: Boolean = false
     @Volatile internal var isExplicitlyDismissedByUser: Boolean = false
 
@@ -135,10 +140,12 @@ class LightspeedRefuelingActivity : ComponentActivity() {
         isWaitingForResult = false
         val widgetId = pendingWidgetId
         val provider = pendingProvider
+        val wasRestore = isRestoringPendingWidget
         if (result.resultCode == Activity.RESULT_OK && widgetId != AppWidgetManager.INVALID_APPWIDGET_ID && provider != null) {
             checkConfigureOrSaveWidget(widgetId, provider)
         } else {
-            if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            isRestoringPendingWidget = false
+            if (!wasRestore && widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
                 appWidgetHost?.deleteAppWidgetId(widgetId)
             }
             pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
@@ -165,10 +172,13 @@ class LightspeedRefuelingActivity : ComponentActivity() {
     private val widgetConfigLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         isWaitingForResult = false
         val widgetId = result.data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, pendingWidgetId) ?: pendingWidgetId
+        val wasRestore = isRestoringPendingWidget
+        isRestoringPendingWidget = false
         if (result.resultCode == Activity.RESULT_OK && widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            com.sbf.lightspeed.system.LightspeedHostedWidgetBackupHelper.clearPendingRestore(this, widgetId)
             saveNewWidgetId(widgetId)
         } else {
-            if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            if (!wasRestore && widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
                 appWidgetHost?.deleteAppWidgetId(widgetId)
             }
             pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
@@ -449,9 +459,22 @@ class LightspeedRefuelingActivity : ComponentActivity() {
         }
     }
 
+    override fun restorePendingWidget(pending: com.sbf.lightspeed.system.LightspeedHostedWidgetBackupHelper.PendingWidgetRestore) {
+        val manager = appWidgetManager ?: return
+        val provider = manager.installedProviders.firstOrNull { it.provider == pending.componentName } ?: return
+        pendingWidgetId = pending.widgetId
+        pendingProvider = provider
+        isRestoringPendingWidget = true
+        val allowed = manager.getAppWidgetInfo(pending.widgetId) != null ||
+            manager.bindAppWidgetIdIfAllowed(pending.widgetId, provider.provider)
+        proceedWithBindingOrConfig(pending.widgetId, provider, allowed)
+    }
+
     private fun saveNewWidgetId(widgetId: Int) {
         isWaitingForResult = false
+        isRestoringPendingWidget = false
         pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+        com.sbf.lightspeed.system.LightspeedHostedWidgetBackupHelper.clearPendingRestore(this, widgetId)
         if (!widgetIdsState.contains(widgetId)) {
             widgetIdsState.add(widgetId)
             if (widgetLayoutModeState.value == "adaptive_grid") {
@@ -468,6 +491,9 @@ class LightspeedRefuelingActivity : ComponentActivity() {
             } else {
                 saveCurrentModeWidgets()
             }
+        } else {
+            reorderTriggerState.intValue++
+            com.sbf.lightspeed.widget.LightspeedStackWidgetProvider.notifyUpdate(this)
         }
     }
 

@@ -22,6 +22,54 @@ internal fun vitalsPctColor(pct: Int, alpha: Float): Int {
     }
 }
 
+private const val FIVE_GB_BYTES = 5L * 1024L * 1024L * 1024L
+private const val TEN_GB_BYTES = 10L * 1024L * 1024L * 1024L
+private const val TWENTY_FIVE_GB_BYTES = 25L * 1024L * 1024L * 1024L
+
+/** Internal storage thresholds: Red (>=93% or <5GB free), Amber (>=85% or <10GB free), else Emerald. */
+internal fun internalStorageColor(usedPct: Int, freeBytes: Long, alpha: Float): Int {
+    val a = (255 * alpha).toInt().coerceIn(0, 255)
+    val validFree = freeBytes > 0L
+    return when {
+        usedPct >= 93 || (validFree && freeBytes < FIVE_GB_BYTES) -> Color.argb(a, 239, 68, 68)
+        usedPct >= 85 || (validFree && freeBytes < TEN_GB_BYTES) -> Color.argb(a, 245, 158, 11)
+        else -> Color.argb(a, 34, 197, 94)
+    }
+}
+
+internal fun estimateExtFreeBytes(ext: LightspeedCruiseHudPods.ExternalStorageInfo): Long = when {
+    ext.totalBytes > 0L -> ext.freeBytes.coerceAtLeast(0L)
+    ext.totalGb > 0 -> ext.freeGb.coerceAtLeast(0).toLong() * 1024L * 1024L * 1024L
+    else -> -1L
+}
+
+/**
+ * SD / external storage thresholds + mount health:
+ * - Red: CORRUPT/UNMOUNTABLE, >=98% used, or <5GB free
+ * - Amber: READ_ONLY, or (<25GB free AND >=90% used)
+ * - Cyan: CHECKING
+ * - Green: Otherwise (while HEALTHY)
+ */
+internal fun sdStorageColor(usedPct: Int, freeBytes: Long, healthState: String, alpha: Float): Int {
+    val a = (255 * alpha).toInt().coerceIn(0, 255)
+    val hasCapacity = freeBytes >= 0L
+    return when {
+        healthState == "CORRUPT" || healthState == "UNMOUNTABLE" || usedPct >= 98 || (hasCapacity && freeBytes < FIVE_GB_BYTES) ->
+            Color.argb(a, 239, 68, 68)
+        healthState == "READ_ONLY" || healthState == "READ-ONLY" || (hasCapacity && freeBytes < TWENTY_FIVE_GB_BYTES && usedPct >= 90) ->
+            Color.argb(a, 245, 158, 11)
+        healthState == "CHECKING" -> Color.argb(a, 34, 211, 238)
+        else -> Color.argb(a, 34, 197, 94)
+    }
+}
+
+internal fun sdHealthDisplayTag(healthState: String): String = when (healthState) {
+    "READ_ONLY" -> "READ-ONLY"
+    "CORRUPT" -> "CORRUPT/UNMOUNTABLE"
+    "CHECKING" -> "CHECKING"
+    else -> "HEALTHY"
+}
+
 internal fun vitalsTempStateLabel(tempC: Int): String = when {
     tempC >= 44 -> "HOT"
     tempC >= 38 -> "WARM"

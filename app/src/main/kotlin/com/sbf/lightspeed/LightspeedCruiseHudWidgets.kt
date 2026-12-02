@@ -41,8 +41,12 @@ internal fun LightspeedCruiseOverlay.getSafeHudTopOffset(): Float {
     val sensorPx = sensorThicknessDp * dp
 
     val cutoutBottom = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
-        rootWindowInsets?.displayCutout?.boundingRectTop?.bottom?.toFloat()
-            ?: LightspeedNotchOverlay.cachedCutoutRect?.bottom?.toFloat() ?: 0f
+        val liveTopInset = rootWindowInsets?.displayCutout?.topCutoutInsetPx() ?: 0
+        if (liveTopInset > 0) {
+            liveTopInset.toFloat()
+        } else {
+            LightspeedNotchOverlay.cachedCutoutRect?.bottom?.toFloat() ?: 0f
+        }
     } else {
         LightspeedNotchOverlay.cachedCutoutRect?.bottom?.toFloat() ?: 0f
     }
@@ -243,13 +247,17 @@ internal fun LightspeedCruiseOverlay.refreshHudAndAppGridLayout() {
     categoryHeightCache.clear()
     if (activeCatIndex in cachedCategories.indices) {
         val catId = cachedCategories[activeCatIndex].id
-        if (cachedApps.isEmpty()) {
+        val wasAppsEmpty = cachedApps.isEmpty()
+        if (wasAppsEmpty) {
             cachedApps = dataBridge.getAppsForCategory(catId)
             categoryAppsCache[catId] = cachedApps
         }
         buildPackedGridLayout()
         categoryGridCache[catId] = ArrayList(placedAppsList)
         categoryHeightCache[catId] = totalGridContentHeight
+        if (wasAppsEmpty) {
+            preloadActiveCategoryIconsAsync()
+        }
         val gTop = getCategoryGridTop(catId)
         val gBot = if (shouldShowCategoryCruiseRotatingTip()) {
             getCategoryCruiseTipReserveTopY().coerceAtMost(height.toFloat() * 0.98f)
@@ -384,7 +392,7 @@ internal fun LightspeedCruiseOverlay.handleSingleHudCardTap(
         }
         LightspeedCruiseHudPods.MODE_LS_BATTERY_SYSTEM -> {
             val cardDp = resolveCardRenderDensity(bounds, dp)
-            val chipRowBottom = bounds.top + 33f * cardDp
+            val chipRowBottom = bounds.top + 29f * cardDp
             val bMode = LightspeedCruiseHudPods.getBatteryMode(context, catId, slotIndex)
             if (y <= chipRowBottom) {
                 val hasSpan = (bMode == "apps" || bMode == "system")
@@ -417,11 +425,16 @@ internal fun LightspeedCruiseOverlay.handleSingleHudCardTap(
                     invalidate()
                     return true
                 }
-            } else if ((bMode == "apps" || bMode == "chart") && vitalsBatterySettingsBtnRects[slotIndex]?.let { !it.isEmpty && RectF(it).apply { inset(-4f * cardDp, -4f * cardDp) }.contains(x, y) } == true) {
+            }
+            if ((bMode == "apps" || bMode == "chart") && vitalsBatterySettingsBtnRects[slotIndex]?.let { !it.isEmpty && RectF(it).apply { inset(-4f * cardDp, -4f * cardDp) }.contains(x, y) } == true) {
                 triggerHardwareHaptic(20, 100)
                 dismissOverlay()
                 uiHandler.postDelayed({
-                    com.sbf.lightspeed.system.NativeSettingsLauncher.openBatteryUsage(context)
+                    if (bMode == "chart") {
+                        com.sbf.lightspeed.system.NativeSettingsLauncher.openBatteryDashboard(context)
+                    } else {
+                        com.sbf.lightspeed.system.NativeSettingsLauncher.openBatteryUsage(context)
+                    }
                 }, 50L)
                 return true
             } else if (bMode == "vitals" && vitalsIntStorageBarRects[slotIndex]?.let { !it.isEmpty && it.contains(x, y) } == true) {
@@ -485,6 +498,12 @@ internal fun LightspeedCruiseOverlay.handleSingleHudCardTap(
                 openCategoryWidgetPickerDialog(catId, catLabel, slotIndex)
                 return true
             }
+            val pendingRestore = com.sbf.lightspeed.system.LightspeedHostedWidgetBackupHelper.getPendingRestore(context, item.widgetId)
+            if (pendingRestore != null) {
+                triggerHardwareHaptic(22, 110)
+                openCategoryWidgetRestoreDialog(catId, item.widgetId)
+                return true
+            }
             return true
         }
         LightspeedCruiseHudPods.MODE_APP_AND_CAT,
@@ -536,6 +555,24 @@ internal fun LightspeedCruiseOverlay.openCategoryWidgetPickerDialog(
                 putExtra(CockpitDialogActivity.EXTRA_CATEGORY_ID, categoryId)
                 putExtra(CockpitDialogActivity.EXTRA_CATEGORY_LABEL, categoryLabel)
                 putExtra(CockpitDialogActivity.EXTRA_HUD_SLOT_INDEX, slotIndex)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+            context.startActivity(intent)
+        } catch (_: Exception) {}
+    }, 50L)
+}
+
+internal fun LightspeedCruiseOverlay.openCategoryWidgetRestoreDialog(
+    categoryId: String,
+    widgetId: Int
+) {
+    dismissOverlay()
+    uiHandler.postDelayed({
+        try {
+            val intent = Intent(context, CockpitDialogActivity::class.java).apply {
+                action = CockpitDialogActivity.ACTION_RESTORE_CATEGORY_HUD_WIDGET
+                putExtra(CockpitDialogActivity.EXTRA_WIDGET_ID, widgetId)
+                putExtra(CockpitDialogActivity.EXTRA_RETURN_CATEGORY_ID, categoryId)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             }
             context.startActivity(intent)
@@ -608,7 +645,8 @@ internal fun LightspeedCruiseOverlay.drawCategoryTopHudStrip(
     val hasPendingAndroidWidget = activeCategoryHudItems.any { item ->
         item.type == LightspeedCruiseHudPods.MODE_ANDROID_WIDGET &&
             item.widgetId > 0 &&
-            !isAppWidgetReadyAndVisible(item.widgetId)
+            !isAppWidgetReadyAndVisible(item.widgetId) &&
+            com.sbf.lightspeed.system.LightspeedHostedWidgetBackupHelper.getPendingRestore(context, item.widgetId) == null
     }
     if (LightspeedCruiseHudPods.isDigitFlipActive() || hasPendingAndroidWidget) {
         postInvalidateOnAnimation()

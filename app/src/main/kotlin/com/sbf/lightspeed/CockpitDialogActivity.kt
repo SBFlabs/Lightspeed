@@ -76,6 +76,7 @@ class CockpitDialogActivity : ComponentActivity() {
         const val ACTION_DEEP_SHORTCUTS = "com.sbf.lightspeed.action.DEEP_SHORTCUTS"
         const val ACTION_PICK_CATEGORY_HUD_WIDGET = "com.sbf.lightspeed.action.PICK_CATEGORY_HUD_WIDGET"
         const val ACTION_CONFIGURE_CATEGORY_HUD_WIDGET = "com.sbf.lightspeed.action.CONFIGURE_CATEGORY_HUD_WIDGET"
+        const val ACTION_RESTORE_CATEGORY_HUD_WIDGET = "com.sbf.lightspeed.action.RESTORE_CATEGORY_HUD_WIDGET"
         const val ACTION_TIMELINE_COUNTDOWN = "com.sbf.lightspeed.action.TIMELINE_COUNTDOWN"
 
         const val EXTRA_SET_ID = "EXTRA_SET_ID"
@@ -95,6 +96,8 @@ class CockpitDialogActivity : ComponentActivity() {
         private const val REQUEST_BIND_HUD_WIDGET = 7050
         private const val REQUEST_CONFIG_HUD_WIDGET = 7051
         private const val REQUEST_CONFIG_EXISTING_HUD_WIDGET = 7052
+        private const val REQUEST_RESTORE_BIND_HUD_WIDGET = 7053
+        private const val REQUEST_RESTORE_CONFIG_HUD_WIDGET = 7054
 
         @Volatile
         var isActive: Boolean = false
@@ -159,6 +162,35 @@ class CockpitDialogActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         LightspeedLocaleEngine.init(this)
         val action = intent.action ?: ACTION_RENAME_GEAR
+
+        if (action == ACTION_RESTORE_CATEGORY_HUD_WIDGET) {
+            val widgetId = intent.getIntExtra(EXTRA_WIDGET_ID, android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID)
+            val pending = com.sbf.lightspeed.system.LightspeedHostedWidgetBackupHelper.getPendingRestore(this, widgetId)
+            val awm = android.appwidget.AppWidgetManager.getInstance(this)
+            val providerInfo = if (pending != null) awm.installedProviders.firstOrNull { it.provider == pending.componentName } else null
+            if (widgetId > 0 && pending != null && providerInfo != null) {
+                pendingHudWidgetId = widgetId
+                val bound = awm.getAppWidgetInfo(widgetId) != null ||
+                    awm.bindAppWidgetIdIfAllowed(widgetId, providerInfo.provider)
+                if (bound) {
+                    launchPendingHudConfigureOrFinish(widgetId, providerInfo, pending.needsConfigure)
+                } else {
+                    val bindIntent = Intent(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_BIND).apply {
+                        putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                        putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, providerInfo.provider)
+                    }
+                    try {
+                        @Suppress("DEPRECATION")
+                        startActivityForResult(bindIntent, REQUEST_RESTORE_BIND_HUD_WIDGET)
+                    } catch (_: Exception) {
+                        finish()
+                    }
+                }
+                return
+            }
+            finish()
+            return
+        }
 
         if (action == ACTION_CONFIGURE_CATEGORY_HUD_WIDGET) {
             val widgetId = intent.getIntExtra(EXTRA_WIDGET_ID, android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID)
@@ -397,6 +429,44 @@ class CockpitDialogActivity : ComponentActivity() {
         } else if (requestCode == REQUEST_CONFIG_EXISTING_HUD_WIDGET) {
             LightspeedCruiseOverlay.instance?.updateCategoryAppWidgetView()
             finish()
+        } else if (requestCode == REQUEST_RESTORE_BIND_HUD_WIDGET) {
+            val widgetId = pendingHudWidgetId
+            val pending = com.sbf.lightspeed.system.LightspeedHostedWidgetBackupHelper.getPendingRestore(this, widgetId)
+            val awm = android.appwidget.AppWidgetManager.getInstance(this)
+            val providerInfo = if (pending != null) awm.installedProviders.firstOrNull { it.provider == pending.componentName } else null
+            if (resultCode == RESULT_OK && widgetId > 0 && pending != null && providerInfo != null) {
+                launchPendingHudConfigureOrFinish(widgetId, providerInfo, pending.needsConfigure)
+            } else {
+                finish()
+            }
+        } else if (requestCode == REQUEST_RESTORE_CONFIG_HUD_WIDGET) {
+            if (resultCode == RESULT_OK && pendingHudWidgetId > 0) {
+                completePendingHudRestore(pendingHudWidgetId)
+            } else {
+                finish()
+            }
         }
+    }
+
+    private fun launchPendingHudConfigureOrFinish(
+        widgetId: Int,
+        providerInfo: android.appwidget.AppWidgetProviderInfo,
+        needsConfigure: Boolean
+    ) {
+        if (needsConfigure && providerInfo.configure != null) {
+            try {
+                val host = appWidgetHost ?: android.appwidget.AppWidgetHost(applicationContext, CRUISE_HUD_HOST_ID).also { appWidgetHost = it }
+                host.startAppWidgetConfigureActivityForResult(this, widgetId, 0, REQUEST_RESTORE_CONFIG_HUD_WIDGET, null)
+                return
+            } catch (_: Exception) {}
+        }
+        completePendingHudRestore(widgetId)
+    }
+
+    private fun completePendingHudRestore(widgetId: Int) {
+        com.sbf.lightspeed.system.LightspeedHostedWidgetBackupHelper.clearPendingRestore(this, widgetId)
+        safeReloadPreferences()
+        LightspeedCruiseOverlay.instance?.updateCategoryAppWidgetView()
+        finish()
     }
 }

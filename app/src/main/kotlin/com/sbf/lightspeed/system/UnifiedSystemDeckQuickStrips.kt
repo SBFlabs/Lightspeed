@@ -67,7 +67,7 @@ internal fun VistaQuickOpticsStrip(
         eyeCareTemp = syncedTemp
     }
 
-    DisposableEffect(prefs) {
+    DisposableEffect(prefs, service) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             when (key) {
                 LightspeedPreferences.KEY_EXTRA_DIM_ENABLED -> extraDimOn = prefs.getBoolean(key, false)
@@ -80,7 +80,14 @@ internal fun VistaQuickOpticsStrip(
             }
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
-        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+        val eyeCareObserver = LightspeedEyeCareEngine.registerSystemEyeCareObserver(service) { syncedOn, syncedTemp ->
+            eyeCareOn = syncedOn
+            eyeCareTemp = syncedTemp
+        }
+        onDispose {
+            prefs.unregisterOnSharedPreferenceChangeListener(listener)
+            LightspeedEyeCareEngine.unregisterSystemEyeCareObserver(service, eyeCareObserver)
+        }
     }
 
     Row(
@@ -136,11 +143,17 @@ internal fun SonicQuickControlsStrip(
     snapshot: DeckThemeSnapshot,
     voiceOn: Boolean,
     isMuted: Boolean,
-    isSilent: Boolean,
+    ringerMode: Int,
     onToggleVoice: () -> Unit,
     onToggleMute: () -> Unit,
     onToggleSilent: () -> Unit
 ) {
+    val isSilent = ringerMode != AudioManager.RINGER_MODE_NORMAL
+    val silentStatus = when (ringerMode) {
+        AudioManager.RINGER_MODE_SILENT -> lsString(R.string.sdeck_state_on)
+        AudioManager.RINGER_MODE_VIBRATE -> lsString(R.string.sdeck_state_vib)
+        else -> lsString(R.string.sdeck_state_std)
+    }
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -171,7 +184,7 @@ internal fun SonicQuickControlsStrip(
         )
         SystemQuickTogglePill(
             label = lsString(R.string.sdeck_pill_silent),
-            status = if (isSilent) lsString(R.string.sdeck_state_on) else lsString(R.string.sdeck_state_std),
+            status = silentStatus,
             icon = Icons.Default.DoNotDisturbOn,
             isActive = isSilent,
             snapshot = snapshot,

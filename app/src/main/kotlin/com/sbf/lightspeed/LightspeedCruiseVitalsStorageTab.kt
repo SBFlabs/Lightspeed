@@ -275,6 +275,53 @@ internal fun LightspeedCruiseOverlay.drawVitalsStorageTabContent(
 
     var curListTop = sortRowTop + sortRowH + 7f * dp
 
+    // Volume Capacity & SD Mount-Health Telemetry Strip
+    val batSnap = LightspeedCruiseHudPods.latestBatterySnapshot
+    if (batSnap.totalIntBytes > 0L || batSnap.totalIntGb > 0 || batSnap.externalStorage != null) {
+        val ext = batSnap.externalStorage
+        val intUsedPct = if (batSnap.totalIntBytes > 0L) {
+            ((batSnap.usedIntBytes * 100L) / batSnap.totalIntBytes).toInt().coerceIn(0, 100)
+        } else if (batSnap.totalIntGb > 0) {
+            ((batSnap.usedIntGb * 100) / batSnap.totalIntGb).coerceIn(0, 100)
+        } else 0
+        val intFreeEst = if (batSnap.freeIntBytes > 0L) batSnap.freeIntBytes else batSnap.freeIntGb.toLong() * 1024L * 1024L * 1024L
+        val intFreeStr = LightspeedCruiseHudPods.formatStorageSize(batSnap.freeIntBytes, batSnap.freeIntGb)
+        val intColor = internalStorageColor(intUsedPct, intFreeEst, 1f)
+
+        val stripH = if (ext != null) 34f * dp else 20f * dp
+        val stripRect = RectF(left + padX, curListTop, right - padX, curListTop + stripH)
+        highlightPaint.style = Paint.Style.FILL
+        highlightPaint.color = Color.argb(30, 255, 255, 255)
+        canvas.drawRoundRect(stripRect, 6f * dp, 6f * dp, highlightPaint)
+        highlightPaint.style = Paint.Style.STROKE
+        highlightPaint.strokeWidth = 0.8f * dp
+        highlightPaint.color = Color.argb(80, Color.red(intColor), Color.green(intColor), Color.blue(intColor))
+        canvas.drawRoundRect(stripRect, 6f * dp, 6f * dp, highlightPaint)
+
+        textPaint.textAlign = Paint.Align.LEFT
+        textPaint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        textPaint.textSize = 9.0f * dp
+        textPaint.color = intColor
+        val intText = "INT: $intUsedPct% USED · $intFreeStr FREE"
+        canvas.drawText(clipTextToWidth(intText, stripRect.width() - 14f * dp), stripRect.left + 7f * dp, stripRect.top + 13f * dp, textPaint)
+
+        if (ext != null) {
+            val extUsedPct = if (ext.totalBytes > 0L) ((ext.usedBytes * 100L) / ext.totalBytes).toInt().coerceIn(0, 100)
+            else if (ext.totalGb > 0) ((ext.usedGb * 100) / ext.totalGb).coerceIn(0, 100) else 0
+            val extColor = sdStorageColor(extUsedPct, estimateExtFreeBytes(ext), ext.healthState, 1f)
+            val sdHealthTag = sdHealthDisplayTag(ext.healthState)
+            val sdText = if (ext.totalBytes > 0L || ext.totalGb > 0) {
+                val sdFreeStr = LightspeedCruiseHudPods.formatStorageSize(ext.freeBytes, ext.freeGb)
+                "${ext.label}: $extUsedPct% USED · $sdFreeStr FREE · $sdHealthTag"
+            } else {
+                "${ext.label} STATUS: $sdHealthTag"
+            }
+            textPaint.color = extColor
+            canvas.drawText(clipTextToWidth(sdText, stripRect.width() - 14f * dp), stripRect.left + 7f * dp, stripRect.top + 28f * dp, textPaint)
+        }
+        curListTop += stripH + 6f * dp
+    }
+
     // Unmistakable Live Scanning Progress Telemetry Strip
     val animStep = ((nowMs / 280L) % 4L).toInt()
     val animDots = when (animStep) {

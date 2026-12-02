@@ -40,6 +40,8 @@ internal fun LightspeedAccessibilityService.handleDisplayOrientationChange() {
 }
 
 internal fun LightspeedAccessibilityService.registerSystemStateReceiver() {
+    @Suppress("DEPRECATION")
+    val closeSystemDialogsAction = Intent.ACTION_CLOSE_SYSTEM_DIALOGS
     val filter = IntentFilter().apply {
         addAction(Intent.ACTION_DREAMING_STARTED)
         addAction(Intent.ACTION_DREAMING_STOPPED)
@@ -49,6 +51,7 @@ internal fun LightspeedAccessibilityService.registerSystemStateReceiver() {
         addAction(Intent.ACTION_POWER_CONNECTED)
         addAction(Intent.ACTION_POWER_DISCONNECTED)
         addAction("android.media.VOLUME_CHANGED_ACTION")
+        addAction(closeSystemDialogsAction)
     }
 
     systemStateReceiver = object : BroadcastReceiver() {
@@ -94,12 +97,16 @@ internal fun LightspeedAccessibilityService.registerSystemStateReceiver() {
                     }
                     checkScreenOffRefuelingTrigger(prefs)
                     com.sbf.lightspeed.system.display.LightspeedEyeCareEngine.onScreenStateChanged(this@registerSystemStateReceiver, false)
+                    com.sbf.lightspeed.system.display.LightspeedTelemetryHudOverlay.onScreenStateChanged(this@registerSystemStateReceiver, false)
+                    com.sbf.lightspeed.system.display.LightspeedSmartPixelsOverlay.onScreenStateChanged(this@registerSystemStateReceiver, false)
                 }
                 Intent.ACTION_SCREEN_ON -> {
                     if (!LightspeedRefuelingActivity.isActive) {
                         hideBaySleepBlackout()
                     }
                     com.sbf.lightspeed.system.display.LightspeedEyeCareEngine.onScreenStateChanged(this@registerSystemStateReceiver, true)
+                    com.sbf.lightspeed.system.display.LightspeedTelemetryHudOverlay.onScreenStateChanged(this@registerSystemStateReceiver, true)
+                    com.sbf.lightspeed.system.display.LightspeedSmartPixelsOverlay.onScreenStateChanged(this@registerSystemStateReceiver, true)
                     com.sbf.lightspeed.system.LightspeedPowerKeyEngine.onScreenOn(this@registerSystemStateReceiver)
                     val keyguardManager = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
                     val isLocked = keyguardManager?.isKeyguardLocked == true
@@ -124,6 +131,7 @@ internal fun LightspeedAccessibilityService.registerSystemStateReceiver() {
 
                     updateOverlaysVisibility(isLocked, null)
                     resyncOverlayMetrics()
+                    com.sbf.lightspeed.system.display.LightspeedTelemetryHudOverlay.refreshState(this@registerSystemStateReceiver)
 
                     com.sbf.lightspeed.system.LightspeedOrientationManager.onDeviceUnlocked(this@registerSystemStateReceiver)
 
@@ -183,6 +191,14 @@ internal fun LightspeedAccessibilityService.registerSystemStateReceiver() {
                                 style = hudStyle
                             )
                         }
+                    }
+                }
+                closeSystemDialogsAction -> {
+                    val reason = intent.getStringExtra("reason")
+                    if (reason == "homekey" || reason == "recentapps" || reason == "fs_gesture" || reason == "overview") {
+                        com.sbf.lightspeed.system.display.LightspeedConsciousAirlockOverlay.onSystemHomeOrRecentsPressed(
+                            clearSession = (reason == "homekey")
+                        )
                     }
                 }
             }

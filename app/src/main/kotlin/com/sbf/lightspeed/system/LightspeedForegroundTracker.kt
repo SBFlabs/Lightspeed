@@ -3,6 +3,11 @@ package com.sbf.lightspeed.system
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.inputmethod.InputMethodManager
@@ -12,6 +17,8 @@ import com.sbf.lightspeed.system.display.LightspeedSmartPixelsOverlay
 import com.sbf.lightspeed.system.display.LightspeedTelemetryHudOverlay
 
 object LightspeedForegroundTracker {
+    private const val NON_FULLSCREEN_DEBOUNCE_MS = 60L
+
     @Volatile
     private var cachedLauncherPackages: Set<String> = emptySet()
     @Volatile
@@ -20,6 +27,9 @@ object LightspeedForegroundTracker {
     @Volatile
     var currentActivityClass: String? = null
         internal set
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var pendingWindowResolveRunnable: Runnable? = null
 
     fun isRealComponentClass(className: String): Boolean {
         if (className.isBlank()) return false
@@ -46,12 +56,34 @@ object LightspeedForegroundTracker {
         val now = SystemClock.uptimeMillis()
         if (now - lastLauncherPackagesQueryTimeMs > 60_000L || cachedLauncherPackages.isEmpty()) {
             val intent = Intent(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_HOME) }
-            val resolveInfos = try {
-                context.packageManager.queryIntentActivities(intent, 0)
+            val defaultResolve = try {
+                context.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+                    ?: context.packageManager.resolveActivity(intent, 0)
             } catch (_: Exception) {
-                emptyList()
+                null
             }
-            cachedLauncherPackages = resolveInfos.mapNotNull { it.activityInfo?.packageName }.toSet()
+            val resolvedPkg = defaultResolve?.activityInfo?.packageName
+            cachedLauncherPackages = if (!resolvedPkg.isNullOrBlank() && resolvedPkg != "android" && !resolvedPkg.endsWith("ResolverActivity")) {
+                setOf(resolvedPkg)
+            } else {
+                val resolveInfos = try {
+                    context.packageManager.queryIntentActivities(intent, 0)
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                val systemHomes = resolveInfos.mapNotNull { ri ->
+                    val pkg = ri.activityInfo?.packageName
+                    val isSys = ((ri.activityInfo?.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM) != 0
+                    if (!pkg.isNullOrBlank() && pkg != "android" && isSys) pkg else null
+                }.toMutableSet()
+                for (oem in LightspeedOrientationEngine.KNOWN_TRANSSION_LAUNCHERS) {
+                    try {
+                        context.packageManager.getPackageInfo(oem, 0)
+                        systemHomes.add(oem)
+                    } catch (_: Exception) {}
+                }
+                systemHomes
+            }
             lastLauncherPackagesQueryTimeMs = now
         }
         return cachedLauncherPackages
@@ -83,66 +115,193 @@ object LightspeedForegroundTracker {
 
     fun handleWindowStateChanged(service: LightspeedAccessibilityService, event: AccessibilityEvent) {
         val currentPkg = event.packageName?.toString()
+        val pm = service.getSystemService(Context.POWER_SERVICE) as? PowerManager
         val keyguardManager = service.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
         val isLocked = keyguardManager?.isKeyguardLocked == true
 
+        if (pm?.isInteractive == false) {
+            service.isNotificationShadeActive = false
+            cancelPendingWindowResolve()
+            if (isLocked) {
+                LightspeedConsciousAirlockOverlay.clearAuthorizedSession()
+                LightspeedConsciousAirlockOverlay.dismiss()
+            }
+            return
+        }
+
         val className = event.className?.toString() ?: ""
         val isSysUi = currentPkg != null && (currentPkg == "com.android.systemui" || currentPkg.contains("systemui"))
-        val isRecents = className.contains("recents", ignoreCase = true) || className.contains("overview", ignoreCase = true) || className.contains("quickstep", ignoreCase = true)
-        service.isNotificationShadeActive = (isSysUi && !isLocked && !isRecents)
+        val isExplicitRecents = className.contains("recents", ignoreCase = true) || className.contains("overview", ignoreCase = true)
+        val isQuickstepClass = className.contains("quickstep", ignoreCase = true)
+        service.isNotificationShadeActive = (isSysUi && !isLocked && !isExplicitRecents)
 
         service.updateOverlaysVisibility(isLocked, currentPkg)
 
-        val isFullScreen = event.isFullScreen
-        val isLauncher = LightspeedOrientationEngine.isLauncherPackage(service, currentPkg)
         if (isLocked) {
+            cancelPendingWindowResolve()
             LightspeedConsciousAirlockOverlay.clearAuthorizedSession()
             LightspeedConsciousAirlockOverlay.dismiss()
-        } else if (isLauncher || isRecents) {
-            if (isLauncher) LightspeedConsciousAirlockOverlay.clearAuthorizedSession()
+            LightspeedOrientationManager.evaluateContextGuardrails(service, true, currentPkg)
+            LightspeedTelemetryHudOverlay.refreshState(service)
+            return
+        }
+
+        // Short-circuit SystemUI Notification Shade / Quick Settings / Volume / PiP menu before service.windows IPC
+        if (isSysUi && !isExplicitRecents) {
+            if (com.sbf.lightspeed.system.bot.LightspeedBotRecorderOverlay.isShowing) {
+                com.sbf.lightspeed.system.bot.LightspeedBotRecorderOverlay.onWindowStateChanged(service)
+            }
+            return
+        }
+
+        // Short-circuit IME windows and Android resolver/system popups before service.windows IPC
+        if (!currentPkg.isNullOrEmpty() &&
+            (currentPkg == service.packageName || currentPkg == "android" || isInputMethodPackage(service, currentPkg))
+        ) {
+            if (currentPkg == service.packageName && event.isFullScreen && className.endsWith("Activity")) {
+                LightspeedOrientationManager.evaluateContextGuardrails(service, false, currentPkg)
+            }
+            if (com.sbf.lightspeed.system.bot.LightspeedBotRecorderOverlay.isShowing) {
+                com.sbf.lightspeed.system.bot.LightspeedBotRecorderOverlay.onWindowStateChanged(service)
+            }
+            return
+        }
+
+        val isFullScreen = event.isFullScreen
+        val isLauncher = LightspeedOrientationEngine.isLauncherPackage(service, currentPkg)
+        if (isLauncher || isExplicitRecents || (isQuickstepClass && isFullScreen)) {
+            if (isLauncher && isFullScreen && !service.isNotificationShadeActive) {
+                LightspeedConsciousAirlockOverlay.clearAuthorizedSession()
+            }
             LightspeedConsciousAirlockOverlay.scheduleTransientDismiss(
-                source = "pkg=$currentPkg cls=$className launcher=$isLauncher recents=$isRecents full=${event.isFullScreen}"
+                confirmedFullscreenExit = (isLauncher && isFullScreen) || isExplicitRecents,
+                source = "pkg=$currentPkg cls=$className launcher=$isLauncher recents=$isExplicitRecents full=$isFullScreen"
             )
         }
-        val isLikelyActivity = isFullScreen || isLauncher || (className.endsWith("Activity") || className.endsWith("Launcher") || className.contains("Workspace") || className.contains("Launcher") || className.contains("quickstep", ignoreCase = true))
+
+        val isLikelyActivity = isFullScreen || isLauncher ||
+            className.endsWith("Activity") || className.endsWith("Launcher") ||
+            className.contains("Workspace") || className.contains("Launcher") || isQuickstepClass
         if (isLikelyActivity) {
-            LightspeedOrientationManager.evaluateContextGuardrails(service, isLocked, currentPkg)
+            LightspeedOrientationManager.evaluateContextGuardrails(service, false, currentPkg)
         }
 
         if (!currentPkg.isNullOrEmpty()) {
-            val underlyingPkg = if (!event.isFullScreen) {
-                com.sbf.lightspeed.system.bot.LightspeedBotScreenScanner
-                    .resolveUnderlyingAppWindow(service)?.root?.packageName?.toString()
+            if (isFullScreen) {
+                cancelPendingWindowResolve()
+                processResolvedForeground(
+                    service = service,
+                    effectivePkg = currentPkg,
+                    rawEventPkg = currentPkg,
+                    className = className,
+                    isFullScreen = true,
+                    isOverlayEvent = false,
+                    isLauncher = isLauncher,
+                    isSysUi = isSysUi,
+                    isRecents = isExplicitRecents,
+                    isLikelyActivity = isLikelyActivity
+                )
             } else {
-                null
+                scheduleNonFullscreenResolve(
+                    service = service,
+                    eventPkg = currentPkg,
+                    className = className,
+                    isLauncher = isLauncher,
+                    isSysUi = isSysUi,
+                    isRecents = isExplicitRecents,
+                    isLikelyActivity = isLikelyActivity
+                )
             }
-            val isOverlayEvent = !underlyingPkg.isNullOrBlank() && underlyingPkg != currentPkg && !event.isFullScreen
-            val effectivePkg = if (isOverlayEvent) underlyingPkg!! else currentPkg
-
-            trackForegroundPackage(service, effectivePkg)
-            val fgPkg = LightspeedAccessibilityService.lastAppPackage
-            val isNotSysOrLauncher = effectivePkg != service.packageName &&
-                    effectivePkg != "com.android.systemui" &&
-                    !isInputMethodPackage(service, effectivePkg) &&
-                    !getLauncherPackagesCached(service).contains(effectivePkg)
-            if (isNotSysOrLauncher && (fgPkg == null || effectivePkg == fgPkg) && !isOverlayEvent && isRealComponentClass(className)) {
-                currentActivityClass = className
-            }
-            LightspeedSmartPixelsOverlay.onForegroundPackageChanged(effectivePkg)
-            LightspeedTelemetryHudOverlay.onForegroundPackageChanged(service, fgPkg)
-            if (!isLauncher && !isLocked && !isSysUi && !isRecents && !isOverlayEvent &&
-                isNotSysOrLauncher && (isFullScreen || isLikelyActivity) && effectivePkg == fgPkg
-            ) {
-                LightspeedConsciousAirlockOverlay.cancelTransientDismiss(effectivePkg)
-                LightspeedConsciousAirlockOverlay.checkAndShowAirlock(service, effectivePkg)
-            } else if (!isOverlayEvent && isNotSysOrLauncher && effectivePkg == fgPkg) {
-                LightspeedConsciousAirlockOverlay.noteForegroundApp(effectivePkg)
-            }
-            com.sbf.lightspeed.system.bot.LightspeedBotTrackpadOverlay.refreshMacroButtonsState()
         }
 
         if (com.sbf.lightspeed.system.bot.LightspeedBotRecorderOverlay.isShowing) {
             com.sbf.lightspeed.system.bot.LightspeedBotRecorderOverlay.onWindowStateChanged(service)
         }
+    }
+
+    private fun cancelPendingWindowResolve() {
+        pendingWindowResolveRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingWindowResolveRunnable = null
+    }
+
+    private fun scheduleNonFullscreenResolve(
+        service: LightspeedAccessibilityService,
+        eventPkg: String,
+        className: String,
+        isLauncher: Boolean,
+        isSysUi: Boolean,
+        isRecents: Boolean,
+        isLikelyActivity: Boolean
+    ) {
+        cancelPendingWindowResolve()
+        val runnable = Runnable {
+            pendingWindowResolveRunnable = null
+            val pm = service.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            if (pm?.isInteractive == false) return@Runnable
+            val km = service.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+            if (km?.isKeyguardLocked == true) return@Runnable
+            if (service.isNotificationShadeActive) return@Runnable
+
+            val inspection = com.sbf.lightspeed.system.bot.LightspeedBotScreenScanner.inspectTopAppWindow(service)
+            val effectivePkg = when {
+                !inspection.packageName.isNullOrBlank() -> inspection.packageName
+                inspection.hasUnresolvedFullscreenTopApp ->
+                    LightspeedAccessibilityService.lastAppPackage ?: eventPkg
+                else -> eventPkg
+            }
+            val isOverlayEvent = !inspection.packageName.isNullOrBlank() && inspection.packageName != eventPkg
+            val resolvedLauncher = LightspeedOrientationEngine.isLauncherPackage(service, effectivePkg)
+            if (resolvedLauncher && !inspection.packageName.isNullOrBlank()) {
+                LightspeedConsciousAirlockOverlay.clearAuthorizedSession()
+            }
+            processResolvedForeground(
+                service = service,
+                effectivePkg = effectivePkg,
+                rawEventPkg = effectivePkg,
+                className = className,
+                isFullScreen = false,
+                isOverlayEvent = isOverlayEvent,
+                isLauncher = if (isOverlayEvent) resolvedLauncher else isLauncher,
+                isSysUi = isSysUi,
+                isRecents = isRecents,
+                isLikelyActivity = isLikelyActivity
+            )
+        }
+        pendingWindowResolveRunnable = runnable
+        mainHandler.postDelayed(runnable, NON_FULLSCREEN_DEBOUNCE_MS)
+    }
+
+    private fun processResolvedForeground(
+        service: LightspeedAccessibilityService,
+        effectivePkg: String,
+        rawEventPkg: String,
+        className: String,
+        isFullScreen: Boolean,
+        isOverlayEvent: Boolean,
+        isLauncher: Boolean,
+        isSysUi: Boolean,
+        isRecents: Boolean,
+        isLikelyActivity: Boolean
+    ) {
+        trackForegroundPackage(service, effectivePkg)
+        val fgPkg = LightspeedAccessibilityService.lastAppPackage
+        val isNotSysOrLauncher = effectivePkg != service.packageName &&
+            effectivePkg != "com.android.systemui" &&
+            !isInputMethodPackage(service, effectivePkg) &&
+            !getLauncherPackagesCached(service).contains(effectivePkg)
+        if (isNotSysOrLauncher && (fgPkg == null || effectivePkg == fgPkg) && !isOverlayEvent && isRealComponentClass(className)) {
+            currentActivityClass = className
+        }
+        LightspeedSmartPixelsOverlay.onForegroundPackageChanged(effectivePkg)
+        LightspeedTelemetryHudOverlay.onForegroundPackageChanged(service, fgPkg, rawPkg = rawEventPkg)
+        if (!isLauncher && !isSysUi && !isRecents && !isOverlayEvent &&
+            isNotSysOrLauncher && (isFullScreen || isLikelyActivity) && effectivePkg == fgPkg
+        ) {
+            LightspeedConsciousAirlockOverlay.cancelTransientDismiss(effectivePkg)
+            LightspeedConsciousAirlockOverlay.checkAndShowAirlock(service, effectivePkg)
+        } else if (!isOverlayEvent && isNotSysOrLauncher && effectivePkg == fgPkg) {
+            LightspeedConsciousAirlockOverlay.noteForegroundApp(effectivePkg)
+        }
+        com.sbf.lightspeed.system.bot.LightspeedBotTrackpadOverlay.refreshMacroButtonsState()
     }
 }

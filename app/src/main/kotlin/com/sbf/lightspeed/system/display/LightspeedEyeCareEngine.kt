@@ -1,9 +1,11 @@
 package com.sbf.lightspeed.system.display
 
 import android.content.Context
+import android.database.ContentObserver
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.view.View
@@ -14,6 +16,7 @@ import com.sbf.lightspeed.system.LightspeedPreferences
 import com.sbf.lightspeed.system.defaultPrefs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
 
 /**
  * Native OS Eye Care & Extra Dim Engine
@@ -32,6 +35,28 @@ object LightspeedEyeCareEngine {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+
+    private data class ExtraDimCmd(val context: Context, val enabled: Boolean, val level: Int)
+    private data class EyeCareCmd(val context: Context, val enabled: Boolean, val kelvin: Int, val updateTemperature: Boolean)
+
+    private val extraDimChannel = Channel<ExtraDimCmd>(Channel.CONFLATED)
+    private val eyeCareChannel = Channel<EyeCareCmd>(Channel.CONFLATED)
+
+    @Volatile
+    private var lastSliderWriteUptimeMs: Long = 0L
+
+    init {
+        scope.launch {
+            for (cmd in extraDimChannel) {
+                executeExtraDimWrite(cmd)
+            }
+        }
+        scope.launch {
+            for (cmd in eyeCareChannel) {
+                executeEyeCareWrite(cmd)
+            }
+        }
+    }
 
     // Internal State
     private var isExtraDimEnabled: Boolean = false
@@ -158,23 +183,25 @@ object LightspeedEyeCareEngine {
             .putInt(LightspeedPreferences.KEY_EXTRA_DIM_LEVEL, effectiveLevel)
             .apply()
 
-        scope.launch {
-            val cr = appCtx.contentResolver
-            try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    Settings.Secure.putInt(cr, "reduce_bright_colors_activated", if (isExtraDimEnabled) 1 else 0)
-                    if (isExtraDimEnabled) {
-                        Settings.Secure.putInt(cr, "reduce_bright_colors_level", extraDimLevel)
-                    }
-                }
-            } catch (_: Exception) {
-                ElevatedTaskCloser.execShizuku("settings put secure reduce_bright_colors_activated ${if (isExtraDimEnabled) 1 else 0}")
-                if (isExtraDimEnabled) {
-                    ElevatedTaskCloser.execShizuku("settings put secure reduce_bright_colors_level $extraDimLevel")
+        extraDimChannel.trySend(ExtraDimCmd(appCtx, enabled, effectiveLevel))
+    }
+
+    private fun executeExtraDimWrite(cmd: ExtraDimCmd) {
+        val cr = cmd.context.contentResolver
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                Settings.Secure.putInt(cr, "reduce_bright_colors_activated", if (cmd.enabled) 1 else 0)
+                if (cmd.enabled) {
+                    Settings.Secure.putInt(cr, "reduce_bright_colors_level", cmd.level)
                 }
             }
-            mainHandler.post { refreshOverlay(appCtx) }
+        } catch (_: Exception) {
+            ElevatedTaskCloser.execShizuku("settings put secure reduce_bright_colors_activated ${if (cmd.enabled) 1 else 0}")?.waitFor()
+            if (cmd.enabled) {
+                ElevatedTaskCloser.execShizuku("settings put secure reduce_bright_colors_level ${cmd.level}")?.waitFor()
+            }
         }
+        mainHandler.post { refreshOverlay(cmd.context) }
     }
 
     fun disableExtraDimIfActive(context: Context) {
@@ -187,6 +214,41 @@ object LightspeedEyeCareEngine {
 
     // --- Eye Care (Blue Light Filter) ---
 
+    fun registerSystemEyeCareObserver(
+        context: Context,
+        onSynced: (Boolean, Int) -> Unit
+    ): ContentObserver {
+        val appCtx = context.applicationContext ?: context
+        val cr = appCtx.contentResolver
+        val isSamsung = Build.MANUFACTURER.contains("samsung", ignoreCase = true)
+        val observer = object : ContentObserver(mainHandler) {
+            override fun onChange(selfChange: Boolean) {
+                val (syncedOn, syncedTemp) = syncFromSystem(appCtx)
+                val suppressTempJump = (SystemClock.uptimeMillis() - lastSliderWriteUptimeMs) < 350L
+                val reportedTemp = if (suppressTempJump) eyeCareKelvin else syncedTemp
+                onSynced(syncedOn, reportedTemp)
+            }
+        }
+        try {
+            if (isSamsung) {
+                cr.registerContentObserver(Settings.System.getUriFor("blue_light_filter"), false, observer)
+                cr.registerContentObserver(Settings.System.getUriFor("blue_light_filter_opacity"), false, observer)
+            } else {
+                cr.registerContentObserver(Settings.Secure.getUriFor("night_display_activated"), false, observer)
+                cr.registerContentObserver(Settings.Secure.getUriFor("night_display_color_temperature"), false, observer)
+            }
+        } catch (_: Exception) {}
+        return observer
+    }
+
+    fun unregisterSystemEyeCareObserver(context: Context, observer: ContentObserver?) {
+        if (observer == null) return
+        val appCtx = context.applicationContext ?: context
+        try {
+            appCtx.contentResolver.unregisterContentObserver(observer)
+        } catch (_: Exception) {}
+    }
+
     fun applyEyeCare(
         context: Context,
         enabled: Boolean,
@@ -198,6 +260,7 @@ object LightspeedEyeCareEngine {
         isEyeCareEnabled = enabled
         if (updateTemperature) {
             eyeCareKelvin = clampedKelvin
+            lastSliderWriteUptimeMs = SystemClock.uptimeMillis()
         }
 
         val prefs = appCtx.defaultPrefs()
@@ -210,49 +273,63 @@ object LightspeedEyeCareEngine {
             }
             .apply()
 
-        scope.launch {
-            val isSamsung = Build.MANUFACTURER.contains("samsung", ignoreCase = true)
-            if (isSamsung) {
-                // Samsung One UI: Use native Eye Comfort Shield (Settings.System)
-                // NEVER write AOSP night_display_* to prevent the 0.00 SurfaceFlinger black screen collapse
-                val cr = appCtx.contentResolver
-                val opacity = if (isEyeCareEnabled && updateTemperature) {
-                    val factor = ((MAX_KELVIN - eyeCareKelvin).toFloat() / (MAX_KELVIN - MIN_KELVIN).toFloat()).coerceIn(0f, 1f)
-                    (factor * 10f).roundToInt().coerceIn(0, 10)
-                } else null
+        eyeCareChannel.trySend(EyeCareCmd(appCtx, enabled, if (updateTemperature) clampedKelvin else eyeCareKelvin, updateTemperature))
+    }
 
-                try {
-                    Settings.System.putInt(cr, "blue_light_filter", if (isEyeCareEnabled) 1 else 0)
-                    if (opacity != null) {
-                        Settings.System.putInt(cr, "blue_light_filter_opacity", opacity)
-                    }
-                } catch (_: Exception) {
-                    ElevatedTaskCloser.execShizuku("settings put system blue_light_filter ${if (isEyeCareEnabled) 1 else 0}")
-                    if (opacity != null) {
-                        ElevatedTaskCloser.execShizuku("settings put system blue_light_filter_opacity $opacity")
-                    }
+    private fun executeEyeCareWrite(cmd: EyeCareCmd) {
+        val isSamsung = Build.MANUFACTURER.contains("samsung", ignoreCase = true)
+        if (isSamsung) {
+            // Samsung One UI: Use native Eye Comfort Shield (Settings.System)
+            // NEVER write AOSP night_display_* to prevent the 0.00 SurfaceFlinger black screen collapse
+            val cr = cmd.context.contentResolver
+            val opacity = if (cmd.enabled && cmd.updateTemperature) {
+                val factor = ((MAX_KELVIN - cmd.kelvin).toFloat() / (MAX_KELVIN - MIN_KELVIN).toFloat()).coerceIn(0f, 1f)
+                (factor * 10f).roundToInt().coerceIn(0, 10)
+            } else null
+
+            try {
+                Settings.System.putInt(cr, "blue_light_filter", if (cmd.enabled) 1 else 0)
+                if (cmd.enabled && cmd.updateTemperature) {
+                    Settings.System.putInt(cr, "blue_light_filter_adaptive_mode", 0)
                 }
-            } else {
-                val nativeTemp = if (isEyeCareEnabled && updateTemperature) {
-                    val (minNative, maxNative) = getNativeNightDisplayBounds()
-                    toNativeNightDisplayTemp(eyeCareKelvin, minNative, maxNative)
-                } else null
-                try {
-                    val cr = appCtx.contentResolver
-                    Settings.Secure.putInt(cr, "night_display_activated", if (isEyeCareEnabled) 1 else 0)
-                    if (nativeTemp != null) {
-                        Settings.Secure.putInt(cr, "night_display_color_temperature", nativeTemp)
-                    }
-                } catch (_: Exception) {
-                    ElevatedTaskCloser.execShizuku("settings put secure night_display_activated ${if (isEyeCareEnabled) 1 else 0}")
-                    if (nativeTemp != null) {
-                        ElevatedTaskCloser.execShizuku("settings put secure night_display_color_temperature $nativeTemp")
-                    }
+                if (opacity != null) {
+                    Settings.System.putInt(cr, "blue_light_filter_opacity", opacity)
                 }
+            } catch (_: Exception) {
+                val cmds = buildList {
+                    add("settings put system blue_light_filter ${if (cmd.enabled) 1 else 0}")
+                    if (cmd.enabled && cmd.updateTemperature) {
+                        add("settings put system blue_light_filter_adaptive_mode 0")
+                    }
+                    if (opacity != null) {
+                        add("settings put system blue_light_filter_opacity $opacity")
+                    }
+                }.joinToString(" && ")
+                ElevatedTaskCloser.execShizuku(cmds)?.waitFor()
             }
-
-            mainHandler.post { refreshOverlay(appCtx) }
+        } else {
+            val nativeTemp = if (cmd.enabled && cmd.updateTemperature) {
+                val (minNative, maxNative) = getNativeNightDisplayBounds()
+                toNativeNightDisplayTemp(cmd.kelvin, minNative, maxNative)
+            } else null
+            try {
+                val cr = cmd.context.contentResolver
+                Settings.Secure.putInt(cr, "night_display_activated", if (cmd.enabled) 1 else 0)
+                if (nativeTemp != null) {
+                    Settings.Secure.putInt(cr, "night_display_color_temperature", nativeTemp)
+                }
+            } catch (_: Exception) {
+                val cmds = buildList {
+                    add("settings put secure night_display_activated ${if (cmd.enabled) 1 else 0}")
+                    if (nativeTemp != null) {
+                        add("settings put secure night_display_color_temperature $nativeTemp")
+                    }
+                }.joinToString(" && ")
+                ElevatedTaskCloser.execShizuku(cmds)?.waitFor()
+            }
         }
+
+        mainHandler.post { refreshOverlay(cmd.context) }
     }
 
     private fun refreshOverlay(context: Context) {

@@ -532,15 +532,19 @@ internal object LightspeedCruiseHudTelemetryPoller {
 
         var extStorageInfo: LightspeedCruiseHudPods.ExternalStorageInfo? = null
 
-        // 1. Check StorageManager for mounted physical SD Card or USB OTG Hard Drive / Flash Drive
+        // 1. Check StorageManager for physical SD Card or USB OTG Hard Drive / Flash Drive (including mount-health faults)
         try {
             val sm = context.getSystemService(Context.STORAGE_SERVICE) as? StorageManager
             if (sm != null) {
                 for (vol in sm.storageVolumes) {
                     if (vol.isPrimary) continue
                     val state = vol.state
-                    if (state != Environment.MEDIA_MOUNTED && state != Environment.MEDIA_MOUNTED_READ_ONLY) continue
+                    if (state == Environment.MEDIA_REMOVED ||
+                        state == Environment.MEDIA_EJECTING ||
+                        state == Environment.MEDIA_UNKNOWN
+                    ) continue
 
+                    val desc = try { vol.getDescription(context)?.trim() ?: "" } catch (_: Exception) { "" }
                     val dir: File? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                         vol.directory
                     } else {
@@ -549,42 +553,67 @@ internal object LightspeedCruiseHudTelemetryPoller {
                             (getPath.invoke(vol) as? String)?.let { File(it) }
                         } catch (_: Exception) { null }
                     }
+                    val pathHint = dir?.path ?: ""
+                    val isUsb = desc.contains("USB", ignoreCase = true) ||
+                        desc.contains("OTG", ignoreCase = true) ||
+                        pathHint.contains("usb", ignoreCase = true) ||
+                        pathHint.contains("otg", ignoreCase = true)
+                    val label = when {
+                        isUsb -> "USB OTG"
+                        desc.contains("SD", ignoreCase = true) || pathHint.contains("sdcard", ignoreCase = true) -> "SD CARD"
+                        desc.isNotBlank() -> desc.uppercase()
+                        vol.isRemovable -> "SD CARD"
+                        else -> "EXT DRIVE"
+                    }
 
-                    if (dir != null && dir.exists()) {
+                    val healthState = when (state) {
+                        Environment.MEDIA_MOUNTED_READ_ONLY -> "READ_ONLY"
+                        Environment.MEDIA_CHECKING -> "CHECKING"
+                        Environment.MEDIA_UNMOUNTABLE,
+                        Environment.MEDIA_NOFS,
+                        Environment.MEDIA_BAD_REMOVAL -> "CORRUPT"
+                        Environment.MEDIA_MOUNTED -> "HEALTHY"
+                        else -> null
+                    } ?: continue
+
+                    var tBytes = 0L
+                    var fBytes = 0L
+                    var uBytes = 0L
+                    var statFailed = false
+                    if (dir != null && dir.exists() &&
+                        (state == Environment.MEDIA_MOUNTED || state == Environment.MEDIA_MOUNTED_READ_ONLY)
+                    ) {
                         try {
                             val stat = StatFs(dir.path)
-                            val tBytes = stat.totalBytes
-                            val fBytes = stat.availableBytes
+                            tBytes = stat.totalBytes
+                            fBytes = stat.availableBytes
                             if (tBytes > 0L) {
-                                val uBytes = (tBytes - fBytes).coerceAtLeast(0L)
-                                val desc = vol.getDescription(context)?.trim() ?: ""
-                                val isUsb = desc.contains("USB", ignoreCase = true) ||
-                                    desc.contains("OTG", ignoreCase = true) ||
-                                    dir.path.contains("usb", ignoreCase = true) ||
-                                    dir.path.contains("otg", ignoreCase = true)
-                                val label = when {
-                                    isUsb -> "USB OTG"
-                                    desc.contains("SD", ignoreCase = true) || dir.path.contains("sdcard", ignoreCase = true) -> "SD CARD"
-                                    desc.isNotBlank() -> desc.uppercase()
-                                    vol.isRemovable -> "SD / OTG"
-                                    else -> "EXT DRIVE"
-                                }
-                                val tGb = (tBytes.toDouble() / (1024.0 * 1024.0 * 1024.0)).roundToInt()
-                                val fGb = (fBytes.toDouble() / (1024.0 * 1024.0 * 1024.0)).roundToInt()
-                                val uGb = (uBytes.toDouble() / (1024.0 * 1024.0 * 1024.0)).roundToInt()
-                                extStorageInfo = LightspeedCruiseHudPods.ExternalStorageInfo(
-                                    label = label,
-                                    totalBytes = tBytes,
-                                    usedBytes = uBytes,
-                                    freeBytes = fBytes,
-                                    totalGb = tGb,
-                                    usedGb = uGb,
-                                    freeGb = fGb
-                                )
-                                break
+                                uBytes = (tBytes - fBytes).coerceAtLeast(0L)
+                            } else {
+                                statFailed = true
                             }
-                        } catch (_: Exception) {}
+                        } catch (_: Exception) {
+                            statFailed = true
+                        }
                     }
+
+                    val effectiveHealth = if (state == Environment.MEDIA_MOUNTED && statFailed) "CORRUPT" else healthState
+                    if (effectiveHealth == "HEALTHY" && tBytes <= 0L) continue
+
+                    val tGb = (tBytes.toDouble() / (1024.0 * 1024.0 * 1024.0)).roundToInt()
+                    val fGb = (fBytes.toDouble() / (1024.0 * 1024.0 * 1024.0)).roundToInt()
+                    val uGb = (uBytes.toDouble() / (1024.0 * 1024.0 * 1024.0)).roundToInt()
+                    extStorageInfo = LightspeedCruiseHudPods.ExternalStorageInfo(
+                        label = label,
+                        totalBytes = tBytes,
+                        usedBytes = uBytes,
+                        freeBytes = fBytes,
+                        totalGb = tGb,
+                        usedGb = uGb,
+                        freeGb = fGb,
+                        healthState = effectiveHealth
+                    )
+                    break
                 }
             }
         } catch (_: Exception) {}
@@ -598,6 +627,7 @@ internal object LightspeedCruiseHudTelemetryPoller {
                         val extDir = extDirs[i] ?: continue
                         val state = Environment.getExternalStorageState(extDir)
                         if (state != Environment.MEDIA_MOUNTED && state != Environment.MEDIA_MOUNTED_READ_ONLY) continue
+                        val fallbackHealth = if (state == Environment.MEDIA_MOUNTED_READ_ONLY) "READ_ONLY" else "HEALTHY"
                         try {
                             val stat = StatFs(extDir.path)
                             val tBytes = stat.totalBytes
@@ -616,7 +646,8 @@ internal object LightspeedCruiseHudTelemetryPoller {
                                     freeBytes = fBytes,
                                     totalGb = tGb,
                                     usedGb = uGb,
-                                    freeGb = fGb
+                                    freeGb = fGb,
+                                    healthState = fallbackHealth
                                 )
                                 break
                             }

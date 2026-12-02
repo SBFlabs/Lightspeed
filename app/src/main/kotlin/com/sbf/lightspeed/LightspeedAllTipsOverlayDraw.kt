@@ -94,26 +94,11 @@ internal fun LightspeedCruiseOverlay.openAllTipsOverlay(
     promoteFromCruise: Boolean = false
 ) {
     if (promoteFromCruise) {
-        uiHandler.removeCallbacks(neutralToCategoryRunnable)
-        isStickyPinned = true
-        isCruising = false
-        isCurrentlyTouched = false
-        categoryScrubbingEngaged = false
-        maxVerticalDisplacement = 0f
-        if (cachedCategories.getOrNull(activeCatIndex)?.id == "launcher_settings_virtual_id") {
-            activeCatIndex = cachedCategories.indexOfLast { it.id != "launcher_settings_virtual_id" }.coerceAtLeast(0)
-        }
-        if (currentLayer == CruiseLayer.CATEGORY) {
-            currentLayer = CruiseLayer.GRID
-            loadActiveCategoryGrid()
-        } else if (currentLayer == CruiseLayer.STICKY_PIN) {
-            currentLayer = CruiseLayer.GRID
-        }
+        promoteCruiseSessionToPinnedGrid()
         cruiseMultiTouch.secondaryActionCommitted = true
         cruiseMultiTouch.activeCruisePointerId = MotionEvent.INVALID_POINTER_ID
         cruiseMultiTouch.secondaryPointerId = MotionEvent.INVALID_POINTER_ID
         cruiseMultiTouch.secondaryWidgetTarget = null
-        updateMetricsDimensions()
     }
     allTipsState.reset()
     allTipsOverlaySurface = surface

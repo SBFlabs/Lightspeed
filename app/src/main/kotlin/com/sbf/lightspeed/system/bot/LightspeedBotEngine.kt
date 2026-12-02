@@ -9,6 +9,7 @@ import android.util.Log
 import android.view.accessibility.AccessibilityNodeInfo
 import com.sbf.lightspeed.LightspeedAccessibilityService
 import com.sbf.lightspeed.R
+import com.sbf.lightspeed.system.LightspeedAccessibilityFlagCoordinator
 import com.sbf.lightspeed.system.LightspeedHapticEngine
 import com.sbf.lightspeed.system.LightspeedVolumeKeyEngine
 import com.sbf.lightspeed.system.ShizukuExecHelper
@@ -423,6 +424,7 @@ object LightspeedBotEngine {
         recordingScopeType = if (pkg == "global") LightspeedBotContract.SCOPE_GLOBAL else resolvedScope
         isRecording = true
         Log.i(TAG, "Starting Bot recording for Bot $activeRecordingBotId in scope $pkg / $win ($recordingScopeType)")
+        LightspeedAccessibilityFlagCoordinator.syncFlags(LightspeedAccessibilityService.instance)
         LightspeedBotRecorderOverlay.show(context, activeRecordingBotId)
         if (!LightspeedBotRecorderOverlay.isShowing) {
             LightspeedBotTrackpadOverlay.setPendingRecordingLaunch(false)
@@ -437,6 +439,7 @@ object LightspeedBotEngine {
             Log.i(TAG, "Saved ${savedSteps.size} steps for Bot $activeRecordingBotId in scope $recordingScopePkg / $recordingScopeWindow ($recordingScopeType)")
         }
         LightspeedBotRecorderOverlay.hide()
+        LightspeedAccessibilityFlagCoordinator.syncFlags(LightspeedAccessibilityService.instance)
     }
 
     fun stopReplay() {
@@ -445,6 +448,7 @@ object LightspeedBotEngine {
         playJob?.cancel()
         playJob = null
         LightspeedBotTrackpadOverlay.endPlaybackPassThrough()
+        LightspeedAccessibilityFlagCoordinator.syncFlags(LightspeedAccessibilityService.instance)
     }
 
     /**
@@ -494,6 +498,7 @@ object LightspeedBotEngine {
         playJob = scope.launch {
             isReplaying = true
             activePlayingBotId = botId
+            LightspeedAccessibilityFlagCoordinator.syncFlags(LightspeedAccessibilityService.instance)
             try {
                 for (rep in 0 until repeatCount) {
                     if (!isActive || !isReplaying) break
@@ -503,6 +508,7 @@ object LightspeedBotEngine {
             } finally {
                 isReplaying = false
                 activePlayingBotId = -1
+                LightspeedAccessibilityFlagCoordinator.syncFlags(LightspeedAccessibilityService.instance)
                 withContext(Dispatchers.Main) { onComplete() }
             }
         }
@@ -516,6 +522,7 @@ object LightspeedBotEngine {
         isLooping = true
         activeLoopingBotId = botId
         loopIterationCount = 0
+        LightspeedAccessibilityFlagCoordinator.syncFlags(LightspeedAccessibilityService.instance)
         val resolved = if (stepsOverride != null) {
             ResolvedMacro(stepsOverride, scopeTypeOverride ?: resolveEffectiveScope(context, botId, expectedScopeOverride))
         } else getPlaybackMacro(context, botId)
@@ -547,6 +554,7 @@ object LightspeedBotEngine {
         loopJob = null
         loopIterationCount = 0
         LightspeedBotTrackpadOverlay.endPlaybackPassThrough()
+        LightspeedAccessibilityFlagCoordinator.syncFlags(LightspeedAccessibilityService.instance)
     }
 
     private suspend fun executeStepsSequence(

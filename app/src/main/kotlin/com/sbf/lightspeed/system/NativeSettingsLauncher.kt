@@ -30,9 +30,23 @@ object NativeSettingsLauncher {
         )
     )
 
+    fun openBatteryDashboard(context: Context): Boolean = launchFirstResolvable(
+        context = context,
+        candidates = listOf(
+            Intent().setComponent(ComponentName("com.samsung.android.lool", "com.samsung.android.sm.battery.ui.BatteryActivity")),
+            Intent().setComponent(ComponentName("com.samsung.android.sm", "com.samsung.android.sm.battery.ui.BatteryActivity")),
+            Intent(Intent.ACTION_POWER_USAGE_SUMMARY),
+            Intent().setComponent(ComponentName("com.miui.securitycenter", "com.miui.powercenter.PowerMainActivity")),
+            Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS),
+            Intent(Settings.ACTION_SETTINGS)
+        )
+    )
+
     fun openBatteryUsage(context: Context): Boolean = launchFirstResolvable(
         context = context,
         candidates = listOf(
+            Intent().setComponent(ComponentName("com.samsung.android.lool", "com.samsung.android.sm.battery.ui.usage.CheckableAppListActivity")),
+            Intent().setComponent(ComponentName("com.samsung.android.sm", "com.samsung.android.sm.battery.ui.usage.CheckableAppListActivity")),
             Intent(Intent.ACTION_POWER_USAGE_SUMMARY),
             Intent().setComponent(ComponentName("com.samsung.android.lool", "com.samsung.android.sm.battery.ui.BatteryActivity")),
             Intent().setComponent(ComponentName("com.miui.securitycenter", "com.miui.powercenter.PowerMainActivity")),

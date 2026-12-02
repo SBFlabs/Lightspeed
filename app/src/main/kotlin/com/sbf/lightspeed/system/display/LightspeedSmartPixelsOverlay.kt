@@ -41,7 +41,7 @@ object LightspeedSmartPixelsOverlay {
     private var isCastDisplayActive: Boolean = false
     private var currentPatternPct: Int = 25
     private var currentBlockSize: Int = 1
-    private var currentShift: Int = 0
+    private var currentPhase: Int = 0
     private var displayListenerRegistered = false
     private var recordingCallbackRegistered = false
     private var recordingCallback: Any? = null
@@ -208,8 +208,10 @@ object LightspeedSmartPixelsOverlay {
                 }
             }
 
+            val shiftX = currentPhase and 7
+            val shiftY = (currentPhase ushr 3) and 7
             if (overlayView == null) {
-                val v = SmartPixelView(service, currentPatternPct, normalizedBlock, currentShift, currentShift).apply {
+                val v = SmartPixelView(service, currentPatternPct, normalizedBlock, shiftX, shiftY).apply {
                     alpha = 0f
                 }
                 val params = createFullDisplayOverlayParams(service)
@@ -227,7 +229,7 @@ object LightspeedSmartPixelsOverlay {
                     return@post
                 }
             } else {
-                overlayView?.updatePattern(currentPatternPct, normalizedBlock, currentShift, currentShift)
+                overlayView?.updatePattern(currentPatternPct, normalizedBlock, shiftX, shiftY)
                 updateVisibility()
             }
 
@@ -269,14 +271,39 @@ object LightspeedSmartPixelsOverlay {
         overlayView = null
     }
 
+    fun onScreenStateChanged(context: Context, isScreenOn: Boolean) {
+        if (!isScreenOn) {
+            shiftJob?.cancel()
+            shiftJob = null
+        } else {
+            val prefs = context.defaultPrefs()
+            if (overlayView != null && prefs.getBoolean(LightspeedPreferences.KEY_SMART_PIXELS_ENABLED, false)) {
+                startBurnInShift()
+            }
+        }
+    }
+
     private fun startBurnInShift() {
+        val pm = LightspeedAccessibilityService.instance?.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+        if (pm?.isInteractive == false) {
+            shiftJob?.cancel()
+            shiftJob = null
+            return
+        }
         shiftJob?.cancel()
         shiftJob = scope.launch {
             while (isActive) {
                 delay(60_000L) // Shift subpixel mesh every 60 seconds
-                currentShift = (currentShift + 1) and 7
+                val curPm = LightspeedAccessibilityService.instance?.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+                if (curPm?.isInteractive == false) {
+                    shiftJob = null
+                    break
+                }
+                currentPhase = (currentPhase + 1) and 63
+                val shiftX = currentPhase and 7
+                val shiftY = (currentPhase ushr 3) and 7
                 mainHandler.post {
-                    overlayView?.updatePattern(currentPatternPct, currentBlockSize, currentShift, currentShift)
+                    overlayView?.updatePattern(currentPatternPct, currentBlockSize, shiftX, shiftY)
                 }
             }
         }

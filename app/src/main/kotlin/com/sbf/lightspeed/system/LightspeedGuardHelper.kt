@@ -18,6 +18,9 @@ object LightspeedGuardHelper {
     private fun getPausePath(pkg: String): String = "/data/local/tmp/ls_guard_${pkg.replace('.', '_')}_pause"
 
     fun start(context: Context) {
+        if (!context.defaultPrefs().getBoolean(LightspeedPreferences.KEY_ACCESSIBILITY_SENTINEL_ENABLED, false)) {
+            return
+        }
         if (!ElevatedTaskCloser.isShizukuActive) {
             Log.w(TAG, "Shizuku is unavailable; cannot start guard helper daemon")
             return
@@ -38,17 +41,22 @@ object LightspeedGuardHelper {
         val cmpShort = cn.flattenToShortString()
 
         try {
-            val checkCmd = "if [ -f $pidPath ]; then PID=\$(cat $pidPath | tr -d '[:space:]'); if [ -n \"\$PID\" ] && [ -f \"/proc/\$PID/cmdline\" ] && grep -q \"ls_guard\" \"/proc/\$PID/cmdline\" 2>/dev/null; then echo \"running\"; fi; fi"
+            val checkCmd = "if [ -f $pidPath ]; then PID=\$(cat $pidPath | tr -d '[:space:]'); if [ -n \"\$PID\" ] && [ -f \"/proc/\$PID/cmdline\" ] && grep -q \"ls_guard\" \"/proc/\$PID/cmdline\" 2>/dev/null; then if grep -q \"ls_guard_v2\" $scriptPath 2>/dev/null; then echo \"running_v2\"; else echo \"running_old\"; fi; fi; fi"
             val checkProc = ElevatedTaskCloser.execShizuku(checkCmd)
             val output = checkProc?.inputStream?.bufferedReader()?.readLine()?.trim()
             checkProc?.waitForOrKill()
-            if (output == "running") {
-                Log.i(TAG, "Guard helper daemon is already running")
+            if (output == "running_v2") {
+                Log.i(TAG, "Guard helper daemon (v2) is already running")
                 return
+            }
+            if (output == "running_old") {
+                Log.i(TAG, "Upgrading legacy guard helper daemon to v2")
+                stop(context)
             }
 
             val scriptContent = """
                 #!/system/bin/sh
+                # ls_guard_v2
                 PIDFILE="$pidPath"
                 PAUSEFILE="$pausePath"
                 PKG="$pkg"
@@ -57,13 +65,45 @@ object LightspeedGuardHelper {
 
                 echo ${'$'}${'$'} > "${'$'}PIDFILE"
                 LAST_RECOVERY=0
+                CYCLE_COUNT=0
 
                 while true; do
-                    sleep 30
+                    IS_AWAKE=0
+                    if dumpsys power 2>/dev/null | grep -qE "mWakefulness=(Awake|Dreaming)|Display Power: state=ON"; then
+                        IS_AWAKE=1
+                    fi
+
+                    if [ "${'$'}IS_AWAKE" -eq 1 ]; then
+                        sleep 30
+                    else
+                        sleep 150
+                    fi
+
                     if [ -f "${'$'}PAUSEFILE" ]; then
                         continue
                     fi
                     pm path "${'$'}PKG" >/dev/null 2>&1 || { rm -f "${'$'}PIDFILE"; exit 0; }
+
+                    PROC_ALIVE=0
+                    if pidof "${'$'}PKG" >/dev/null 2>&1; then
+                        PROC_ALIVE=1
+                    fi
+
+                    if [ "${'$'}IS_AWAKE" -eq 0 ] && [ "${'$'}PROC_ALIVE" -eq 1 ]; then
+                        continue
+                    fi
+
+                    if [ "${'$'}PROC_ALIVE" -eq 1 ]; then
+                        CYCLE_COUNT=${'$'}((CYCLE_COUNT + 1))
+                        CUR_ENABLED=${'$'}(settings get secure enabled_accessibility_services 2>/dev/null)
+                        case "${'$'}CUR_ENABLED" in
+                            *"${'$'}PKG"*)
+                                if [ ${'$'}((CYCLE_COUNT % 4)) -ne 0 ]; then
+                                    continue
+                                fi
+                                ;;
+                        esac
+                    fi
 
                     DUMP=${'$'}(dumpsys accessibility 2>&1)
                     CRASHED=${'$'}(echo "${'$'}DUMP" | grep "Crashed services:")

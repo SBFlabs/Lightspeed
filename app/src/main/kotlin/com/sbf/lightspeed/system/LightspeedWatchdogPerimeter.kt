@@ -38,13 +38,16 @@ internal fun executePerimeterPulse(
 
     var recoveredCount = 0
     val policies = LightspeedPreferences.getPerimeterServicePolicies(context)
-    var crashedPackagesCache: Set<String>? = null
-    fun getCrashedSet(): Set<String> {
-        if (crashedPackagesCache == null) {
-            crashedPackagesCache = GriffinRecovery.getCrashedAccessibilityPackages()
+    var snapshotFetched = false
+    var snapshotCache: GriffinRecovery.AccessibilityDumpSnapshot? = null
+    fun getSnapshot(): GriffinRecovery.AccessibilityDumpSnapshot? {
+        if (!snapshotFetched) {
+            snapshotFetched = true
+            snapshotCache = GriffinRecovery.captureAccessibilitySnapshot()
         }
-        return crashedPackagesCache!!
+        return snapshotCache
     }
+    fun getCrashedSet(): Set<String> = getSnapshot()?.crashedPackages ?: emptySet()
 
     for (pCn in protectedCns) {
         val pCnLong = pCn.flattenToString()
@@ -96,6 +99,16 @@ internal fun executePerimeterPulse(
 
         if (policy == PerimeterPolicy.ALWAYS_REVIVE) {
             if (alreadyIn) {
+                val snap = if (hasElevated) getSnapshot() else null
+                val healthy = !hasElevated || GriffinRecovery.isServiceBoundAndHealthy(context, pCn, snap)
+                if (!healthy) {
+                    val isCrashed = snap?.crashedComponents?.contains(pCn) == true ||
+                        snap?.crashedPackages?.contains(pCn.packageName.lowercase()) == true
+                    if (GriffinRecovery.toggleRebindUnbound(context, pCn.packageName, pCnLong, isCrashed)) {
+                        recoveredCount++
+                        snapshotFetched = false
+                    }
+                }
                 previouslyEnabledServices[pCnLong] = true
                 missingPulseCounts[pCnLong] = 0
                 presumedToggleOffLogged.remove(pCnLong)
@@ -125,6 +138,16 @@ internal fun executePerimeterPulse(
         }
 
         if (alreadyIn) {
+            val snap = if (hasElevated) getSnapshot() else null
+            val healthy = !hasElevated || GriffinRecovery.isServiceBoundAndHealthy(context, pCn, snap)
+            if (!healthy) {
+                val isCrashed = snap?.crashedComponents?.contains(pCn) == true ||
+                    snap?.crashedPackages?.contains(pCn.packageName.lowercase()) == true
+                if (GriffinRecovery.toggleRebindUnbound(context, pCn.packageName, pCnLong, isCrashed)) {
+                    recoveredCount++
+                    snapshotFetched = false
+                }
+            }
             previouslyEnabledServices[pCnLong] = true
             missingPulseCounts[pCnLong] = 0
             presumedToggleOffLogged.remove(pCnLong)

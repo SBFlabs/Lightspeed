@@ -47,15 +47,23 @@ import com.sbf.lightspeed.ui.theme.LocalDeckTheme
  * 12-Theme Refueling-Bay-Style Stack Overlay Modal Activity.
  * Displays interactive widget stack floating over blurred 12-theme optical glass card.
  */
-class LightspeedHomeStackOverlayActivity : ComponentActivity() {
+class LightspeedHomeStackOverlayActivity : ComponentActivity(),
+    com.sbf.lightspeed.system.LightspeedHostedWidgetBackupHelper.PendingWidgetRestoreHost {
 
     private var appWidgetHost: AppWidgetHost? = null
     private var appWidgetManager: AppWidgetManager? = null
+    private val restoreRefreshTrigger = mutableIntStateOf(0)
+    private var pendingRestoreWidget: com.sbf.lightspeed.system.LightspeedHostedWidgetBackupHelper.PendingWidgetRestore? = null
+    private var pendingBindCallback: ((Int) -> Unit)? = null
+    private var pendingAllocWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
+    private var pendingAllocProvider: AppWidgetProviderInfo? = null
 
     companion object {
         private const val STACK_HOST_ID = 2049
         private const val REQUEST_PICK_WIDGET = 701
         private const val REQUEST_CONFIG_WIDGET = 702
+        private const val REQUEST_RESTORE_BIND = 703
+        private const val REQUEST_RESTORE_CONFIG = 704
 
         @Volatile
         var isActive: Boolean = false
@@ -99,8 +107,7 @@ class LightspeedHomeStackOverlayActivity : ComponentActivity() {
             CompositionLocalProvider(LocalDeckTheme provides snapshot) {
                 LightspeedTheme(forceDark = true) {
                     var widgetIds by remember {
-                        val raw = prefs.getString(LightspeedPreferences.KEY_REFUELING_WIDGET_IDS, "") ?: ""
-                        mutableStateOf(raw.split(",").filter { it.isNotBlank() }.mapNotNull { it.toIntOrNull() })
+                        mutableStateOf(LightspeedPreferences.getRefuelingStackWidgetIds(this@LightspeedHomeStackOverlayActivity))
                     }
                     var showPicker by remember { mutableStateOf(false) }
 
@@ -170,6 +177,7 @@ class LightspeedHomeStackOverlayActivity : ComponentActivity() {
                                         isLandscape = false,
                                         appWidgetHost = appWidgetHost,
                                         appWidgetManager = appWidgetManager,
+                                        reorderVersion = restoreRefreshTrigger.intValue,
                                         onPickWidget = { showPicker = true },
                                         onRemoveWidget = { idToRemove ->
                                             val updated = widgetIds.filter { it != idToRemove }
@@ -217,6 +225,9 @@ class LightspeedHomeStackOverlayActivity : ComponentActivity() {
         val host = appWidgetHost ?: return
         val manager = appWidgetManager ?: return
         val newWidgetId = host.allocateAppWidgetId()
+        pendingAllocWidgetId = newWidgetId
+        pendingAllocProvider = provider
+        pendingBindCallback = onBound
 
         val canBind = manager.bindAppWidgetIdIfAllowed(newWidgetId, provider.provider)
         if (canBind) {
@@ -226,6 +237,7 @@ class LightspeedHomeStackOverlayActivity : ComponentActivity() {
                 putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, newWidgetId)
                 putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, provider.provider)
             }
+            @Suppress("DEPRECATION")
             startActivityForResult(bindIntent, REQUEST_PICK_WIDGET)
         }
     }
@@ -233,12 +245,109 @@ class LightspeedHomeStackOverlayActivity : ComponentActivity() {
     private fun checkConfigureOrSave(widgetId: Int, provider: AppWidgetProviderInfo, onBound: (Int) -> Unit) {
         if (provider.configure != null) {
             try {
+                @Suppress("DEPRECATION")
                 appWidgetHost?.startAppWidgetConfigureActivityForResult(this, widgetId, 0, REQUEST_CONFIG_WIDGET, null)
             } catch (_: Exception) {
                 onBound(widgetId)
             }
         } else {
             onBound(widgetId)
+        }
+    }
+
+    override fun restorePendingWidget(pending: com.sbf.lightspeed.system.LightspeedHostedWidgetBackupHelper.PendingWidgetRestore) {
+        val manager = appWidgetManager ?: return
+        val provider = manager.installedProviders.firstOrNull { it.provider == pending.componentName } ?: return
+        pendingRestoreWidget = pending
+        val alreadyBound = manager.getAppWidgetInfo(pending.widgetId) != null ||
+            manager.bindAppWidgetIdIfAllowed(pending.widgetId, provider.provider)
+        if (alreadyBound) {
+            launchPendingConfigureOrFinish(pending, provider)
+        } else {
+            val bindIntent = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND).apply {
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, pending.widgetId)
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, provider.provider)
+            }
+            @Suppress("DEPRECATION")
+            startActivityForResult(bindIntent, REQUEST_RESTORE_BIND)
+        }
+    }
+
+    private fun launchPendingConfigureOrFinish(
+        pending: com.sbf.lightspeed.system.LightspeedHostedWidgetBackupHelper.PendingWidgetRestore,
+        provider: AppWidgetProviderInfo
+    ) {
+        if (pending.needsConfigure && provider.configure != null) {
+            try {
+                val cfgHost = if (pending.hostId == STACK_HOST_ID) {
+                    appWidgetHost
+                } else {
+                    AppWidgetHost(applicationContext, pending.hostId)
+                }
+                @Suppress("DEPRECATION")
+                cfgHost?.startAppWidgetConfigureActivityForResult(this, pending.widgetId, 0, REQUEST_RESTORE_CONFIG, null)
+                return
+            } catch (_: Exception) {}
+        }
+        finishPendingRestore(pending.widgetId)
+    }
+
+    private fun finishPendingRestore(widgetId: Int) {
+        pendingRestoreWidget = null
+        com.sbf.lightspeed.system.LightspeedHostedWidgetBackupHelper.clearPendingRestore(this, widgetId)
+        restoreRefreshTrigger.intValue++
+        LightspeedStackWidgetProvider.notifyUpdate(this)
+    }
+
+    @Suppress("DEPRECATION")
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        when (requestCode) {
+            REQUEST_PICK_WIDGET -> {
+                val id = pendingAllocWidgetId
+                val provider = pendingAllocProvider
+                val cb = pendingBindCallback
+                if (resultCode == Activity.RESULT_OK && id != AppWidgetManager.INVALID_APPWIDGET_ID && provider != null && cb != null) {
+                    checkConfigureOrSave(id, provider, cb)
+                } else {
+                    if (id != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                        try { appWidgetHost?.deleteAppWidgetId(id) } catch (_: Exception) {}
+                    }
+                    pendingAllocWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+                    pendingAllocProvider = null
+                    pendingBindCallback = null
+                }
+            }
+            REQUEST_CONFIG_WIDGET -> {
+                val id = data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, pendingAllocWidgetId) ?: pendingAllocWidgetId
+                val cb = pendingBindCallback
+                pendingAllocWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+                pendingAllocProvider = null
+                pendingBindCallback = null
+                if (resultCode == Activity.RESULT_OK && id != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                    cb?.invoke(id)
+                } else if (id != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                    try { appWidgetHost?.deleteAppWidgetId(id) } catch (_: Exception) {}
+                }
+            }
+            REQUEST_RESTORE_BIND -> {
+                val pending = pendingRestoreWidget ?: return
+                val provider = appWidgetManager?.installedProviders?.firstOrNull { it.provider == pending.componentName }
+                if (resultCode == Activity.RESULT_OK && provider != null) {
+                    launchPendingConfigureOrFinish(pending, provider)
+                } else {
+                    pendingRestoreWidget = null
+                }
+            }
+            REQUEST_RESTORE_CONFIG -> {
+                val pending = pendingRestoreWidget ?: return
+                if (resultCode == Activity.RESULT_OK) {
+                    finishPendingRestore(pending.widgetId)
+                } else {
+                    pendingRestoreWidget = null
+                }
+            }
         }
     }
 

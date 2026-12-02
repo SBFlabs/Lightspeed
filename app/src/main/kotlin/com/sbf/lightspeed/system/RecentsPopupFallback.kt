@@ -24,6 +24,7 @@ internal object RecentsPopupFallback {
             Log.w(TAG, "popupViaRecents already running, ignoring trigger")
             return
         }
+        LightspeedAccessibilityFlagCoordinator.acquireTemporaryDeepScanLease(service, 3500L)
 
         ElevatedTaskCloser.executor.execute {
             try {

@@ -39,6 +39,7 @@ internal object RecentsFallbackCloser {
             onFailed?.invoke()
             return
         }
+        LightspeedAccessibilityFlagCoordinator.acquireTemporaryDeepScanLease(service, 3500L)
 
         val recordedPkg = targetPkgOverride?.takeIf { it.isNotBlank() }
             ?: com.sbf.lightspeed.LightspeedAccessibilityService.lastAppPackage

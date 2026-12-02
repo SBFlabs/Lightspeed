@@ -145,9 +145,11 @@ internal fun LightspeedCruiseOverlay.drawCruiseGridLayer(canvas: Canvas, w: Floa
         (h * 0.98f)
     }
     val gScope = gBot - gTop
-    // Self-heal stale app grid coordinates whenever widget height or overlay size changed
+    // Self-heal stale or unpopulated app grid whenever widget height, overlay size, or modal transition changed
     val firstPlacedTop = placedAppsList.firstOrNull()?.bounds?.top
-    if ((placedAppsList.isEmpty() && cachedApps.isNotEmpty()) ||
+    if (cachedApps.isEmpty() && activeCatIndex in cachedCategories.indices && catId != "launcher_settings_virtual_id") {
+        loadActiveCategoryGrid()
+    } else if ((placedAppsList.isEmpty() && cachedApps.isNotEmpty()) ||
         (firstPlacedTop != null && kotlin.math.abs(firstPlacedTop - gTop) > 4f * density)
     ) {
         buildPackedGridLayout()

@@ -357,6 +357,28 @@ internal fun LightspeedCruiseOverlay.drawAndroidWidgetCardPlaceholder(
 
     if (isAppWidgetReadyAndVisible(widgetId)) return
 
+    val pendingRestore = com.sbf.lightspeed.system.LightspeedHostedWidgetBackupHelper.getPendingRestore(context, widgetId)
+    if (pendingRestore != null) {
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.typeface = overlayTypeface(isBold = true)
+        textPaint.textSize = 11.5f * density
+        textPaint.color = Color.WHITE
+        textPaint.alpha = (255 * alpha).toInt().coerceIn(0, 255)
+        canvas.drawText(
+            clipTextToWidth(pendingRestore.label.uppercase(Locale.US), (bounds.width() - 18f * density).coerceAtLeast(40f * density)),
+            bounds.centerX(),
+            bounds.centerY() - 6f * density,
+            textPaint
+        )
+
+        textPaint.typeface = overlayTypeface(isBold = false)
+        textPaint.textSize = 9.5f * density
+        textPaint.color = accent
+        textPaint.alpha = (230 * alpha).toInt().coerceIn(0, 255)
+        canvas.drawText("TAP TO RESTORE WIDGET", bounds.centerX(), bounds.centerY() + 11f * density, textPaint)
+        return
+    }
+
     // Hacker-style cascading columns of rotating digits while 3rd-party AppWidget settles/loads
     val now = android.os.SystemClock.uptimeMillis()
     val widgetOwnLabel = if (widgetId > 0) {

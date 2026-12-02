@@ -162,7 +162,8 @@ object LightspeedCruiseHudPods {
         val freeBytes: Long,
         val totalGb: Int,
         val usedGb: Int,
-        val freeGb: Int
+        val freeGb: Int,
+        val healthState: String = "HEALTHY" // "HEALTHY", "READ_ONLY", "CORRUPT", "CHECKING"
     )
 
     fun formatStorageSize(bytes: Long, fallbackGb: Int = 0): String {

@@ -653,30 +653,37 @@ object LightspeedShortcutManager {
                 if (parsed.packageName.isNotBlank() && parsed.activityName.isNotBlank()) {
                     val intent = Intent().apply {
                         setClassName(parsed.packageName, parsed.activityName)
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        if (context !is android.app.Activity) {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
                     }
                     val options = createLaunchBundle(context)
                     try {
                         context.startActivity(intent, options)
                         return true
                     } catch (_: Exception) {
-                        try {
-                            val shortcutIntent = Intent(Intent.ACTION_CREATE_SHORTCUT).apply {
-                                setClassName(parsed.packageName, parsed.activityName)
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            }
-                            context.startActivity(shortcutIntent, options)
-                            return true
-                        } catch (e: Exception) {
-                            if (ElevatedTaskCloser.isShizukuActive) {
-                                val pkg = parsed.packageName
-                                val activity = parsed.activityName
-                                if (ShellArgGuard.isPackage(pkg) && ShellArgGuard.isClassName(activity)) {
-                                    ElevatedTaskCloser.execShizukuArgv("/system/bin/am", "start", "-n", "$pkg/$activity")
-                                    return true
-                                } else {
-                                    Log.w(TAG, "Activity launch via Shizuku aborted: invalid package ($pkg) or activity ($activity)")
+                        var launchedFallback = false
+                        if (parsed.type != "activity") {
+                            try {
+                                val shortcutIntent = Intent(Intent.ACTION_CREATE_SHORTCUT).apply {
+                                    setClassName(parsed.packageName, parsed.activityName)
+                                    if (context !is android.app.Activity) {
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
                                 }
+                                context.startActivity(shortcutIntent, options)
+                                launchedFallback = true
+                            } catch (_: Exception) {}
+                        }
+                        if (launchedFallback) return true
+                        if (ElevatedTaskCloser.isShizukuActive) {
+                            val pkg = parsed.packageName
+                            val activity = parsed.activityName
+                            if (ShellArgGuard.isPackage(pkg) && ShellArgGuard.isClassName(activity)) {
+                                ElevatedTaskCloser.execShizukuArgv("/system/bin/am", "start", "-n", "$pkg/$activity")
+                                return true
+                            } else {
+                                Log.w(TAG, "Activity launch via Shizuku aborted: invalid package ($pkg) or activity ($activity)")
                             }
                         }
                     }

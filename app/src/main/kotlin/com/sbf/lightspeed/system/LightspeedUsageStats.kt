@@ -172,6 +172,37 @@ object LightspeedUsageStats {
             0L
         }
     }
+
+    /**
+     * Returns the package name of the most recently resumed non-SystemUI Activity
+     * within [lookbackMs] when Usage Access is granted, or null otherwise.
+     */
+    fun queryLatestResumedPackage(context: Context, lookbackMs: Long = 3500L): String? {
+        if (!hasUsageAccess(context)) return null
+        return try {
+            val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return null
+            val now = System.currentTimeMillis()
+            val events = usm.queryEvents((now - lookbackMs).coerceAtLeast(0L), now) ?: return null
+            val event = android.app.usage.UsageEvents.Event()
+            var latestPkg: String? = null
+            var latestTs = 0L
+            while (events.hasNextEvent()) {
+                events.getNextEvent(event)
+                if (event.eventType == android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED) {
+                    val p = event.packageName
+                    if (!p.isNullOrBlank() && p != context.packageName && p != "com.android.systemui" && !p.contains("systemui")) {
+                        if (event.timeStamp >= latestTs) {
+                            latestTs = event.timeStamp
+                            latestPkg = p
+                        }
+                    }
+                }
+            }
+            latestPkg
+        } catch (_: Throwable) {
+            null
+        }
+    }
 }
 
 fun hasUsageAccess(context: Context): Boolean = LightspeedUsageStats.hasUsageAccess(context)

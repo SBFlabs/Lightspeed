@@ -119,6 +119,9 @@ internal fun LightspeedAccessibilityService.setupStatusBarOverlay(prefs: SharedP
         windowManager?.addView(statusBarOverlayView, statusBarWindowParams)
     } catch (e: Exception) { logSwallowed("LightspeedAccessibilityOverlays", "setupStatusBarOverlay:109", e) }
 
+    if (mediaRouting == "top_line" || mediaRouting == "both") {
+        com.sbf.lightspeed.system.LightspeedMediaManager.ensureSessionMonitorRegistered(this)
+    }
     setupSensorTouchOverlay(prefs)
     setupBottomSensorTouchOverlay(prefs)
 }
@@ -348,6 +351,9 @@ internal fun LightspeedAccessibilityService.updateStatusBarOverlayFromPrefs(pref
         statusBarWindowParams.y = 0
         statusBarOverlayView?.updateRenderCache()
         statusBarOverlayView?.invalidate()
+        if (mediaRouting == "top_line" || mediaRouting == "both") {
+            com.sbf.lightspeed.system.LightspeedMediaManager.ensureSessionMonitorRegistered(this)
+        }
         try {
             windowManager?.updateViewLayout(statusBarOverlayView, statusBarWindowParams)
         } catch (e: Exception) { logSwallowed("LightspeedAccessibilityOverlays", "updateStatusBarOverlayFromPrefs:250", e) }
@@ -505,7 +511,8 @@ internal fun LightspeedAccessibilityService.updateOverlaysVisibilityInternal(isL
     val isCruiseOverlayIdle = overlayView == null ||
         overlayView?.currentLayer == CruiseLayer.HIDDEN ||
         overlayView?.currentLayer == CruiseLayer.NEUTRAL
-    val hideSensorWhileOverlayExpanded = !isCruiseOverlayIdle || overlayView?.isHudEditMode == true
+    val isSearchHubShowing = com.sbf.lightspeed.search.SearchHubOverlayHost.isShowing()
+    val hideSensorWhileOverlayExpanded = !isCruiseOverlayIdle || overlayView?.isHudEditMode == true || isSearchHubShowing
     val shouldHideTopHud = hideTopHudOnLock || isRefueling || isInfinixStandby || isDoze || isSuppressedByOrientation()
 
     statusBarOverlayView?.visibility = if (hideRailOnLock || isRefueling || isInfinixStandby || isDoze || isSuppressedByOrientation()) View.GONE else View.VISIBLE
@@ -529,6 +536,9 @@ internal fun LightspeedAccessibilityService.updateOverlaysVisibilityInternal(isL
     // Suppress Edge Deflector pills while modal picker activities sit over screen edges and no overlay panel is open
     val isInModalPicker = CockpitDialogActivity.isActive ||
         CockpitGearPickerActivity.isActive ||
+        com.sbf.lightspeed.search.SearchHubActivity.isActive ||
+        com.sbf.lightspeed.search.SearchHubOverlayHost.isShowing() ||
+        com.sbf.lightspeed.search.SearchHubSettingsActivity.isActive ||
         LightspeedRefuelingActivity.isActive ||
         com.sbf.lightspeed.widget.LightspeedHomeStackOverlayActivity.isActive
     val suppressDeflectorsForModal = isInModalPicker && isCruiseOverlayIdle
@@ -709,6 +719,51 @@ fun LightspeedAccessibilityService.sendBaySleepHeartbeat() {
             showBaySleepBlackout()
         } else {
             lastBaySleepHeartbeat = System.currentTimeMillis()
+        }
+    }
+}
+
+internal fun LightspeedAccessibilityService.ensureOverlaysAttached() {
+    val wm = windowManager ?: return
+    val prefs = defaultPrefs()
+    overlayView?.let { v ->
+        if (!v.isAttachedToWindow) {
+            try {
+                wm.addView(v, windowParams)
+                v.post { v.updateMetricsDimensions() }
+                Log.w("LightspeedAccessibility", "Self-healed detached right overlayView")
+            } catch (e: Exception) {
+                logSwallowed("LightspeedAccessibilityOverlays", "ensureOverlaysAttached:right", e)
+            }
+        }
+    }
+    leftWingOverlayView?.let { v ->
+        if (!v.isAttachedToWindow) {
+            try {
+                wm.addView(v, leftWingWindowParams)
+                v.post { v.updateMetricsDimensions() }
+                Log.w("LightspeedAccessibility", "Self-healed detached leftWingOverlayView")
+            } catch (e: Exception) {
+                logSwallowed("LightspeedAccessibilityOverlays", "ensureOverlaysAttached:left", e)
+            }
+        }
+    }
+    if (prefs.getBoolean(LightspeedPreferences.KEY_STATUSBAR_ENABLED, false)) {
+        val sb = statusBarOverlayView
+        val st = sensorTouchOverlayView
+        if (sb == null || !sb.isAttachedToWindow || st == null || !st.isAttachedToWindow) {
+            setupStatusBarOverlay(prefs)
+            Log.w("LightspeedAccessibility", "Self-healed detached status bar / sensor overlay")
+        }
+    }
+    notchOverlayView?.let { v ->
+        if (!v.isAttachedToWindow) {
+            try {
+                wm.addView(v, notchWindowParams)
+                Log.w("LightspeedAccessibility", "Self-healed detached notchOverlayView")
+            } catch (e: Exception) {
+                logSwallowed("LightspeedAccessibilityOverlays", "ensureOverlaysAttached:notch", e)
+            }
         }
     }
 }

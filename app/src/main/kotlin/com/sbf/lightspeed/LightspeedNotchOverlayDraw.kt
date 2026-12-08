@@ -17,6 +17,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import androidx.core.content.ContextCompat
 import com.sbf.lightspeed.system.ActionDispatcher
+import com.sbf.lightspeed.system.HorizonMediaTelemetryEngine
 import com.sbf.lightspeed.system.LightspeedHapticEngine
 import com.sbf.lightspeed.system.LightspeedIconManager
 import com.sbf.lightspeed.system.LightspeedMediaManager
@@ -113,6 +114,10 @@ internal fun LightspeedNotchOverlay.handleDraw(canvas: Canvas, superCall: () -> 
                 // PAGE 1: Media Player / Download Telemetry
                 if (showMediaPill || media != null) {
                     val med = media ?: LightspeedNotificationListener.activeMediaTelemetry
+                    val liveAnchor = HorizonMediaTelemetryEngine.currentAnchor ?: med?.toAnchor()
+                    val nowElapsed = SystemClock.elapsedRealtime()
+                    val livePosMs = liveAnchor?.computeLivePositionMs(nowElapsed) ?: med?.positionMs ?: 0L
+                    val liveDurMs = liveAnchor?.computeNormalizedDurationMs(nowElapsed) ?: med?.durationMs ?: 0L
                     val title = med?.title ?: "Active Media"
                     val artist = med?.artist ?: "Now Playing"
                     val isPlaying = med?.isPlaying ?: true
@@ -139,8 +144,8 @@ internal fun LightspeedNotchOverlay.handleDraw(canvas: Canvas, superCall: () -> 
                     notchProgRect.set(16f * d, progY, 16f * d + progW, progY + 3.5f * d)
                     canvas.drawRoundRect(notchProgRect, 2f * d, 2f * d, progressBarBgPaint)
 
-                    val fraction = if ((med?.durationMs ?: 0L) > 0L) {
-                        (med!!.positionMs.toFloat() / med.durationMs.toFloat()).coerceIn(0f, 1f)
+                    val fraction = if (liveDurMs > 0L) {
+                        (livePosMs.toFloat() / liveDurMs.toFloat()).coerceIn(0f, 1f)
                     } else 0.4f
 
                     notchFillRect.set(notchProgRect.left, notchProgRect.top, notchProgRect.left + progW * fraction, notchProgRect.bottom)

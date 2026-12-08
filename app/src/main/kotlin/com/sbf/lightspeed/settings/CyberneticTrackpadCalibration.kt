@@ -452,33 +452,47 @@ fun TrackpadPhysicsSubSection(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             val sensFormatted = String.format(Locale.US, "%.1fx", sensitivity)
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(lsString(R.string.tp_cursor_speed), fontSize = 11.sp, color = lsColors.textPrimary)
-                Text(sensFormatted, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = lsColors.accentInfo)
-            }
-            DeckSlider(
+            DeckSignatureSliderRow(
+                title = lsString(R.string.tp_cursor_speed),
+                sliderKey = sensitivityKey,
                 value = sensitivity,
+                valueDisplayText = sensFormatted,
+                currentValueForDialog = String.format(Locale.US, "%.1f", sensitivity),
+                defaultValueDisplay = "1.3",
+                valueRange = 0.5f..2.5f,
+                steps = 19,
+                precisionStep = 0.05f,
+                accent = lsColors.accentInfo,
                 onValueChange = {
                     sensitivity = it
                     prefs.edit().putFloat(sensitivityKey, it).apply()
                 },
-                valueRange = 0.5f..2.5f,
-                modifier = Modifier.fillMaxWidth()
+                onResetToDefault = {
+                    sensitivity = 1.3f
+                    prefs.edit().putFloat(sensitivityKey, 1.3f).apply()
+                }
             )
 
             val lingerFormatted = String.format(Locale.US, "%.1fs", lingerDelay / 1000f)
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(lsString(R.string.tp_linger), fontSize = 11.sp, color = lsColors.textPrimary)
-                Text("${lingerDelay.toInt()} ms ($lingerFormatted)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = lsColors.accentInfo)
-            }
-            DeckSlider(
+            DeckSignatureSliderRow(
+                title = lsString(R.string.tp_linger),
+                sliderKey = lingerKey,
                 value = lingerDelay,
+                valueDisplayText = "${lingerDelay.toInt()} ms ($lingerFormatted)",
+                currentValueForDialog = "${lingerDelay.toInt()}",
+                defaultValueDisplay = "1800",
+                valueRange = 800f..3500f,
+                steps = 26,
+                precisionStep = 50f,
+                accent = lsColors.accentInfo,
                 onValueChange = {
                     lingerDelay = it
                     prefs.edit().putInt(lingerKey, it.toInt()).apply()
                 },
-                valueRange = 800f..3500f,
-                modifier = Modifier.fillMaxWidth()
+                onResetToDefault = {
+                    lingerDelay = 1800f
+                    prefs.edit().putInt(lingerKey, 1800).apply()
+                }
             )
         }
     }

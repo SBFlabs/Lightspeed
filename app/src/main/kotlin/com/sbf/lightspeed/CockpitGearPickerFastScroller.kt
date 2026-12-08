@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -160,6 +162,7 @@ internal fun CockpitGearPickerAlphabetScroller(
                                 val label = when (item) {
                                     is PickerRowItem.SystemHeader -> "System Actions"
                                     is PickerRowItem.SystemCategoryHeader -> item.title
+                                    is PickerRowItem.SystemSubgroupHeader -> item.title
                                     is PickerRowItem.SystemAction -> item.label
                                     is PickerRowItem.SystemCustomizationOption -> item.title
                                     is PickerRowItem.SystemCustomizationSlider -> item.title
@@ -206,36 +209,27 @@ internal fun CockpitGearPickerAlphabetScroller(
                     }
                 }
         ) {
-            if (isDragging) {
-                // Morph into a physical scrollbar track and thumb
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .width(4.dp)
-                        .background(lsColors.textPrimary.copy(alpha = 0.1f), RoundedCornerShape(2.dp))
-                        .align(Alignment.Center)
-                )
-                val thumbHeight = 32.dp
-                val thumbHeightPx = with(density) { thumbHeight.toPx() }
-                val maxThumbY = (sideBarHeight - thumbHeightPx).coerceAtLeast(0f)
-                val thumbY = (currentDragY - thumbHeightPx / 2f).coerceIn(0f, maxThumbY)
-
-                Box(
-                    modifier = Modifier
-                        .offset(y = with(density) { thumbY.toDp() })
-                        .height(thumbHeight)
-                        .width(6.dp)
-                        .background(dynamicPrimary, RoundedCornerShape(3.dp))
-                        .align(Alignment.TopCenter)
-                )
-            } else {
-                val fontSizeSp = when {
-                    isCompactVertical -> 7.5.sp
-                    displayLetters.size > 34 -> 7.5.sp
-                    displayLetters.size > 29 -> 8.sp
-                    else -> 9.sp
-                }
-
+            val fontSizeSp = when {
+                isCompactVertical -> 7.5.sp
+                displayLetters.size > 34 -> 7.5.sp
+                displayLetters.size > 29 -> 8.sp
+                else -> 9.sp
+            }
+            val railShape = RoundedCornerShape(10.dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .width(20.dp)
+                    .align(Alignment.Center)
+                    .clip(railShape)
+                    .background(lsColors.textPrimary.copy(alpha = if (isDragging || showHud) 0.10f else 0.05f))
+                    .border(
+                        width = 0.5.dp,
+                        color = if (isDragging || showHud) dynamicPrimary.copy(alpha = 0.45f) else lsColors.borderSubtle,
+                        shape = railShape
+                    )
+                    .padding(vertical = 4.dp)
+            ) {
                 Column(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.SpaceEvenly,
@@ -243,12 +237,31 @@ internal fun CockpitGearPickerAlphabetScroller(
                 ) {
                     displayLetters.forEach { letter ->
                         val hasApps = letterIndices.containsKey(letter)
-                        Box(modifier = Modifier.weight(1f, fill = false), contentAlignment = Alignment.Center) {
+                        val isActiveLetter = (isDragging || showHud) && hudLetter == letter.toString()
+                        Box(
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .then(
+                                    if (isActiveLetter) {
+                                        Modifier
+                                            .size(16.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(dynamicPrimary)
+                                    } else {
+                                        Modifier
+                                    }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
                             Text(
                                 text = letter.toString(),
                                 fontSize = fontSizeSp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (hasApps) dynamicSecondary else lsColors.textPrimary.copy(alpha = 0.2f),
+                                color = when {
+                                    isActiveLetter -> MaterialTheme.colorScheme.onPrimary
+                                    hasApps -> dynamicSecondary
+                                    else -> lsColors.textPrimary.copy(alpha = 0.22f)
+                                },
                                 style = TextStyle(
                                     platformStyle = PlatformTextStyle(includeFontPadding = false),
                                     lineHeight = fontSizeSp

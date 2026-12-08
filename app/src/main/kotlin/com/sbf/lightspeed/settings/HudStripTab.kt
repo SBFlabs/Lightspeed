@@ -67,7 +67,6 @@ fun HudStripTabContent(
 ) {
     var blueprintTabTarget by blueprintTabTargetState
     var currentThreshold by currentThresholdState
-    var currentZImpulse by currentZImpulseState
     var isSystemOverridesExpanded by isSystemOverridesExpandedState
     var isConfigVaultExpanded by isConfigVaultExpandedState
     var isExperimentalLabsExpanded by isExperimentalLabsExpandedState
@@ -101,7 +100,6 @@ fun HudStripTabContent(
     var showOemShieldDialog by showOemShieldDialogState
     var showResetConfirmDialog by showResetConfirmDialogState
     var singlePressTapCount by singlePressTapCountState
-    var thresholdCrossedFlash by thresholdCrossedFlashState
 
     val oemFeatureName = remember { OemNotchDetector.getDetectedFeatureName() }
     val currentLanguageMode by LightspeedLanguageEngine.modeFlow.collectAsState()
@@ -124,8 +122,8 @@ fun HudStripTabContent(
         }
     }
 
-    var currentOrder1 = remember(sectionOrder1Str) {
-        HudStripTabOrderHelper.resolveOrder(sectionOrder1Str, prefs).toMutableList()
+    val currentOrder1: List<String> = remember(sectionOrder1Str) {
+        HudStripTabOrderHelper.resolveOrder(sectionOrder1Str, prefs)
     }
 
     if (blueprintTabTarget == 1) {
@@ -134,8 +132,8 @@ fun HudStripTabContent(
             sectionIds = currentOrder1,
             pinnedSectionId = pinnedSection1,
             sectionTitles = sectionTitles1,
-            onMoveUp = { sectionOrder1Str = HudStripTabOrderHelper.moveUp(currentOrder1, it, prefs) },
-            onMoveDown = { sectionOrder1Str = HudStripTabOrderHelper.moveDown(currentOrder1, it, prefs) },
+            onMoveUp = { sectionOrder1Str = HudStripTabOrderHelper.moveUp(currentOrder1.toMutableList(), it, prefs) },
+            onMoveDown = { sectionOrder1Str = HudStripTabOrderHelper.moveDown(currentOrder1.toMutableList(), it, prefs) },
             onPinSection = {
                 pinnedSection1 = it
                 prefs.edit().putString(LightspeedPreferences.KEY_TAB_PINNED_ACCORDION_1, it).apply()
@@ -149,14 +147,14 @@ fun HudStripTabContent(
             state = listState1,
             modifier = Modifier
                 .fillMaxSize()
-                .verticalEdgeFade(listState1),
+                .verticalLazyEdgeFade(listState1),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(bottom = 20.dp)
         ) {
             currentOrder1.forEach { sectionId ->
                 when (sectionId) {
                     "sensor_deck" -> {
-                        item(key = "sensor_deck", contentType = "accordion") {
+                        item(key = "sensor_deck", contentType = "sensor_deck") {
                             HudSensorDeckSection(
                                 context = context,
                                 prefs = prefs,
@@ -190,7 +188,7 @@ fun HudStripTabContent(
                         }
                     }
                     "telemetry_indicators" -> {
-                        item(key = "telemetry_indicators", contentType = "accordion") {
+                        item(key = "telemetry_indicators", contentType = "telemetry_indicators") {
                             HudTelemetryIndicatorsSection(
                                 context = context,
                                 prefs = prefs,
@@ -241,7 +239,7 @@ fun HudStripTabContent(
                         }
                     }
                     "tactical_hardware" -> {
-                        item(key = "tactical_hardware", contentType = "accordion") {
+                        item(key = "tactical_hardware", contentType = "tactical_hardware") {
                             HudTacticalHardwareSection(
                                 context = context,
                                 prefs = prefs,
@@ -265,10 +263,10 @@ fun HudStripTabContent(
                                 },
                                 currentThreshold = currentThreshold,
                                 onThresholdChange = { currentThreshold = it },
-                                currentZImpulse = currentZImpulse,
-                                onZImpulseChange = { currentZImpulse = it },
-                                thresholdCrossedFlash = thresholdCrossedFlash,
-                                onThresholdCrossedFlashChange = { thresholdCrossedFlash = it },
+                                currentZImpulseProvider = { currentZImpulseState.value },
+                                onZImpulseChange = { currentZImpulseState.value = it },
+                                thresholdCrossedFlashProvider = { thresholdCrossedFlashState.value },
+                                onThresholdCrossedFlashChange = { thresholdCrossedFlashState.value = it },
                                 dynamicActionTokens = dynamicActionTokens,
                                 tokenLabelCache = tokenLabelCache,
                                 onShowOemShieldDialog = { showOemShieldDialog = true },
@@ -345,7 +343,7 @@ fun HudStripTabContent(
                     }
                 }
             }
-            item(key = "about_feedback", contentType = "accordion") {
+            item(key = "about_feedback", contentType = "about_feedback") {
                 AboutFeedbackSection(context = context)
             }
         }

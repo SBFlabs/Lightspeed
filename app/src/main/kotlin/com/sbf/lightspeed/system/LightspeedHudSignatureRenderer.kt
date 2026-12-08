@@ -71,6 +71,7 @@ object LightspeedHudSignatureRenderer {
             "signature_solar_lux" -> if (title.isBlank()) "SOLAR LUX" else title
             "signature_chrono_dial" -> if (title.isBlank()) "CHRONO SLEEP" else title
             "signature_kinetic_thruster" -> if (title.isBlank()) "KINETIC VECTOR" else title
+            "signature_gravity_gyro" -> if (title.isBlank()) "SYNTHETIC GRAVITY" else title
             else -> title
         }
         LightspeedHudModernRenderer.drawSculptedSymbolIcon(
@@ -111,6 +112,11 @@ object LightspeedHudSignatureRenderer {
                 }
             }
             "signature_chrono_dial" -> "SLEEP HORIZON · STEP ${stepIndex.coerceAtLeast(0) + 1}/${totalSteps.coerceAtLeast(1)}"
+            "signature_gravity_gyro" -> if (hasGauge) {
+                "GYRO AXIS · STEP ${stepIndex.coerceAtLeast(0) + 1}/${totalSteps.coerceAtLeast(1)}"
+            } else {
+                "GYRO AXIS · ATTITUDE"
+            }
             else -> "THRUSTER · VELOCITY VECTOR"
         }
         titleTextPaint.color = Color.argb(215, 225, 236, 252)
@@ -179,21 +185,118 @@ object LightspeedHudSignatureRenderer {
                 }
             }
             "signature_chrono_dial" -> {
+                // Segmented Chrono-Scale / Vernier Tick Ruler
                 val steps = totalSteps.coerceIn(4, 10)
-                val lineY = (vizTop + vizBottom) * 0.5f
-                rimPaint.color = Color.argb(60, 255, 255, 255)
-                rimPaint.strokeWidth = 2.2f * d
-                canvas.drawLine(contentLeft, lineY, contentRight, lineY, rimPaint)
+                val tickCount = 25
                 val activeX = contentLeft + vizW * fraction
-                rimPaint.color = spec.tintColor
-                rimPaint.strokeWidth = 2.6f * d
-                canvas.drawLine(contentLeft, lineY, activeX, lineY, rimPaint)
-                for (i in 0 until steps) {
-                    val tx = contentLeft + (vizW * i.toFloat() / (steps - 1).coerceAtLeast(1))
-                    val reached = i <= stepIndex
+                val baseLineY = vizBottom - 2.5f * d
+                // Baseline progress track
+                fillRect.set(contentLeft, baseLineY - 1.5f * d, contentRight, baseLineY + 1.5f * d)
+                fillPaint.shader = null
+                fillPaint.color = Color.argb(46, 255, 255, 255)
+                canvas.drawRoundRect(fillRect, 1.5f * d, 1.5f * d, fillPaint)
+                fillRect.set(contentLeft, baseLineY - 1.8f * d, activeX.coerceAtLeast(contentLeft + 3f * d), baseLineY + 1.8f * d)
+                fillPaint.color = spec.tintColor
+                canvas.drawRoundRect(fillRect, 1.8f * d, 1.8f * d, fillPaint)
+
+                // Graduated vernier ticks rising from baseline
+                for (i in 0 until tickCount) {
+                    val t = i.toFloat() / (tickCount - 1)
+                    val tx = contentLeft + vizW * t
+                    val isMajor = i % 4 == 0
+                    val isMid = i % 2 == 0 && !isMajor
+                    val tickH = when {
+                        isMajor -> vizH * 0.72f
+                        isMid -> vizH * 0.48f
+                        else -> vizH * 0.28f
+                    }
+                    val reached = tx <= activeX + 0.5f * d
+                    rimPaint.strokeWidth = if (isMajor) 1.8f * d else 1.2f * d
+                    rimPaint.color = if (reached) spec.tintColor else Color.argb(if (isMajor) 95 else 55, 255, 255, 255)
+                    canvas.drawLine(tx, baseLineY - 2f * d, tx, (baseLineY - 2f * d - tickH).coerceAtLeast(vizTop), rimPaint)
+                }
+                // Crisp active chrono needle + top cap
+                rimPaint.strokeWidth = 2.4f * d
+                rimPaint.color = Color.WHITE
+                canvas.drawLine(activeX, baseLineY + 1f * d, activeX, vizTop, rimPaint)
+                fillPaint.color = Color.WHITE
+                canvas.drawCircle(activeX, vizTop + 1.5f * d, 2.8f * d, fillPaint)
+            }
+            "signature_gravity_gyro" -> {
+                if (hasGauge) {
+                    // 4-Zone Attitude Horizon / Gimbal Strip for 4-step scrubber
+                    val zones = totalSteps.coerceIn(2, 6)
+                    val gap = 4.5f * d
+                    val zoneW = ((vizW - gap * (zones - 1)) / zones).coerceAtLeast(18f * d)
+                    val zoneTop = vizTop + 2f * d
+                    val zoneBottom = vizBottom - 2f * d
+                    val zoneCy = (zoneTop + zoneBottom) * 0.5f
+                    val zoneRadius = 6f * d
+                    for (i in 0 until zones) {
+                        val zx = contentLeft + i * (zoneW + gap)
+                        val zCx = zx + zoneW * 0.5f
+                        val isCurrent = i == stepIndex
+                        fillRect.set(zx, zoneTop, zx + zoneW, zoneBottom)
+                        fillPaint.shader = null
+                        fillPaint.color = if (isCurrent) {
+                            Color.argb(225, Color.red(spec.tintColor), Color.green(spec.tintColor), Color.blue(spec.tintColor))
+                        } else {
+                            Color.argb(38, 255, 255, 255)
+                        }
+                        canvas.drawRoundRect(fillRect, zoneRadius, zoneRadius, fillPaint)
+                        if (isCurrent) {
+                            rimPaint.strokeWidth = 1.2f * d
+                            rimPaint.color = Color.WHITE
+                            canvas.drawRoundRect(fillRect, zoneRadius, zoneRadius, rimPaint)
+                        }
+                        // Distinct micro-attitude posture glyph inside each zone
+                        val glyphColor = if (isCurrent) Color.WHITE else Color.argb(150, 225, 236, 252)
+                        rimPaint.color = glyphColor
+                        rimPaint.strokeWidth = 1.7f * d
+                        val gR = ((zoneBottom - zoneTop) * 0.27f).coerceAtLeast(3.5f * d)
+                        when (i) {
+                            0 -> {
+                                // Locked Portrait: vertical bar + lock base
+                                canvas.drawLine(zCx, zoneCy - gR, zCx, zoneCy + gR, rimPaint)
+                                canvas.drawLine(zCx - gR * 0.65f, zoneCy + gR, zCx + gR * 0.65f, zoneCy + gR, rimPaint)
+                            }
+                            1 -> {
+                                // Auto-Rotate: horizontal horizon + vertical axis
+                                canvas.drawLine(zCx - gR * 1.1f, zoneCy, zCx + gR * 1.1f, zoneCy, rimPaint)
+                                canvas.drawLine(zCx, zoneCy - gR * 0.7f, zCx, zoneCy + gR * 0.7f, rimPaint)
+                            }
+                            2 -> {
+                                // Sensor Portrait (0°/180°): dual vertical bars
+                                canvas.drawLine(zCx - gR * 0.55f, zoneCy - gR, zCx - gR * 0.55f, zoneCy + gR, rimPaint)
+                                canvas.drawLine(zCx + gR * 0.55f, zoneCy - gR, zCx + gR * 0.55f, zoneCy + gR, rimPaint)
+                            }
+                            else -> {
+                                // 360° Full Gyro: orbital ring + center dot
+                                canvas.drawCircle(zCx, zoneCy, gR * 0.9f, rimPaint)
+                                fillPaint.color = glyphColor
+                                canvas.drawCircle(zCx, zoneCy, 1.8f * d, fillPaint)
+                            }
+                        }
+                    }
+                } else {
+                    // Distinct One-Way / Toggle Gravity HUD: Sleek Attitude Beacon Bar (no dead 4-dot track)
+                    val isDisengaged = value.contains("DISENGAGED", ignoreCase = true) ||
+                        value.contains("RESTORED", ignoreCase = true) ||
+                        value.contains("OFF", ignoreCase = true) ||
+                        value.contains("DISABLED", ignoreCase = true)
+                    val barCy = (vizTop + vizBottom) * 0.5f
+                    val barH = 5f * d
+                    fillRect.set(contentLeft, barCy - barH * 0.5f, contentRight, barCy + barH * 0.5f)
                     fillPaint.shader = null
-                    fillPaint.color = if (reached) spec.tintColor else Color.argb(85, 255, 255, 255)
-                    canvas.drawCircle(tx, lineY, if (i == stepIndex) 4.5f * d else 2.6f * d, fillPaint)
+                    fillPaint.color = Color.argb(42, 255, 255, 255)
+                    canvas.drawRoundRect(fillRect, barH * 0.5f, barH * 0.5f, fillPaint)
+                    val beaconW = if (isDisengaged) vizW * 0.28f else vizW * 0.72f
+                    val beaconLeft = contentLeft + (vizW - beaconW) * 0.5f
+                    fillRect.set(beaconLeft, barCy - barH * 0.6f, beaconLeft + beaconW, barCy + barH * 0.6f)
+                    fillPaint.color = if (isDisengaged) Color.argb(145, 225, 236, 252) else spec.tintColor
+                    canvas.drawRoundRect(fillRect, barH * 0.6f, barH * 0.6f, fillPaint)
+                    fillPaint.color = Color.WHITE
+                    canvas.drawCircle(contentLeft + vizW * 0.5f, barCy, 3.2f * d, fillPaint)
                 }
             }
             else -> {

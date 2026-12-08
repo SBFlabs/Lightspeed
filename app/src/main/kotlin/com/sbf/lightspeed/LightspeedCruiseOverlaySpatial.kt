@@ -5,6 +5,20 @@ import android.graphics.RectF
 import kotlin.math.abs
 import kotlin.math.hypot
 
+/**
+ * Maps horizontal inward pull past the Search Hub scrub origin onto the 3 dashboard tabs
+ * (`0 = Agenda`, `1 = Tasks`, `2 = Notes`), independent of flank side.
+ */
+internal fun computeSearchHubScrubTabIndex(
+    flankDistance: Float,
+    scrubStartFlankDist: Float,
+    stepPx: Float
+): Int {
+    if (stepPx <= 0f) return 0
+    val inwardDelta = (flankDistance - scrubStartFlankDist).coerceAtLeast(0f)
+    return (inwardDelta / stepPx).toInt().coerceIn(0, 2)
+}
+
 internal fun LightspeedCruiseOverlay.evaluateSpatialMetrics(rawX: Float, rawY: Float, localX: Float, localY: Float) {
     val screenW = resources.displayMetrics.widthPixels.toFloat()
     val screenH = resources.displayMetrics.heightPixels.toFloat()
@@ -26,6 +40,27 @@ internal fun LightspeedCruiseOverlay.evaluateSpatialMetrics(rawX: Float, rawY: F
     if (currentLayer == CruiseLayer.CATEGORY) {
         activeItem = null
         viewportScrollOffset = 0f
+        if (isSearchHubTabScrubbing) {
+            if (flankDistance <= exitThreshold) {
+                isSearchHubTabScrubbing = false
+                isCategoryVectorLocked = false
+                searchHubScrubStartFlankDist = 0f
+                triggerCruiseLayerJumpHaptic()
+                invalidate()
+                return
+            }
+            val nextTab = computeSearchHubScrubTabIndex(
+                flankDistance = flankDistance,
+                scrubStartFlankDist = searchHubScrubStartFlankDist,
+                stepPx = 44f * density
+            )
+            if (nextTab != activeSearchHubTabIndex) {
+                activeSearchHubTabIndex = nextTab
+                triggerCruiseCategoryHaptic()
+            }
+            invalidate()
+            return
+        }
         val horizontalPull = flankDistance - (if (isOpenedFromLeftFlank) touchDownRawX else (wF - touchDownRawX)).coerceAtLeast(0f)
         
         // Inward direction lock right before crossing into GRID
@@ -33,6 +68,31 @@ internal fun LightspeedCruiseOverlay.evaluateSpatialMetrics(rawX: Float, rawY: F
             isCategoryVectorLocked = true
         }
         if (categoryScrubbingEngaged && (horizontalPull > entryThreshold || flankDistance > (36f * density))) {
+            if (topSlotArmed) {
+                if (overscrollTopSlot == com.sbf.lightspeed.search.OverscrollSlot.SearchHub) {
+                    isSearchHubTabScrubbing = true
+                    searchHubScrubStartFlankDist = flankDistance
+                    activeSearchHubTabIndex = 0
+                    triggerCruiseLayerJumpHaptic()
+                    invalidate()
+                    return
+                }
+                // Inward swipe on the armed top slot opens its Dashboard Mode instead of entering the grid.
+                topSlotArmed = false
+                launchOverscrollSlot(overscrollTopSlot, com.sbf.lightspeed.search.SearchHubMode.DASHBOARD)
+                invalidate()
+                return
+            }
+            val isBottomVirtual = activeCatIndex in cachedCategories.indices &&
+                cachedCategories[activeCatIndex].id == "launcher_settings_virtual_id"
+            if (isBottomVirtual && overscrollBottomSlot == com.sbf.lightspeed.search.OverscrollSlot.SearchHub) {
+                isSearchHubTabScrubbing = true
+                searchHubScrubStartFlankDist = flankDistance
+                activeSearchHubTabIndex = 0
+                triggerCruiseLayerJumpHaptic()
+                invalidate()
+                return
+            }
             currentLayer = CruiseLayer.GRID
             triggerCruiseLayerJumpHaptic()
             viewportScrollOffset = 0f
@@ -66,86 +126,30 @@ internal fun LightspeedCruiseOverlay.evaluateSpatialMetrics(rawX: Float, rawY: F
             // Scale swipe-down reveal threshold to available space below the rail so landscape & low pills stay reachable
             val availableBottomSpace = (hF - effectiveBottomAnchorY).coerceAtLeast(1f)
             val revealThresholdPx = minOf(36f * density, availableBottomSpace * 0.48f).coerceAtLeast(10f * density)
-            val isInBottomZone = (activeCatIndex >= baseCatCount - 1) || (stabilizedNormY >= 0.96f) || settingsCategoryAppended
 
-            fun fireSettingsRevealHapticOnce() {
-                if (!settingsRevealHapticFired) {
-                    settingsRevealHapticFired = true
-                    triggerCruiseSettingsRevealHaptic()
-                }
-            }
-
-            fun revealHiddenCentralCommand() {
-                if (!settingsCategoryAppended) {
-                    settingsCategoryAppended = true
-                    val mutableCats = cachedCategories.toMutableList()
-                    val hasSettings = mutableCats.any { it.id == "launcher_settings_virtual_id" }
-                    if (!hasSettings) {
-                        val cmdLabel = com.sbf.lightspeed.system.LightspeedLanguageEngine.resolve(
-                            com.sbf.lightspeed.system.LightspeedVocabulary.Key.CENTRAL_COMMAND
-                        )
-                        mutableCats.add(LightspeedDataBridge.CategoryNode("launcher_settings_virtual_id", "⚙ $cmdLabel"))
-                        cachedCategories = mutableCats
-                    }
-                    fireSettingsRevealHapticOnce()
-                }
-                val settingsIdx = cachedCategories.indexOfLast { it.id == "launcher_settings_virtual_id" }
-                if (settingsIdx >= 0 && !isCategoryVectorLocked && activeCatIndex != settingsIdx) {
-                    activeCatIndex = settingsIdx
-                    hudScrollOffset = 0f
-                    computeHudSlotBounds()
-                    scheduleDebouncedWidgetAttach()
-                }
-            }
-
-            if (isInBottomZone && rawY >= effectiveBottomAnchorY - hysteresisPx) {
-                if (overScrollAnchorRawY < 0f) {
-                    overScrollAnchorRawY = effectiveBottomAnchorY
-                }
-                val pullDownPx = (effectiveRawY - effectiveBottomAnchorY).coerceAtLeast(0f)
-                if (pullDownPx > overScrollBoundaryAccumulator) {
-                    overScrollBoundaryAccumulator = pullDownPx
-                } else if (overScrollBoundaryAccumulator - pullDownPx > hysteresisPx) {
-                    overScrollBoundaryAccumulator = pullDownPx
-                }
-
-                if (!isCategoryVectorLocked && overScrollBoundaryAccumulator >= revealThresholdPx) {
-                    if (!settingsCategoryAppended) {
-                        revealHiddenCentralCommand()
-                    } else {
-                        // User left the bottom zone and swiped down again in the same touch session: re-fire strong haptic
-                        fireSettingsRevealHapticOnce()
-                    }
-                }
-            } else if (stabilizedNormY < 0.92f || rawY < effectiveBottomAnchorY - hysteresisPx) {
-                overScrollBoundaryAccumulator = 0f
-                overScrollAnchorRawY = -1f
-                if (activeCatIndex < baseCatCount) {
-                    settingsRevealHapticFired = false
-                }
-            }
-
-            if (settingsCategoryAppended && overScrollBoundaryAccumulator <= revealThresholdPx * 0.25f && activeCatIndex < baseCatCount) {
-                settingsRevealHapticFired = false
-            }
-
+            val (extraSettingsSlotOffset, bouncedBottom) = updateBottomOverscroll(
+                rawY = rawY,
+                effectiveRawY = effectiveRawY,
+                effectiveBottomAnchorY = effectiveBottomAnchorY,
+                revealThresholdPx = revealThresholdPx,
+                hysteresisPx = hysteresisPx,
+                stabilizedNormY = stabilizedNormY,
+                baseCatCount = baseCatCount,
+                density = density
+            )
+            val (nextTopGlide, bouncedTop) = updateTopOverscroll(
+                rawY = rawY,
+                effectiveRawY = effectiveRawY,
+                verticalStartAnchor = verticalStartAnchor,
+                hysteresisPx = hysteresisPx,
+                stabilizedNormY = stabilizedNormY,
+                density = density
+            )
+            topSlotGlide = nextTopGlide
             val shapedProgress = shapeCategoryProgress(stabilizedNormY)
             val baseSlotSpan = (baseCatCount - 1).coerceAtLeast(0).toFloat()
-            val extraSettingsSlotOffset = if (settingsCategoryAppended) {
-                if (overScrollBoundaryAccumulator >= revealThresholdPx) {
-                    1f
-                } else {
-                    val glideStart = revealThresholdPx * 0.35f
-                    ((overScrollBoundaryAccumulator - glideStart) / (revealThresholdPx - glideStart).coerceAtLeast(1f)).coerceIn(0f, 1f)
-                }
-            } else if (overScrollBoundaryAccumulator > 0f) {
-                // Subtle damped rubber-band tension before Central Command reveals on deliberate swipe-down
-                ((overScrollBoundaryAccumulator / revealThresholdPx).coerceIn(0f, 1f)) * 0.24f
-            } else {
-                0f
-            }
 
-            val continuousSlotIndex = (shapedProgress * baseSlotSpan) + extraSettingsSlotOffset
+            val continuousSlotIndex = (shapedProgress * baseSlotSpan) + extraSettingsSlotOffset - topSlotGlide
             categoryVisualOffset = (hF / 2f) - (startYArea + (catLineH / 2f) + (continuousSlotIndex * catLineH))
 
             // Vertical hysteresis detent clamped to catLineH so small landscape rows never trap Central Command
@@ -162,7 +166,7 @@ internal fun LightspeedCruiseOverlay.evaluateSpatialMetrics(rawX: Float, rawY: F
                     closestIndex = index
                 }
             }
-            if (!isCategoryVectorLocked && closestIndex != activeCatIndex) {
+            if (!bouncedTop && !bouncedBottom && !topSlotArmed && !bottomOverscrollLatch.armed && !isCategoryVectorLocked && closestIndex != activeCatIndex) {
                 activeCatIndex = closestIndex
                 hudScrollOffset = 0f
                 val isLandingOnSettings = cachedCategories.getOrNull(closestIndex)?.id == "launcher_settings_virtual_id"

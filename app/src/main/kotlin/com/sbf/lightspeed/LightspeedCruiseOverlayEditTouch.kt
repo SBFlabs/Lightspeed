@@ -237,6 +237,26 @@ private fun LightspeedCruiseOverlay.handleHudTabTap(
             return
         }
     }
+
+    for ((slot, rect) in layout.topOverscrollPills) {
+        if (rect.contains(x, y)) {
+            triggerHardwareHaptic(20, 100)
+            com.sbf.lightspeed.search.SearchSlotConfig.setTop(context, slot)
+            refreshOverscrollSlots()
+            invalidate()
+            return
+        }
+    }
+
+    for ((slot, rect) in layout.bottomOverscrollPills) {
+        if (rect.contains(x, y)) {
+            triggerHardwareHaptic(20, 100)
+            com.sbf.lightspeed.search.SearchSlotConfig.setBottom(context, slot)
+            refreshOverscrollSlots()
+            invalidate()
+            return
+        }
+    }
 }
 
 private fun LightspeedCruiseOverlay.handleMostUsedSort() {

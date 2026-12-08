@@ -55,10 +55,11 @@ fun VistaTelemetryHudSection(
     val isM3 = snapshot.styleId == DeckStylePresets.MATERIAL_3.styleId
     val prefs = service.defaultPrefs()
 
-    val supportedRates = remember { LightspeedRefreshRateEngine.getSupportedRefreshRates(service) }
+    val modeCacheVersion by LightspeedRefreshRateEngine.modeCacheVersion.collectAsState()
+    val supportedRates = remember(modeCacheVersion) { LightspeedRefreshRateEngine.getSupportedRefreshRates(service) }
     val isSingleFixedRate = supportedRates.size <= 1
 
-    var targetHz by remember {
+    var targetHz by remember(modeCacheVersion) {
         mutableIntStateOf(LightspeedRefreshRateEngine.getActiveTargetHz(service))
     }
     var floorMode by remember {
@@ -200,8 +201,17 @@ fun VistaTelemetryHudSection(
                             selectedKey = floorMode,
                             onSelect = { nextMode ->
                                 LightspeedHapticEngine.tick(service)
-                                floorMode = nextMode
-                                LightspeedRefreshRateEngine.applyRefreshRate(service, targetHz, nextMode)
+                                if (!Settings.System.canWrite(service) && !ElevatedTaskCloser.isShizukuActive) {
+                                    VistaDeckManager.dismiss()
+                                    val intent = Intent(
+                                        Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                                        Uri.parse("package:${service.packageName}")
+                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    try { service.startActivity(intent) } catch (_: Exception) {}
+                                } else {
+                                    floorMode = nextMode
+                                    LightspeedRefreshRateEngine.applyRefreshRate(service, targetHz, nextMode)
+                                }
                             },
                             snapshot = snapshot
                         )

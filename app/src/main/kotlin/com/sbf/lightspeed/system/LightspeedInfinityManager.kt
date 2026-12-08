@@ -34,6 +34,21 @@ object LightspeedInfinityManager {
     private const val KEY_FAILED_ATTEMPTS = "pref_infinity_failed_attempts"
     private const val KEY_LOCKOUT_TIMESTAMP = "pref_infinity_lockout_timestamp"
     private const val KEY_LAST_VERSION_CODE = "pref_infinity_last_version_code"
+    private const val KEY_TRIAL_START_MS = "pref_infinity_trial_start_ms"
+    private const val KEY_TRIAL_LAST_SEEN_MS = "pref_infinity_trial_last_seen_ms"
+    private const val KEY_TRIAL_USED = "pref_infinity_trial_used"
+
+    const val TRIAL_DURATION_MS = 7L * 24L * 60L * 60L * 1000L
+    private const val CLOCK_ROLLBACK_TOLERANCE_MS = 60_000L
+
+    data class TrialStatus(
+        val isActive: Boolean,
+        val isExpired: Boolean,
+        val hasStarted: Boolean,
+        val remainingMs: Long,
+        val remainingDaysCeil: Int,
+        val clockRollbackDetected: Boolean
+    )
 
     private const val LOCKOUT_DURATION_MS = 30_000L
     private const val MAX_LOCKOUT_DURATION_MS = 45_000L
@@ -72,11 +87,124 @@ object LightspeedInfinityManager {
         }
     }
 
-    fun isUnlocked(context: Context): Boolean {
+    fun isPermanentlyUnlocked(context: Context): Boolean {
         cachedUnlocked?.let { if (it) return true }
         val unlocked = getVault(context).getBoolean(KEY_UNLOCKED, false)
         cachedUnlocked = unlocked
         return unlocked
+    }
+
+    fun isUnlocked(context: Context): Boolean {
+        if (isPermanentlyUnlocked(context)) return true
+        return getTrialStatus(context).isActive
+    }
+
+    /**
+     * Pure deterministic evaluator for the offline 7-day Infinity trial with clock-rollback protection.
+     */
+    fun evaluateTrialState(
+        nowMs: Long,
+        startMs: Long,
+        lastSeenMs: Long,
+        permanentlyUnlocked: Boolean,
+        trialUsed: Boolean = startMs > 0L
+    ): TrialStatus {
+        if (permanentlyUnlocked) {
+            return TrialStatus(
+                isActive = false,
+                isExpired = false,
+                hasStarted = trialUsed,
+                remainingMs = 0L,
+                remainingDaysCeil = 0,
+                clockRollbackDetected = false
+            )
+        }
+        if (!trialUsed || startMs <= 0L) {
+            return TrialStatus(
+                isActive = false,
+                isExpired = false,
+                hasStarted = false,
+                remainingMs = 0L,
+                remainingDaysCeil = 0,
+                clockRollbackDetected = false
+            )
+        }
+        if (lastSeenMs > 0L && nowMs + CLOCK_ROLLBACK_TOLERANCE_MS < lastSeenMs) {
+            return TrialStatus(
+                isActive = false,
+                isExpired = true,
+                hasStarted = true,
+                remainingMs = 0L,
+                remainingDaysCeil = 0,
+                clockRollbackDetected = true
+            )
+        }
+        if (nowMs < startMs) {
+            return TrialStatus(
+                isActive = false,
+                isExpired = true,
+                hasStarted = true,
+                remainingMs = 0L,
+                remainingDaysCeil = 0,
+                clockRollbackDetected = true
+            )
+        }
+        val elapsed = nowMs - startMs
+        val remaining = (TRIAL_DURATION_MS - elapsed).coerceAtLeast(0L)
+        val active = remaining > 0L
+        val daysCeil = if (active) ((remaining + 86_399_999L) / 86_400_000L).toInt().coerceIn(1, 7) else 0
+        return TrialStatus(
+            isActive = active,
+            isExpired = !active,
+            hasStarted = true,
+            remainingMs = remaining,
+            remainingDaysCeil = daysCeil,
+            clockRollbackDetected = false
+        )
+    }
+
+    fun getTrialStatus(context: Context, nowMs: Long = System.currentTimeMillis()): TrialStatus {
+        val vault = getVault(context)
+        val perm = isPermanentlyUnlocked(context)
+        val startMs = vault.getLong(KEY_TRIAL_START_MS, 0L)
+        val lastSeenMs = vault.getLong(KEY_TRIAL_LAST_SEEN_MS, 0L)
+        val trialUsed = vault.getBoolean(KEY_TRIAL_USED, false)
+        val status = evaluateTrialState(nowMs, startMs, lastSeenMs, perm, trialUsed)
+        if (!perm && status.hasStarted) {
+            if (status.clockRollbackDetected) {
+                // Lock expired on rollback by advancing startMs past expiration if needed
+                if (nowMs < startMs) {
+                    vault.edit().putLong(KEY_TRIAL_LAST_SEEN_MS, maxOf(lastSeenMs, startMs)).apply()
+                }
+            } else if (nowMs > lastSeenMs) {
+                vault.edit().putLong(KEY_TRIAL_LAST_SEEN_MS, nowMs).apply()
+            }
+        }
+        return status
+    }
+
+    fun canStartTrial(context: Context): Boolean {
+        if (isPermanentlyUnlocked(context)) return false
+        val vault = getVault(context)
+        return !vault.getBoolean(KEY_TRIAL_USED, false)
+    }
+
+    fun startTrial(context: Context, nowMs: Long = System.currentTimeMillis()): Boolean {
+        if (!canStartTrial(context)) return false
+        getVault(context).edit()
+            .putBoolean(KEY_TRIAL_USED, true)
+            .putLong(KEY_TRIAL_START_MS, nowMs)
+            .putLong(KEY_TRIAL_LAST_SEEN_MS, nowMs)
+            .apply()
+        _unlockEpoch.value = _unlockEpoch.value + 1
+        LightspeedHapticEngine.triggerConfirmation(context)
+        try {
+            com.sbf.lightspeed.LightspeedAccessibilityService.instance?.reloadPreferences()
+        } catch (_: Exception) { }
+        try {
+            com.sbf.lightspeed.system.bot.LightspeedBotTrackpadOverlay.reload(context)
+        } catch (_: Exception) { }
+        return true
     }
 
     fun getActiveCode(context: Context): String? {

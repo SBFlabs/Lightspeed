@@ -84,11 +84,15 @@ object CockpitGearRepository {
     fun getFlankLaunchBehavior(context: Context, isLeft: Boolean): String {
         val prefs = context.defaultPrefs()
         val key = if (isLeft) "cockpit_launch_behavior_left" else "cockpit_launch_behavior_right"
-        val saved = prefs.getString(key, null)
-        if (!saved.isNullOrEmpty()) {
-            return saved
-        }
-        return prefs.getString("cockpit_launch_behavior", "default") ?: "default"
+        return resolveLaunchBehavior(
+            flankSaved = prefs.getString(key, null),
+            globalSaved = prefs.getString("cockpit_launch_behavior", null)
+        )
+    }
+
+    internal fun resolveLaunchBehavior(flankSaved: String?, globalSaved: String?): String {
+        if (!flankSaved.isNullOrEmpty()) return flankSaved
+        return globalSaved?.takeIf { it.isNotEmpty() } ?: "last"
     }
 
     fun setFlankLaunchBehavior(context: Context, isLeft: Boolean, behavior: String) {

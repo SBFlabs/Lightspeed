@@ -1,0 +1,419 @@
+{
+ "version": 1,
+ "categories": [
+  {
+   "id": "general",
+   "name": "General Web",
+   "engines": [
+    {
+     "id": "google",
+     "name": "Google",
+     "aliases": [
+      "gg",
+      "g"
+     ],
+     "url": "https://www.google.com/search?q={q}",
+     "on": true
+    },
+    {
+     "id": "brave",
+     "name": "Brave Search",
+     "aliases": [
+      "br"
+     ],
+     "url": "https://search.brave.com/search?q={q}",
+     "on": true
+    },
+    {
+     "id": "ddg",
+     "name": "DuckDuckGo",
+     "aliases": [
+      "dd"
+     ],
+     "url": "https://duckduckgo.com/?q={q}"
+    },
+    {
+     "id": "startpage",
+     "name": "Startpage",
+     "aliases": [
+      "sp"
+     ],
+     "url": "https://www.startpage.com/do/search?q={q}"
+    },
+    {
+     "id": "ecosia",
+     "name": "Ecosia",
+     "aliases": [
+      "ec"
+     ],
+     "url": "https://www.ecosia.org/search?q={q}"
+    },
+    {
+     "id": "bing",
+     "name": "Bing",
+     "aliases": [
+      "bg"
+     ],
+     "url": "https://www.bing.com/search?q={q}"
+    },
+    {
+     "id": "kagi",
+     "name": "Kagi",
+     "aliases": [
+      "kg"
+     ],
+     "url": "https://kagi.com/search?q={q}"
+    }
+   ]
+  },
+  {
+   "id": "wiki",
+   "name": "Wiki Family",
+   "engines": [
+    {
+     "id": "wikipedia",
+     "name": "Wikipedia",
+     "aliases": [
+      "wk",
+      "w"
+     ],
+     "url": "https://en.wikipedia.org/w/index.php?search={q}",
+     "on": true
+    },
+    {
+     "id": "wiktionary",
+     "name": "Wiktionary",
+     "aliases": [
+      "wt"
+     ],
+     "url": "https://en.wiktionary.org/w/index.php?search={q}"
+    },
+    {
+     "id": "wikihow",
+     "name": "WikiHow",
+     "aliases": [
+      "wh"
+     ],
+     "url": "https://www.wikihow.com/wikiHowTo?search={q}"
+    },
+    {
+     "id": "wikiquote",
+     "name": "Wikiquote",
+     "aliases": [
+      "wq"
+     ],
+     "url": "https://en.wikiquote.org/w/index.php?search={q}"
+    },
+    {
+     "id": "wikibooks",
+     "name": "Wikibooks",
+     "aliases": [
+      "wb"
+     ],
+     "url": "https://en.wikibooks.org/w/index.php?search={q}"
+    }
+   ]
+  },
+  {
+   "id": "dict",
+   "name": "Acronyms & Dictionaries",
+   "engines": [
+    {
+     "id": "allacronyms",
+     "name": "AllAcronyms",
+     "aliases": [
+      "aa"
+     ],
+     "url": "https://www.allacronyms.com/{q}"
+    },
+    {
+     "id": "allacronyms_medical",
+     "name": "AllAcronyms Medical",
+     "aliases": [
+      "am"
+     ],
+     "url": "https://www.allacronyms.com/{q}/medical"
+    },
+    {
+     "id": "allacronyms_technology",
+     "name": "AllAcronyms Technology",
+     "aliases": [
+      "at"
+     ],
+     "url": "https://www.allacronyms.com/{q}/technology"
+    },
+    {
+     "id": "allacronyms_business",
+     "name": "AllAcronyms Business",
+     "aliases": [
+      "ab"
+     ],
+     "url": "https://www.allacronyms.com/{q}/business"
+    },
+    {
+     "id": "allacronyms_military",
+     "name": "AllAcronyms Military",
+     "aliases": [
+      "ar"
+     ],
+     "url": "https://www.allacronyms.com/{q}/military"
+    },
+    {
+     "id": "allacronyms_science",
+     "name": "AllAcronyms Science",
+     "aliases": [
+      "as"
+     ],
+     "url": "https://www.allacronyms.com/{q}/science"
+    },
+    {
+     "id": "allacronyms_legal",
+     "name": "AllAcronyms Legal",
+     "aliases": [
+      "al"
+     ],
+     "url": "https://www.allacronyms.com/{q}/legal"
+    },
+    {
+     "id": "allacronyms_education",
+     "name": "AllAcronyms Education",
+     "aliases": [
+      "ae"
+     ],
+     "url": "https://www.allacronyms.com/{q}/education"
+    },
+    {
+     "id": "allacronyms_slang",
+     "name": "AllAcronyms Slang",
+     "aliases": [
+      "ag"
+     ],
+     "url": "https://www.allacronyms.com/{q}/slang"
+    },
+    {
+     "id": "vocabulary",
+     "name": "Vocabulary.com",
+     "aliases": [
+      "vc"
+     ],
+     "url": "https://www.vocabulary.com/dictionary/{q}"
+    },
+    {
+     "id": "merriam",
+     "name": "Merriam-Webster",
+     "aliases": [
+      "mw"
+     ],
+     "url": "https://www.merriam-webster.com/dictionary/{q}"
+    },
+    {
+     "id": "cambridge",
+     "name": "Cambridge Dictionary",
+     "aliases": [
+      "cd"
+     ],
+     "url": "https://dictionary.cambridge.org/search/english/direct/?q={q}"
+    },
+    {
+     "id": "thesaurus",
+     "name": "Thesaurus",
+     "aliases": [
+      "th"
+     ],
+     "url": "https://www.thesaurus.com/browse/{q}"
+    },
+    {
+     "id": "urban",
+     "name": "Urban Dictionary",
+     "aliases": [
+      "ud"
+     ],
+     "url": "https://www.urbandictionary.com/define.php?term={q}"
+    },
+    {
+     "id": "etymonline",
+     "name": "Etymonline",
+     "aliases": [
+      "et"
+     ],
+     "url": "https://www.etymonline.com/search?q={q}"
+    }
+   ]
+  },
+  {
+   "id": "academic",
+   "name": "Academic & Medical",
+   "engines": [
+    {
+     "id": "pubmed",
+     "name": "PubMed",
+     "aliases": [
+      "pm"
+     ],
+     "url": "https://pubmed.ncbi.nlm.nih.gov/?term={q}"
+    },
+    {
+     "id": "scholar",
+     "name": "Google Scholar",
+     "aliases": [
+      "gs"
+     ],
+     "url": "https://scholar.google.com/scholar?q={q}"
+    },
+    {
+     "id": "radiopaedia",
+     "name": "Radiopaedia",
+     "aliases": [
+      "rp"
+     ],
+     "url": "https://radiopaedia.org/search?q={q}"
+    },
+    {
+     "id": "arxiv",
+     "name": "arXiv",
+     "aliases": [
+      "ax"
+     ],
+     "url": "https://arxiv.org/search/?query={q}&searchtype=all"
+    },
+    {
+     "id": "drugs",
+     "name": "Drugs.com",
+     "aliases": [
+      "dr"
+     ],
+     "url": "https://www.drugs.com/search.php?searchterm={q}"
+    }
+   ]
+  },
+  {
+   "id": "media",
+   "name": "Media, Dev & Social",
+   "engines": [
+    {
+     "id": "youtube",
+     "name": "YouTube",
+     "aliases": [
+      "yt"
+     ],
+     "url": "https://www.youtube.com/results?search_query={q}",
+     "on": true
+    },
+    {
+     "id": "reddit",
+     "name": "Reddit",
+     "aliases": [
+      "rd"
+     ],
+     "url": "https://www.reddit.com/search/?q={q}",
+     "on": true
+    },
+    {
+     "id": "github",
+     "name": "GitHub",
+     "aliases": [
+      "gh"
+     ],
+     "url": "https://github.com/search?q={q}"
+    },
+    {
+     "id": "stackoverflow",
+     "name": "Stack Overflow",
+     "aliases": [
+      "so"
+     ],
+     "url": "https://stackoverflow.com/search?q={q}"
+    },
+    {
+     "id": "hackernews",
+     "name": "Hacker News",
+     "aliases": [
+      "hn"
+     ],
+     "url": "https://hn.algolia.com/?q={q}"
+    },
+    {
+     "id": "imdb",
+     "name": "IMDb",
+     "aliases": [
+      "im"
+     ],
+     "url": "https://www.imdb.com/find/?q={q}"
+    }
+   ]
+  },
+  {
+   "id": "tools",
+   "name": "Maps, Translate & AI",
+   "engines": [
+    {
+     "id": "gmaps",
+     "name": "Google Maps",
+     "aliases": [
+      "mp",
+      "gm"
+     ],
+     "url": "https://www.google.com/maps/search/?api=1&query={q}",
+     "on": true
+    },
+    {
+     "id": "osm",
+     "name": "OpenStreetMap",
+     "aliases": [
+      "os"
+     ],
+     "url": "https://www.openstreetmap.org/search?query={q}"
+    },
+    {
+     "id": "gtranslate",
+     "name": "Google Translate",
+     "aliases": [
+      "tr"
+     ],
+     "url": "https://translate.google.com/?sl=auto&tl=en&text={q}&op=translate",
+     "on": true
+    },
+    {
+     "id": "deepl",
+     "name": "DeepL",
+     "aliases": [
+      "dl"
+     ],
+     "url": "https://www.deepl.com/translator#auto/en/{q}"
+    },
+    {
+     "id": "perplexity",
+     "name": "Perplexity",
+     "aliases": [
+      "px"
+     ],
+     "url": "https://www.perplexity.ai/search?q={q}"
+    },
+    {
+     "id": "chatgpt",
+     "name": "ChatGPT",
+     "aliases": [
+      "cg"
+     ],
+     "url": "https://chatgpt.com/?q={q}"
+    },
+    {
+     "id": "gemini",
+     "name": "Gemini",
+     "aliases": [
+      "gi"
+     ],
+     "url": "https://gemini.google.com/app?q={q}"
+    },
+    {
+     "id": "claude",
+     "name": "Claude",
+     "aliases": [
+      "cl"
+     ],
+     "url": "https://claude.ai/new?q={q}"
+    }
+   ]
+  }
+ ]
+}

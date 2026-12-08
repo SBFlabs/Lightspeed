@@ -549,7 +549,7 @@ fun DeckThemeSnapshot.resolveCanvasPalette(
         )
     }
 
-    if ((styleId == "adaptive" || styleId == "material3") && usesSystemDynamicColor && context != null) {
+    if ((styleId == "adaptive" || styleId == "material3") && usesSystemDynamicColor && context != null && colorMode != "hybrid_fusion") {
         val (p, s) = resolveVibrantDynamicAccentPair(context, effectiveTintArgb)
         if (isSPlus) {
             try {

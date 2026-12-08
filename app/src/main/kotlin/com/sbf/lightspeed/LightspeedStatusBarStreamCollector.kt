@@ -1,7 +1,9 @@
 package com.sbf.lightspeed
 
 import android.graphics.Color
+import android.os.SystemClock
 import com.sbf.lightspeed.system.AppIconColorExtractor
+import com.sbf.lightspeed.system.HorizonMediaTelemetryEngine
 import com.sbf.lightspeed.system.LightspeedMediaManager
 import com.sbf.lightspeed.system.LightspeedNotificationListener
 
@@ -32,25 +34,38 @@ internal fun LightspeedStatusBarOverlay.collectHorizonStreams(
 
     val dlRouting = renderCache.dlRouting
     val mediaRouting = renderCache.mediaRouting
-    val media = com.sbf.lightspeed.system.LightspeedNotificationListener.activeMediaTelemetry
-        ?: com.sbf.lightspeed.system.LightspeedMediaManager.getActiveTrackInfo(context).takeIf { it.title.isNotBlank() || it.isPlaying }?.let { info ->
-            com.sbf.lightspeed.system.LightspeedNotificationListener.MediaTelemetry(
-                title = info.title,
-                artist = info.artist,
-                isPlaying = info.isPlaying,
-                positionMs = info.positionMs,
-                durationMs = info.durationMs,
-                packageName = info.packageName,
-                iconColor = com.sbf.lightspeed.system.AppIconColorExtractor.extractColor(context, info.packageName, 0),
-                coverArtColor = info.coverArtColor,
-                album = info.album
-            )
+    val isDlRouteEnabled = (dlRouting == "top_line" || dlRouting == "both")
+    val isMediaRouteEnabled = (mediaRouting == "top_line" || mediaRouting == "both")
+
+    if (isMediaRouteEnabled && !LightspeedNotificationListener.hasMediaTelemetrySnapshot) {
+        LightspeedMediaManager.ensureSessionMonitorRegistered(context)
+    }
+
+    val mediaAnchor = HorizonMediaTelemetryEngine.currentAnchor
+        ?: LightspeedNotificationListener.activeMediaTelemetry?.toAnchor()
+        ?: if (isMediaRouteEnabled && !LightspeedNotificationListener.hasMediaTelemetrySnapshot) {
+            LightspeedMediaManager.getActiveTrackInfo(context)
+                .takeIf { it.title.isNotBlank() || it.isPlaying }
+                ?.let { info ->
+                    HorizonMediaTelemetryEngine.MediaTrackAnchor(
+                        title = info.title,
+                        artist = info.artist,
+                        album = info.album,
+                        packageName = info.packageName,
+                        isPlaying = info.isPlaying,
+                        basePositionMs = info.positionMs,
+                        durationMs = info.durationMs,
+                        stateUpdatedWallMs = System.currentTimeMillis(),
+                        iconColor = AppIconColorExtractor.extractColor(context, info.packageName, 0),
+                        coverArtColor = info.coverArtColor
+                    )
+                }
+        } else {
+            null
         }
 
     val streams = mutableListOf<HorizonStream>()
-    val allDownloads = com.sbf.lightspeed.system.LightspeedNotificationListener.getActiveDownloadsList()
-    val isDlRouteEnabled = (dlRouting == "top_line" || dlRouting == "both")
-    val isMediaRouteEnabled = (mediaRouting == "top_line" || mediaRouting == "both")
+    val allDownloads = LightspeedNotificationListener.getActiveDownloadsList()
 
     if (isDlRouteEnabled) {
         for (dl in allDownloads) {
@@ -72,21 +87,26 @@ internal fun LightspeedStatusBarOverlay.collectHorizonStreams(
         }
     }
 
-    if (isMediaRouteEnabled && media != null && media.isPlaying && (media.durationMs > 0 || media.title.isNotBlank())) {
-        val prog = if (media.durationMs > 0) (media.positionMs.toFloat() / media.durationMs.toFloat()).coerceIn(0f, 1f) else 0.5f
+    val nowElapsedMs = SystemClock.elapsedRealtime()
+    val mediaProjection = HorizonMediaTelemetryEngine.buildMediaHorizonStreamSnapshot(
+        anchor = mediaAnchor,
+        mediaRouting = mediaRouting,
+        nowElapsedMs = nowElapsedMs
+    )
+    if (mediaProjection != null) {
         streams.add(
             HorizonStream(
                 type = "media",
-                title = media.title,
-                subtitle = media.artist,
-                progressFraction = prog,
-                iconColor = media.iconColor,
-                coverArtColor = media.coverArtColor,
+                title = mediaProjection.title,
+                subtitle = mediaProjection.subtitle,
+                progressFraction = mediaProjection.progressFraction,
+                iconColor = mediaProjection.iconColor,
+                coverArtColor = mediaProjection.coverArtColor,
                 isIndeterminate = false,
-                lastUpdated = System.currentTimeMillis(),
-                album = media.album,
-                positionMs = media.positionMs,
-                durationMs = media.durationMs
+                lastUpdated = mediaProjection.lastUpdatedWallMs,
+                album = mediaProjection.album,
+                positionMs = mediaProjection.positionMs,
+                durationMs = mediaProjection.durationMs
             )
         )
     }

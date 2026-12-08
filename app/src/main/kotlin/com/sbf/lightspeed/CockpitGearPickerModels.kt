@@ -47,6 +47,14 @@ sealed class PickerRowItem {
         override val key = "sys_cat_$categoryKey"
     }
 
+    data class SystemSubgroupHeader(
+        val categoryKey: String,
+        val subgroupKey: String,
+        val title: String
+    ) : PickerRowItem() {
+        override val key = "sys_sub_${categoryKey}_$subgroupKey"
+    }
+
     data class SystemAction(
         val token: String,
         val label: String,
@@ -129,7 +137,8 @@ fun buildFlatItemsList(
         "system:volume",
         "system:brightness",
         "system:media_scrubber",
-        "system:scroll_scrub"
+        "system:scroll_scrub",
+        "system:scrub_gravity"
     )
     val validTokens = allTokens.filter { token ->
         token != "none" && (isHoldOrScrubGesture || !scrubTokens.contains(token))
@@ -143,107 +152,229 @@ fun buildFlatItemsList(
         }
     }
 
-    // 1. System Actions (Organized by Subcategories)
+    // 1. System Actions (Organized by Subcategories & Hairline-Separated Semantic Subgroups)
     val systemActions = filtered.filter { it.startsWith("system:") }
     if (systemActions.isNotEmpty()) {
         val sysKey = "category:system"
         val isExpanded = expandedSubsections.contains(sysKey) || searchQuery.isNotBlank()
         list.add(PickerRowItem.SystemHeader(systemActions.size, isExpanded))
         if (isExpanded) {
+            data class SystemSubgroupSpec(
+                val subgroupKey: String,
+                val title: String?,
+                val tokens: List<String>
+            )
+            data class SystemCategorySpec(
+                val catKey: String,
+                val titlePair: Pair<String, String?>,
+                val subgroups: List<SystemSubgroupSpec>
+            )
+
             val categories = listOf(
-                Triple(
-                    "sys_nav",
-                    com.sbf.lightspeed.system.LightspeedLanguageEngine.resolvePair(com.sbf.lightspeed.system.LightspeedVocabulary.Key.NAVIGATION),
-                    listOf(
-                        "system:previous_app",
-                        "system:close_app",
-                        "system:recents",
-                        "system:home",
-                        "system:back",
-                        "system:split_screen",
-                        "system:popup_window",
-                        "system:circle_to_search",
-                        "system:assistant",
-                        "system:pass_through_touch",
-                        "system:tactical_flyout"
+                SystemCategorySpec(
+                    catKey = "sys_nav",
+                    titlePair = com.sbf.lightspeed.system.LightspeedLanguageEngine.resolvePair(com.sbf.lightspeed.system.LightspeedVocabulary.Key.NAVIGATION),
+                    subgroups = listOf(
+                        SystemSubgroupSpec(
+                            subgroupKey = "nav_core",
+                            title = null,
+                            tokens = listOf(
+                                "system:previous_app",
+                                "system:close_app",
+                                "system:recents",
+                                "system:home",
+                                "system:back"
+                            )
+                        )
                     )
                 ),
-                Triple(
-                    "sys_hw",
-                    com.sbf.lightspeed.system.LightspeedLanguageEngine.resolvePair(com.sbf.lightspeed.system.LightspeedVocabulary.Key.HARDWARE_CONTROLS),
-                    listOf("system:flashlight", "system:direct_call", "system:screenshot", "system:lock_screen", "system:notifications", "system:quick_settings", "system:scroll_to_top", "system:scroll_to_bottom")
-                ),
-                Triple(
-                    "sys_media",
-                    com.sbf.lightspeed.system.LightspeedLanguageEngine.resolvePair(com.sbf.lightspeed.system.LightspeedVocabulary.Key.MEDIA_CONTROLS),
-                    listOf(
-                        "system:media_play_pause",
-                        "system:media_next",
-                        "system:media_prev",
-                        "system:media_skip_forward",
-                        "system:media_skip_backward",
-                        "system:media_stop",
-                        "system:sonic_deck"
+                SystemCategorySpec(
+                    catKey = "sys_win_overlays",
+                    titlePair = lsString(R.string.picker_nav_group_windows_overlays) to null,
+                    subgroups = listOf(
+                        SystemSubgroupSpec(
+                            subgroupKey = "windowing",
+                            title = lsString(R.string.picker_sub_windowing),
+                            tokens = listOf(
+                                "system:split_screen",
+                                "system:popup_window",
+                                "system:pass_through_touch"
+                            )
+                        ),
+                        SystemSubgroupSpec(
+                            subgroupKey = "assist_overlays",
+                            title = lsString(R.string.picker_sub_assist_overlays),
+                            tokens = listOf(
+                                "system:circle_to_search",
+                                "system:assistant",
+                                "system:tactical_flyout"
+                            ) + (if (com.sbf.lightspeed.system.NightlyFeatures.isSearchHubEnabled) listOf("system:search_hub") else emptyList())
+                        )
                     )
                 ),
-                Triple(
-                    "sys_tactical",
-                    com.sbf.lightspeed.system.LightspeedLanguageEngine.resolvePair(com.sbf.lightspeed.system.LightspeedVocabulary.Key.SHIP_MAINTENANCE),
-                    listOf(
-                        "system:vista_deck",
-                        "system:shields_down",
-                        "system:power_menu",
-                        "system:refueling_bay",
-                        "system:core_cooling",
-                        "system:perimeter_watchdog",
-                        "system:core_watchdog",
-                        "system:battery_exemption"
+                SystemCategorySpec(
+                    catKey = "sys_hw",
+                    titlePair = com.sbf.lightspeed.system.LightspeedLanguageEngine.resolvePair(com.sbf.lightspeed.system.LightspeedVocabulary.Key.HARDWARE_CONTROLS),
+                    subgroups = listOf(
+                        SystemSubgroupSpec(
+                            subgroupKey = "quick_controls",
+                            title = lsString(R.string.picker_sub_quick_controls),
+                            tokens = listOf(
+                                "system:flashlight",
+                                "system:screenshot",
+                                "system:lock_screen",
+                                "system:direct_call"
+                            )
+                        ),
+                        SystemSubgroupSpec(
+                            subgroupKey = "shade_scroll",
+                            title = lsString(R.string.picker_sub_shade_scroll),
+                            tokens = listOf(
+                                "system:notifications",
+                                "system:quick_settings",
+                                "system:scroll_to_top",
+                                "system:scroll_to_bottom"
+                            )
+                        )
                     )
                 ),
-                Triple(
-                    "sys_orient",
-                    com.sbf.lightspeed.system.LightspeedLanguageEngine.resolvePair(com.sbf.lightspeed.system.LightspeedVocabulary.Key.SCREEN_ORIENTATION),
-                    listOf(
-                        "system:auto_rotate_toggle",
-                        "system:gravity_reset",
-                        "system:gravity_override_portrait",
-                        "system:gravity_override_sensor_portrait",
-                        "system:gravity_override_landscape",
-                        "system:gravity_override_360",
-                        "system:orientation_toggle",
-                        "system:gravity_toggle_master",
-                        "system:orientation_portrait",
-                        "system:orientation_sensor_360",
-                        "system:orientation_sensor_portrait"
+                SystemCategorySpec(
+                    catKey = "sys_media",
+                    titlePair = com.sbf.lightspeed.system.LightspeedLanguageEngine.resolvePair(com.sbf.lightspeed.system.LightspeedVocabulary.Key.MEDIA_CONTROLS),
+                    subgroups = listOf(
+                        SystemSubgroupSpec(
+                            subgroupKey = "media_all",
+                            title = null,
+                            tokens = listOf(
+                                "system:media_play_pause",
+                                "system:media_next",
+                                "system:media_prev",
+                                "system:media_skip_forward",
+                                "system:media_skip_backward",
+                                "system:media_stop",
+                                "system:sonic_deck"
+                            )
+                        )
                     )
                 ),
-                Triple(
-                    "sys_scrub",
-                    com.sbf.lightspeed.system.LightspeedLanguageEngine.resolvePair(com.sbf.lightspeed.system.LightspeedVocabulary.Key.GESTURE_SCRUBBERS),
-                    listOf("system:screen_timeout", "system:volume", "system:brightness", "system:media_scrubber", "system:scroll_scrub")
+                SystemCategorySpec(
+                    catKey = "sys_tactical",
+                    titlePair = com.sbf.lightspeed.system.LightspeedLanguageEngine.resolvePair(com.sbf.lightspeed.system.LightspeedVocabulary.Key.SHIP_MAINTENANCE),
+                    subgroups = listOf(
+                        SystemSubgroupSpec(
+                            subgroupKey = "decks_power",
+                            title = lsString(R.string.picker_sub_decks_power),
+                            tokens = listOf(
+                                "system:vista_deck",
+                                "system:refueling_bay",
+                                "system:power_menu",
+                                "system:core_cooling"
+                            )
+                        ),
+                        SystemSubgroupSpec(
+                            subgroupKey = "shields_watchdogs",
+                            title = lsString(R.string.picker_sub_shields_watchdogs),
+                            tokens = listOf(
+                                "system:shields_down",
+                                "system:core_watchdog",
+                                "system:perimeter_watchdog",
+                                "system:battery_exemption"
+                            )
+                        )
+                    )
                 ),
-                Triple(
-                    "sys_android_native",
-                    com.sbf.lightspeed.system.LightspeedLanguageEngine.resolvePair(com.sbf.lightspeed.system.LightspeedVocabulary.Key.ANDROID_NATIVE),
-                    listOf(
-                        "system:native_wifi_settings",
-                        "system:native_bluetooth_settings",
-                        "system:native_battery_settings",
-                        "system:native_digital_wellbeing"
+                SystemCategorySpec(
+                    catKey = "sys_orient",
+                    titlePair = com.sbf.lightspeed.system.LightspeedLanguageEngine.resolvePair(com.sbf.lightspeed.system.LightspeedVocabulary.Key.SCREEN_ORIENTATION),
+                    subgroups = listOf(
+                        SystemSubgroupSpec(
+                            subgroupKey = "orient_toggles",
+                            title = lsString(R.string.picker_sub_orient_toggles),
+                            tokens = listOf(
+                                "system:auto_rotate_toggle",
+                                "system:gravity_toggle_master",
+                                "system:gravity_reset"
+                            )
+                        ),
+                        SystemSubgroupSpec(
+                            subgroupKey = "orient_transient",
+                            title = lsString(R.string.picker_sub_orient_transient),
+                            tokens = listOf(
+                                "system:gravity_override_portrait",
+                                "system:gravity_override_sensor_portrait",
+                                "system:gravity_override_landscape",
+                                "system:gravity_override_360"
+                            )
+                        ),
+                        SystemSubgroupSpec(
+                            subgroupKey = "orient_locks",
+                            title = lsString(R.string.picker_sub_orient_locks),
+                            tokens = listOf(
+                                "system:orientation_toggle",
+                                "system:orientation_portrait",
+                                "system:orientation_sensor_portrait",
+                                "system:orientation_sensor_360"
+                            )
+                        )
+                    )
+                ),
+                SystemCategorySpec(
+                    catKey = "sys_scrub",
+                    titlePair = com.sbf.lightspeed.system.LightspeedLanguageEngine.resolvePair(com.sbf.lightspeed.system.LightspeedVocabulary.Key.GESTURE_SCRUBBERS),
+                    subgroups = listOf(
+                        SystemSubgroupSpec(
+                            subgroupKey = "scrub_all",
+                            title = null,
+                            tokens = listOf(
+                                "system:screen_timeout",
+                                "system:volume",
+                                "system:brightness",
+                                "system:media_scrubber",
+                                "system:scroll_scrub",
+                                "system:scrub_gravity"
+                            )
+                        )
+                    )
+                ),
+                SystemCategorySpec(
+                    catKey = "sys_android_native",
+                    titlePair = com.sbf.lightspeed.system.LightspeedLanguageEngine.resolvePair(com.sbf.lightspeed.system.LightspeedVocabulary.Key.ANDROID_NATIVE),
+                    subgroups = listOf(
+                        SystemSubgroupSpec(
+                            subgroupKey = "android_native_all",
+                            title = null,
+                            tokens = listOf(
+                                "system:native_wifi_settings",
+                                "system:native_bluetooth_settings",
+                                "system:native_battery_settings",
+                                "system:native_digital_wellbeing"
+                            )
+                        )
                     )
                 )
             )
 
-            categories.forEach { (catKey, titlePair, tokenList) ->
-                val matchingTokens = systemActions.filter { tokenList.contains(it) }
-                if (matchingTokens.isNotEmpty()) {
+            val systemActionSet = systemActions.toSet()
+            categories.forEach { catSpec ->
+                val catKey = catSpec.catKey
+                val titlePair = catSpec.titlePair
+                val populatedSubgroups = catSpec.subgroups.mapNotNull { sub ->
+                    val matched = sub.tokens.filter { systemActionSet.contains(it) }
+                    if (matched.isNotEmpty()) sub to matched else null
+                }
+                val totalMatching = populatedSubgroups.sumOf { it.second.size }
+                if (totalMatching > 0) {
                     val collapseKey = "collapsed:$catKey"
                     val catExpanded = if (searchQuery.isNotBlank()) true else !expandedSubsections.contains(collapseKey)
 
-                    list.add(PickerRowItem.SystemCategoryHeader(catKey, titlePair.first, titlePair.second, matchingTokens.size, catExpanded))
+                    list.add(PickerRowItem.SystemCategoryHeader(catKey, titlePair.first, titlePair.second, totalMatching, catExpanded))
 
                     if (catExpanded) {
-                        matchingTokens.forEach { token ->
+                        populatedSubgroups.forEach { (subSpec, matchingTokens) ->
+                            if (!subSpec.title.isNullOrBlank()) {
+                                list.add(PickerRowItem.SystemSubgroupHeader(catKey, subSpec.subgroupKey, subSpec.title))
+                            }
+                            matchingTokens.forEach { token ->
                             val gravityBucket = when (token) {
                                 "system:gravity_override_portrait", "system:orientation_portrait" ->
                                     com.sbf.lightspeed.system.LightspeedOrientationEngine.AttitudeBucket.STRICT_PORTRAIT
@@ -267,6 +398,7 @@ fun buildFlatItemsList(
                                     token == "system:brightness" ||
                                     token == "system:media_scrubber" ||
                                     token == "system:scroll_scrub" ||
+                                    token == "system:scrub_gravity" ||
                                     token == "system:media_skip_forward" ||
                                     token == "system:media_skip_backward" ||
                                     token == "system:popup_window" ||
@@ -488,7 +620,7 @@ fun buildFlatItemsList(
                                     )
 
                                     addHudStylePickerOptions(list, token, currentStyle)
-                                } else if (token == "system:screen_timeout" || token == "system:media_scrubber" || token == "system:scroll_scrub") {
+                                } else if (token == "system:screen_timeout" || token == "system:media_scrubber" || token == "system:scroll_scrub" || token == "system:scrub_gravity") {
                                     val currentStyle = LightspeedPreferences.resolveHudStyle(prefs, singleSelectPrefKey, token)
                                     addHudStylePickerOptions(list, token, currentStyle)
                                 } else if (token == "system:popup_window" || token == "system:freeform") {
@@ -503,6 +635,7 @@ fun buildFlatItemsList(
                                     )
                                 }
                             }
+                        }
                         }
                     }
                 }
@@ -621,6 +754,10 @@ private fun addHudStylePickerOptions(
         token.contains("scroll") -> listOf(
             Triple("signature_kinetic_thruster", "Style: Kinetic Thruster Gauge (Signature)", "Action-specific bi-directional scroll velocity vector gauge"),
             Triple("signature_thruster_shade", "Style: Thruster Shade (Signature)", "Frameless open-air vector step bars with per-element condensing alpha halo")
+        )
+        token.contains("gravity") || token.contains("rotate") -> listOf(
+            Triple("signature_gravity_gyro", "Style: Gravity Gyro Horizon (Signature)", "Action-specific orientation attitude strip with 4-zone gimbal indicator"),
+            Triple("signature_gravity_shade", "Style: Gravity Gyro Shade (Signature)", "Frameless open-air attitude horizon with per-element condensing alpha halo")
         )
         else -> listOf(
             Triple("signature_sonic_eq", "Style: Sonic Equalizer Deck (Signature)", "Action-specific volume HUD with live 18-bar equalizer spectrum & dB readout"),

@@ -77,12 +77,12 @@ fun CentralCommandMatrixFields(
     val uiAlreadyWarm = remember { CentralCommandWarmupCoordinator.isUiWarmed }
 
     LaunchedEffect(
-        state.pagerState.currentPage,
+        state.pagerState.settledPage,
         state.blueprintTabTargetState.value,
         state.popoverTabTargetState.value
     ) {
         onWindowStateChanged(
-            state.pagerState.currentPage,
+            state.pagerState.settledPage,
             state.blueprintTabTargetState.value != null || state.popoverTabTargetState.value != null
         )
     }
@@ -262,8 +262,8 @@ fun CentralCommandMatrixFields(
     LaunchedEffect(state.pagerState, isActivityResumed, isWindowFocused) {
         snapshotFlow {
             val tick = subAccordionPrefTick
-            val inFocus = isActivityResumed && isWindowFocused && !state.pagerState.isScrollInProgress
-            val page = state.pagerState.currentPage
+            val inFocus = isActivityResumed && isWindowFocused
+            val page = state.pagerState.settledPage
 
             val leftActive = inFocus && page == 0 && (
                 (state.isLeftCenterExpandedState.value && state.isLeftCenterGeoExpandedState.value) ||
@@ -530,12 +530,29 @@ fun CentralCommandMatrixFields(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        var beyondTabCount by remember { mutableIntStateOf(if (uiAlreadyWarm) 2 else 0) }
-        LaunchedEffect(uiAlreadyWarm) {
-            if (beyondTabCount < 2) {
-                androidx.compose.runtime.withFrameNanos { }
-                beyondTabCount = 2
+        var pendingGesturePickerCallback by remember { mutableStateOf<(() -> Unit)?>(null) }
+        val sharedGesturePickerLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+            contract = androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+        ) { result ->
+            val cb = pendingGesturePickerCallback
+            pendingGesturePickerCallback = null
+            if (result.resultCode == android.app.Activity.RESULT_OK) {
+                cb?.invoke()
             }
+        }
+        val launchSharedGesturePicker = remember(sharedGesturePickerLauncher) {
+            { intent: android.content.Intent, onOk: () -> Unit ->
+                pendingGesturePickerCallback = onOk
+                sharedGesturePickerLauncher.launch(intent)
+            }
+        }
+
+        var beyondTabCount by remember { mutableIntStateOf(0) }
+        LaunchedEffect(Unit) {
+            // Defer offscreen Left/Right Deflector tab composition until the 180ms GPU entry
+            // slide-up settles, then lock beyondViewportPageCount = 2 for zero-jank horizontal drags.
+            kotlinx.coroutines.delay(210L)
+            beyondTabCount = 2
         }
         val onApplyCustomPinned0 = remember(state) {
             { if (state.tabMode0State.value == "custom_pinned") state.applyTabMode(0, "custom_pinned") }
@@ -546,6 +563,11 @@ fun CentralCommandMatrixFields(
         val onApplyCustomPinned2 = remember(state) {
             { if (state.tabMode2State.value == "custom_pinned") state.applyTabMode(2, "custom_pinned") }
         }
+        @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+        CompositionLocalProvider(
+            androidx.compose.foundation.LocalOverscrollConfiguration provides null,
+            LocalGesturePickerLauncher provides launchSharedGesturePicker
+        ) {
         HorizontalPager(
             state = state.pagerState,
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -684,6 +706,7 @@ fun CentralCommandMatrixFields(
                 }
             }
             }
+        }
         }
         }
         }

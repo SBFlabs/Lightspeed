@@ -7,10 +7,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
-import android.media.MediaMetadata
-import android.media.session.MediaController
-import android.media.session.MediaSessionManager
-import android.media.session.PlaybackState
+import android.os.Build
+import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
@@ -44,8 +42,30 @@ class LightspeedNotificationListener : NotificationListenerService() {
         val packageName: String?,
         val iconColor: Int? = null,
         val coverArtColor: Int? = null,
-        val album: String = ""
-    )
+        val album: String = "",
+        val basePositionMs: Long = positionMs,
+        val rawDurationMs: Long = durationMs,
+        val playbackSpeed: Float = 1.0f,
+        val lastPositionUpdateElapsedMs: Long = 0L,
+        val observedAtElapsedMs: Long = 0L,
+        val stateUpdatedWallMs: Long = System.currentTimeMillis()
+    ) {
+        fun toAnchor(): HorizonMediaTelemetryEngine.MediaTrackAnchor = HorizonMediaTelemetryEngine.MediaTrackAnchor(
+            title = title,
+            artist = artist,
+            album = album,
+            packageName = packageName,
+            isPlaying = isPlaying,
+            basePositionMs = basePositionMs,
+            durationMs = rawDurationMs,
+            playbackSpeed = playbackSpeed,
+            lastPositionUpdateElapsedMs = lastPositionUpdateElapsedMs,
+            observedAtElapsedMs = observedAtElapsedMs,
+            stateUpdatedWallMs = stateUpdatedWallMs,
+            iconColor = iconColor,
+            coverArtColor = coverArtColor
+        )
+    }
 
     data class RecentAlertEntry(
         val kind: String, // "NOTIF" or "TOAST"
@@ -68,8 +88,37 @@ class LightspeedNotificationListener : NotificationListenerService() {
         private const val ALERT_RETENTION_MS = 365L * 24L * 3_600_000L
         private const val ALERTS_HISTORY_FILE = "alerts_history.json"
         @Volatile private var alertsLoaded = false
+        @Volatile
         var activeMediaTelemetry: MediaTelemetry? = null
             private set
+
+        @Volatile
+        var hasMediaTelemetrySnapshot: Boolean = false
+            private set
+
+        @Volatile
+        private var lastRebindAttemptElapsedMs: Long = 0L
+
+        fun updateMediaTelemetrySnapshot(telemetry: MediaTelemetry?, hasSnapshot: Boolean = true) {
+            activeMediaTelemetry = telemetry
+            hasMediaTelemetrySnapshot = hasSnapshot
+            notifyTelemetryChanged()
+        }
+
+        fun requestRebindIfNeeded(context: Context, force: Boolean = false) {
+            if (instance != null || Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
+            if (!LightspeedMediaManager.isNotificationListenerPermissionGranted(context)) return
+            val now = SystemClock.elapsedRealtime()
+            if (!force && lastRebindAttemptElapsedMs > 0L && (now - lastRebindAttemptElapsedMs) < 60_000L) {
+                return
+            }
+            lastRebindAttemptElapsedMs = now
+            try {
+                requestRebind(getComponentName(context))
+            } catch (e: Exception) {
+                logSwallowed(TAG, "requestRebindIfNeeded", e)
+            }
+        }
 
         private fun squashAlerts(entries: List<RecentAlertEntry>): List<RecentAlertEntry> {
             val map = LinkedHashMap<Triple<String, String, String>, RecentAlertEntry>(entries.size)
@@ -259,29 +308,13 @@ class LightspeedNotificationListener : NotificationListenerService() {
         }
     }
 
-    private var mediaSessionManager: MediaSessionManager? = null
-    private val activeControllers = ConcurrentHashMap<MediaController, MediaController.Callback>()
-
-    private val sessionsChangedListener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
-        updateMediaControllers(controllers)
-    }
-
     override fun onListenerConnected() {
         super.onListenerConnected()
         instance = this
         LightspeedMediaManager.onNotificationListenerConnected()
         scanExistingNotifications()
-
-        try {
-            val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
-            mediaSessionManager = getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
-            val component = getComponentName(this)
-            mediaSessionManager?.addOnActiveSessionsChangedListener(sessionsChangedListener, component, mainHandler)
-            val controllers = mediaSessionManager?.getActiveSessions(component)
-            updateMediaControllers(controllers)
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed registering OnActiveSessionsChangedListener", e)
-        }
+        LightspeedMediaManager.ensureSessionMonitorRegistered(this)
+        LightspeedMediaManager.refreshTelemetry(this)
     }
 
     override fun onListenerDisconnected() {
@@ -289,65 +322,13 @@ class LightspeedNotificationListener : NotificationListenerService() {
         if (instance === this) {
             instance = null
         }
-        try {
-            mediaSessionManager?.removeOnActiveSessionsChangedListener(sessionsChangedListener)
-            activeControllers.forEach { (controller, callback) ->
-                try { controller.unregisterCallback(callback) } catch (e: Exception) { logSwallowed("LightspeedNotificationListener", "onListenerDisconnected:132", e) }
-            }
-            activeControllers.clear()
-        } catch (e: Exception) { logSwallowed(TAG, "onListenerDisconnected:135", e) }
-
         activeDownloads.clear()
+        LightspeedMediaManager.onNotificationListenerDisconnected()
         notifyTelemetryChanged()
     }
 
-    private fun updateMediaControllers(controllers: List<MediaController>?) {
-        activeControllers.forEach { (controller, callback) ->
-            try { controller.unregisterCallback(callback) } catch (e: Exception) { logSwallowed("LightspeedNotificationListener", "updateMediaControllers:143", e) }
-        }
-        activeControllers.clear()
-
-        controllers?.forEach { controller ->
-            val callback = object : MediaController.Callback() {
-                override fun onMetadataChanged(metadata: MediaMetadata?) {
-                    refreshMediaTelemetry()
-                }
-
-                override fun onPlaybackStateChanged(state: PlaybackState?) {
-                    refreshMediaTelemetry()
-                }
-
-                override fun onSessionDestroyed() {
-                    refreshMediaTelemetry()
-                }
-            }
-            val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
-            try {
-                controller.registerCallback(callback, mainHandler)
-                activeControllers[controller] = callback
-            } catch (e: Exception) { logSwallowed(TAG, "onSessionDestroyed:164", e) }
-        }
-
-        refreshMediaTelemetry()
-    }
-
     fun refreshMediaTelemetry() {
-        try {
-            val info = LightspeedMediaManager.getActiveTrackInfo(this)
-            val mediaIconColor = AppIconColorExtractor.extractColor(this, info.packageName, 0)
-            activeMediaTelemetry = MediaTelemetry(
-                title = info.title,
-                artist = info.artist,
-                isPlaying = info.isPlaying,
-                positionMs = info.positionMs,
-                durationMs = info.durationMs,
-                packageName = info.packageName,
-                iconColor = mediaIconColor,
-                coverArtColor = info.coverArtColor,
-                album = info.album
-            )
-            notifyTelemetryChanged()
-        } catch (e: Exception) { logSwallowed(TAG, "refreshMediaTelemetry:186", e) }
+        LightspeedMediaManager.refreshTelemetry(this)
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
@@ -427,13 +408,7 @@ class LightspeedNotificationListener : NotificationListenerService() {
         if (instance === this) {
             instance = null
         }
-        try {
-            mediaSessionManager?.removeOnActiveSessionsChangedListener(sessionsChangedListener)
-            activeControllers.forEach { (controller, callback) ->
-                try { controller.unregisterCallback(callback) } catch (e: Exception) { logSwallowed("LightspeedNotificationListener", "onDestroy:262", e) }
-            }
-            activeControllers.clear()
-        } catch (e: Exception) { logSwallowed(TAG, "onDestroy:265", e) }
+        LightspeedMediaManager.onNotificationListenerDisconnected()
     }
 }
 

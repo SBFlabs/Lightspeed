@@ -19,6 +19,61 @@ data class HudThemeSpec(
 )
 
 object LightspeedHudThemeHelper {
+    private fun srgbChannelToLinear(channel8Bit: Int): Double {
+        val c = channel8Bit.coerceIn(0, 255) / 255.0
+        return if (c <= 0.04045) c / 12.92 else Math.pow((c + 0.055) / 1.055, 2.4)
+    }
+
+    internal fun relativeLuminance(argb: Int): Double {
+        val r = (argb ushr 16) and 0xFF
+        val g = (argb ushr 8) and 0xFF
+        val b = argb and 0xFF
+        return 0.2126 * srgbChannelToLinear(r) +
+            0.7152 * srgbChannelToLinear(g) +
+            0.0722 * srgbChannelToLinear(b)
+    }
+
+    internal fun contrastRatio(fgArgb: Int, bgArgb: Int): Float {
+        val l1 = relativeLuminance(fgArgb)
+        val l2 = relativeLuminance(bgArgb)
+        val lighter = maxOf(l1, l2)
+        val darker = minOf(l1, l2)
+        return ((lighter + 0.05) / (darker + 0.05)).toFloat()
+    }
+
+    /**
+     * Ensures HUD accents meet the >= 3.5:1 contrast floor against dark HUD panels
+     * by blending gently toward white when monochrome or dark wallpapers produce dim accents.
+     */
+    internal fun enforceHudAccentContrast(
+        accentArgb: Int,
+        panelArgb: Int,
+        minContrast: Float = 3.5f
+    ): Int {
+        val opaqueAccent = accentArgb or (0xFF shl 24)
+        if (contrastRatio(opaqueAccent, panelArgb) >= minContrast) return opaqueAccent
+        val baseR = (opaqueAccent ushr 16) and 0xFF
+        val baseG = (opaqueAccent ushr 8) and 0xFF
+        val baseB = opaqueAccent and 0xFF
+        var lo = 0f
+        var hi = 1f
+        var best = (0xFF shl 24) or (255 shl 16) or (255 shl 8) or 255
+        repeat(8) {
+            val mid = (lo + hi) * 0.5f
+            val r = (baseR + (255 - baseR) * mid).toInt().coerceIn(0, 255)
+            val g = (baseG + (255 - baseG) * mid).toInt().coerceIn(0, 255)
+            val b = (baseB + (255 - baseB) * mid).toInt().coerceIn(0, 255)
+            val candidate = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+            if (contrastRatio(candidate, panelArgb) >= minContrast) {
+                best = candidate
+                hi = mid
+            } else {
+                lo = mid
+            }
+        }
+        return best
+    }
+
     fun resolveSpec(
         useCentralTheme: Boolean,
         primaryColor: Int,
@@ -29,15 +84,17 @@ object LightspeedHudThemeHelper {
         val g = Color.green(primaryColor)
         val b = Color.blue(primaryColor)
         if (!useCentralTheme || colorMode == LightspeedPreferences.COCKPIT_COLOR_MODE_M3_DYNAMIC) {
+            val m3Panel = Color.rgb((16 + r * 0.12f).toInt().coerceIn(0, 255), (20 + g * 0.12f).toInt().coerceIn(0, 255), (32 + b * 0.12f).toInt().coerceIn(0, 255))
+            val safeM3Accent = enforceHudAccentContrast(primaryColor, m3Panel)
             return HudThemeSpec(
-                panelColor = Color.rgb((16 + r * 0.12f).toInt().coerceIn(0, 255), (20 + g * 0.12f).toInt().coerceIn(0, 255), (32 + b * 0.12f).toInt().coerceIn(0, 255)),
+                panelColor = m3Panel,
                 panelAlpha = 0.92f,
                 blurRadiusPx = 0f,
-                tintColor = primaryColor,
-                borderColor = Color.argb(175, r, g, b),
+                tintColor = safeM3Accent,
+                borderColor = Color.argb(175, Color.red(safeM3Accent), Color.green(safeM3Accent), Color.blue(safeM3Accent)),
                 borderWidthPx = 1.5f * density,
                 cornerRadiusPx = 12f * density,
-                glowColor = primaryColor,
+                glowColor = safeM3Accent,
                 glowStrength = 0.30f,
                 highlightStrength = 0.70f,
                 isCentralTheme = false
@@ -69,8 +126,14 @@ object LightspeedHudThemeHelper {
         val isOpaqueMaterial3Fallback = blurPx > 0f && isScreenshotBlurActive &&
             snapshot.styleId == com.sbf.lightspeed.settings.DeckStylePresets.MATERIAL_3.styleId
         // When screenshot blur is active over opaque Material 3 (panelAlpha == 1.0f), cap the overlay
-        // substrate alpha to 0.30f so the frosted backdrop stays distinctly translucent over dark apps.
-        val maxAlpha = if (isOpaqueMaterial3Fallback) 0.30f else 1.0f
+        // substrate alpha to 0.30f so the frosted backdrop stays distinctly translucent over dark apps;
+        // for other 12-Theme presets with screenshot blur active, cap at 0.56f so blurred glass
+        // remains visibly translucent rather than reading as a solid card.
+        val maxAlpha = when {
+            isOpaqueMaterial3Fallback -> 0.30f
+            blurPx > 0f && isScreenshotBlurActive -> 0.56f
+            else -> 1.0f
+        }
         val safeAlpha = snapshot.panelAlpha.coerceIn(minAlpha, maxAlpha)
 
         // Ensure legible, full-opacity tint contrast for icons, progress bars, headers & values
@@ -97,25 +160,29 @@ object LightspeedHudThemeHelper {
                 (pG * 0.78f + g * 0.22f).toInt().coerceIn(0, 255),
                 (pB * 0.78f + b * 0.22f).toInt().coerceIn(0, 255)
             )
+            val safeHybridAccent = enforceHudAccentContrast(primaryColor, fusedPanel)
+            val hR = Color.red(safeHybridAccent)
+            val hG = Color.green(safeHybridAccent)
+            val hB = Color.blue(safeHybridAccent)
             val bR = Color.red(safeBorder)
             val bG = Color.green(safeBorder)
             val bB = Color.blue(safeBorder)
             val fusedBorder = Color.argb(
                 Color.alpha(safeBorder).coerceAtLeast(185),
-                (bR * 0.40f + r * 0.60f).toInt().coerceIn(0, 255),
-                (bG * 0.40f + g * 0.60f).toInt().coerceIn(0, 255),
-                (bB * 0.40f + b * 0.60f).toInt().coerceIn(0, 255)
+                (bR * 0.40f + hR * 0.60f).toInt().coerceIn(0, 255),
+                (bG * 0.40f + hG * 0.60f).toInt().coerceIn(0, 255),
+                (bB * 0.40f + hB * 0.60f).toInt().coerceIn(0, 255)
             )
             return HudThemeSpec(
                 panelColor = fusedPanel,
                 panelAlpha = safeAlpha,
                 blurRadiusPx = blurPx,
-                tintColor = primaryColor,
+                tintColor = safeHybridAccent,
                 borderColor = fusedBorder,
                 borderWidthPx = stroke,
                 cornerRadiusPx = corner,
-                glowColor = primaryColor,
-                glowStrength = snapshot.glowStrength.coerceIn(0f, 1.5f),
+                glowColor = safeHybridAccent,
+                glowStrength = snapshot.glowStrength.coerceAtLeast(0.25f).coerceIn(0f, 1.5f),
                 highlightStrength = safeHighlight,
                 isCentralTheme = true
             )

@@ -524,68 +524,32 @@ internal fun LightspeedCruiseOverlay.drawVitalsLoadingRadar(
     }
 
     val dp = resources.displayMetrics.density
-    val r = 24f * dp
-    val nowMs = android.os.SystemClock.uptimeMillis()
-    val sweepDeg = ((nowMs % 1500L) / 1500f) * 360f
     val ar = Color.red(accent)
     val ag = Color.green(accent)
     val ab = Color.blue(accent)
 
     highlightPaint.shader = null
-    highlightPaint.style = Paint.Style.STROKE
-    highlightPaint.strokeWidth = 1.2f * dp
-    highlightPaint.color = Color.argb(105, ar, ag, ab)
-    canvas.drawCircle(centerX, centerY, r, highlightPaint)
-    highlightPaint.strokeWidth = 0.8f * dp
-    highlightPaint.color = Color.argb(65, ar, ag, ab)
-    canvas.drawCircle(centerX, centerY, r * 0.62f, highlightPaint)
-    canvas.drawLine(centerX - r, centerY, centerX + r, centerY, highlightPaint)
-    canvas.drawLine(centerX, centerY - r, centerX, centerY + r, highlightPaint)
+    // Clean indeterminate linear progress bar (no gimmicky radar sweep or fake blips)
+    val nowMs = android.os.SystemClock.uptimeMillis()
+    val phase = ((nowMs % 1200L) / 1200f)
+    val barW = 128f * dp
+    val barH = 3.5f * dp
+    val barLeft = centerX - barW * 0.5f
+    val barTop = centerY - barH * 0.5f
 
     highlightPaint.style = Paint.Style.FILL
-    highlightPaint.color = Color.argb(56, ar, ag, ab)
-    canvas.drawArc(
-        centerX - r,
-        centerY - r,
-        centerX + r,
-        centerY + r,
-        sweepDeg - 48f,
-        48f,
-        true,
-        highlightPaint
-    )
+    highlightPaint.color = Color.argb(42, ar, ag, ab)
+    canvas.drawRoundRect(barLeft, barTop, barLeft + barW, barTop + barH, barH * 0.5f, barH * 0.5f, highlightPaint)
 
-    val rad = Math.toRadians(sweepDeg.toDouble())
-    highlightPaint.style = Paint.Style.STROKE
-    highlightPaint.strokeWidth = 1.7f * dp
-    highlightPaint.color = Color.argb(235, ar, ag, ab)
-    canvas.drawLine(
-        centerX,
-        centerY,
-        centerX + (kotlin.math.cos(rad) * r).toFloat(),
-        centerY + (kotlin.math.sin(rad) * r).toFloat(),
-        highlightPaint
-    )
-
-    val blips = arrayOf(42f to 0.56f, 168f to 0.78f, 284f to 0.44f)
-    highlightPaint.style = Paint.Style.FILL
-    for ((deg, dist) in blips) {
-        val bRad = Math.toRadians(deg.toDouble())
-        val diff = ((sweepDeg - deg) % 360f + 360f) % 360f
-        val pulse = if (diff < 110f) (1f - diff / 110f) else 0.14f
-        highlightPaint.color = Color.argb((60 + pulse * 195).toInt().coerceIn(0, 255), ar, ag, ab)
-        canvas.drawCircle(
-            centerX + (kotlin.math.cos(bRad) * r * dist).toFloat(),
-            centerY + (kotlin.math.sin(bRad) * r * dist).toFloat(),
-            2.2f * dp * (0.85f + pulse * 0.4f),
-            highlightPaint
-        )
-    }
+    val segW = barW * 0.34f
+    val segLeft = (barLeft + (barW - segW) * phase).coerceIn(barLeft, barLeft + barW - segW)
+    highlightPaint.color = Color.argb(230, ar, ag, ab)
+    canvas.drawRoundRect(segLeft, barTop, segLeft + segW, barTop + barH, barH * 0.5f, barH * 0.5f, highlightPaint)
 
     textPaint.textAlign = Paint.Align.CENTER
-    textPaint.typeface = Typeface.MONOSPACE
-    textPaint.textSize = 8.4f * dp
-    textPaint.color = Color.argb(210, ar, ag, ab)
-    canvas.drawText(scanMsg, centerX, centerY + r + 18f * dp, textPaint)
+    textPaint.typeface = Typeface.DEFAULT_BOLD
+    textPaint.textSize = 9.5f * dp
+    textPaint.color = Color.argb(215, 220, 228, 240)
+    canvas.drawText(scanMsg, centerX, barTop + 18f * dp, textPaint)
     postInvalidateOnAnimation()
 }

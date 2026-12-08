@@ -173,7 +173,7 @@ class LightspeedStatusBarOverlay(
             customCutoutWidth = prefs.getInt(LightspeedPreferences.KEY_NOTCH_CUTOUT_WIDTH, -1),
             customCutoutOffsetX = LightspeedPreferences.getEffectiveCutoutOffsetX(prefs)
         )
-        syncHorizonMediaTicker()
+        syncMediaFrameScheduling(SystemClock.elapsedRealtime())
     }
 
     internal val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -191,34 +191,45 @@ class LightspeedStatusBarOverlay(
     internal val uiHandler = Handler(Looper.getMainLooper())
     internal val telemetryListener: () -> Unit = {
         uiHandler.post {
-            syncHorizonMediaTicker()
             val pm = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
-            if (pm?.isInteractive != false && isAttachedToWindow) {
+            val interactive = pm?.isInteractive == true
+            if (interactive && isAttachedToWindow && visibility == View.VISIBLE) {
+                syncMediaFrameScheduling(SystemClock.elapsedRealtime())
                 postInvalidate()
+            } else {
+                cancelMediaFrameScheduling()
             }
         }
     }
 
-    internal fun syncHorizonMediaTicker() {
-        uiHandler.removeCallbacks(horizonTickRunnable)
-        if (renderCache.mediaRouting == "none" || !isAttachedToWindow) return
+    private val mediaFrameRunnable = Runnable {
+        if (isAttachedToWindow && visibility == View.VISIBLE) {
+            postInvalidate()
+        }
+    }
+
+    internal fun cancelMediaFrameScheduling() {
+        uiHandler.removeCallbacks(mediaFrameRunnable)
+    }
+
+    internal fun syncMediaFrameScheduling(nowElapsedMs: Long = SystemClock.elapsedRealtime()) {
+        uiHandler.removeCallbacks(mediaFrameRunnable)
         val pm = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
-        val isPlaying = com.sbf.lightspeed.system.LightspeedNotificationListener.activeMediaTelemetry?.isPlaying == true
-        if (pm?.isInteractive == true && isPlaying) {
-            uiHandler.postDelayed(horizonTickRunnable, 5000L)
-        }
-    }
-
-    private val horizonTickRunnable = object : Runnable {
-        override fun run() {
-            if (renderCache.mediaRouting == "none" || !isAttachedToWindow) return
-            val pm = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
-            if (pm?.isInteractive != true) return
-            com.sbf.lightspeed.system.LightspeedNotificationListener.instance?.refreshMediaTelemetry()
-            if (com.sbf.lightspeed.system.LightspeedNotificationListener.activeMediaTelemetry?.isPlaying == true) {
-                postInvalidate()
-                uiHandler.postDelayed(this, 5000L)
-            }
+        val isInteractive = pm?.isInteractive == true
+        val anchor = com.sbf.lightspeed.system.HorizonMediaTelemetryEngine.currentAnchor
+            ?: com.sbf.lightspeed.system.LightspeedNotificationListener.activeMediaTelemetry?.toAnchor()
+        val livePosMs = anchor?.computeLivePositionMs(nowElapsedMs) ?: 0L
+        val delayMs = com.sbf.lightspeed.system.HorizonMediaTelemetryEngine.computeNextMediaFrameDelayMs(
+            isAttached = isAttachedToWindow,
+            isVisible = visibility == View.VISIBLE && isShown,
+            isInteractive = isInteractive,
+            mediaRouting = renderCache.mediaRouting,
+            isPlaying = anchor?.isPlaying == true,
+            livePositionMs = livePosMs,
+            playbackSpeed = anchor?.playbackSpeed ?: 1.0f
+        )
+        if (delayMs != null) {
+            uiHandler.postDelayed(mediaFrameRunnable, delayMs)
         }
     }
 
@@ -227,13 +238,15 @@ class LightspeedStatusBarOverlay(
             when (intent?.action) {
                 android.content.Intent.ACTION_SCREEN_ON -> {
                     if (renderCache.mediaRouting != "none") {
-                        com.sbf.lightspeed.system.LightspeedNotificationListener.instance?.refreshMediaTelemetry()
+                        com.sbf.lightspeed.system.LightspeedMediaManager.refreshTelemetry(context)
                     }
-                    syncHorizonMediaTicker()
-                    postInvalidate()
+                    syncMediaFrameScheduling(SystemClock.elapsedRealtime())
+                    if (visibility == View.VISIBLE) {
+                        postInvalidate()
+                    }
                 }
                 android.content.Intent.ACTION_SCREEN_OFF -> {
-                    uiHandler.removeCallbacks(horizonTickRunnable)
+                    cancelMediaFrameScheduling()
                 }
             }
         }
@@ -425,7 +438,23 @@ class LightspeedStatusBarOverlay(
             )
             isScreenReceiverRegistered = true
         }
-        syncHorizonMediaTicker()
+        if (renderCache.mediaRouting != "none") {
+            com.sbf.lightspeed.system.LightspeedMediaManager.ensureSessionMonitorRegistered(context)
+        }
+        syncMediaFrameScheduling(SystemClock.elapsedRealtime())
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (visibility != View.VISIBLE || !isShown) {
+            cancelMediaFrameScheduling()
+        } else if (isAttachedToWindow) {
+            if (renderCache.mediaRouting != "none") {
+                com.sbf.lightspeed.system.LightspeedMediaManager.refreshTelemetry(context)
+            }
+            syncMediaFrameScheduling(SystemClock.elapsedRealtime())
+            postInvalidate()
+        }
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration?) {
@@ -445,7 +474,7 @@ class LightspeedStatusBarOverlay(
         if (activeInstance === this) {
             activeInstance = null
         }
-        uiHandler.removeCallbacks(horizonTickRunnable)
+        cancelMediaFrameScheduling()
         if (isScreenReceiverRegistered) {
             try { context.unregisterReceiver(screenStateReceiver) } catch (_: Exception) {}
             isScreenReceiverRegistered = false

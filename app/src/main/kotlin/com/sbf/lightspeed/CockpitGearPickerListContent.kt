@@ -4,7 +4,7 @@ import com.sbf.lightspeed.system.lsString
 
 import com.sbf.lightspeed.R
 
-import com.sbf.lightspeed.settings.verticalEdgeFade
+import com.sbf.lightspeed.settings.verticalLazyEdgeFade
 
 import android.content.Context
 import android.content.SharedPreferences
@@ -58,9 +58,13 @@ internal fun CockpitGearPickerItemList(
         state = listState,
         modifier = modifier
             .fillMaxHeight()
-            .verticalEdgeFade(listState)
+            .verticalLazyEdgeFade(listState)
     ) {
-        items(items = flatItemsList, key = { it.key }) { item ->
+        items(
+            items = flatItemsList,
+            key = { it.key },
+            contentType = { it::class.simpleName }
+        ) { item ->
             when (item) {
                 is PickerRowItem.SystemHeader -> PickerSystemHeaderRow(
                     item = item,
@@ -89,6 +93,10 @@ internal fun CockpitGearPickerItemList(
                             if (item.isExpanded) expandedSubsections + collapseKey else expandedSubsections - collapseKey
                         )
                     }
+                )
+                is PickerRowItem.SystemSubgroupHeader -> PickerSystemSubgroupHeaderRow(
+                    item = item,
+                    dynamicPrimary = dynamicPrimary
                 )
                 is PickerRowItem.SystemAction -> PickerSystemActionRow(
                     item = item,

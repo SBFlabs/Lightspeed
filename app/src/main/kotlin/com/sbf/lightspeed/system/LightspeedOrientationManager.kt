@@ -34,6 +34,39 @@ import kotlinx.coroutines.launch
  * - Yields/Clears: On app/task switch, screen turn-off / device lock (ACTION_SCREEN_OFF), or incoming/outgoing phone call.
  * - Preserved: During incoming heads-up notifications and when opening system overlays (Central Command, Notification Shade).
  */
+object GravityScrubLogic {
+    /**
+     * Monotonically maps a normalized scrub fraction [0f, 1f] to one of the 4 gravity stops.
+     */
+    fun fractionToStop(fraction: Float): LightspeedOrientationManager.GravityScrubStop {
+        val idx = kotlin.math.round(fraction.coerceIn(0f, 1f) * 3f).toInt().coerceIn(0, 3)
+        return LightspeedOrientationManager.GravityScrubStop.entries[idx]
+    }
+
+    /**
+     * Steps monotonically across the 4 gravity scrub stops, clamping at [0, 3].
+     */
+    fun stepIndex(currentIndex: Int, stepDelta: Int): Int {
+        return (currentIndex + stepDelta).coerceIn(0, LightspeedOrientationManager.GravityScrubStop.entries.lastIndex)
+    }
+
+    /**
+     * Pure preview step resolution: returns (nextIndex, shouldFireHaptic) without mutating system orientation.
+     */
+    fun resolvePreviewStep(currentIndex: Int, stepDelta: Int): Pair<Int, Boolean> {
+        val clampedStart = currentIndex.coerceIn(0, LightspeedOrientationManager.GravityScrubStop.entries.lastIndex)
+        val next = stepIndex(clampedStart, stepDelta)
+        return next to (next != clampedStart)
+    }
+
+    /**
+     * Returns true only when a valid pending stop should be committed on finger lift (never on cancel/abort).
+     */
+    fun shouldCommitOnLift(pendingStopIndex: Int, isCancel: Boolean): Boolean {
+        return !isCancel && pendingStopIndex in 0..LightspeedOrientationManager.GravityScrubStop.entries.lastIndex
+    }
+}
+
 object LightspeedOrientationManager {
     private const val TAG = "SyntheticGravityEngine"
 
@@ -44,12 +77,49 @@ object LightspeedOrientationManager {
     const val ACTION_GRAVITY_OVERRIDE_LANDSCAPE = "system:gravity_override_landscape"
     const val ACTION_GRAVITY_OVERRIDE_PORTRAIT = "system:gravity_override_portrait"
     const val ACTION_GRAVITY_OVERRIDE_SENSOR_PORTRAIT = "system:gravity_override_sensor_portrait"
+    const val ACTION_SCRUB_GRAVITY = "system:scrub_gravity"
 
     // Backward-compatibility aliases
     const val ACTION_TOGGLE_ROTATION = "system:orientation_toggle"
     const val ACTION_FORCE_PORTRAIT = "system:orientation_portrait"
     const val ACTION_FORCE_SENSOR_360 = "system:orientation_sensor_360"
     const val ACTION_SENSOR_PORTRAIT = "system:orientation_sensor_portrait"
+
+    enum class GravityScrubStop(val index: Int, val hudLabel: String) {
+        AUTO_ROTATE_OFF(0, "AUTO-ROTATE OFF"),
+        AUTO_ROTATE_ON(1, "AUTO-ROTATE ON"),
+        SENSOR_PORTRAIT(2, "SENSOR PORTRAIT (0°/180°)"),
+        GYRO_360(3, "360° GYRO SENSOR")
+    }
+
+    fun fractionToGravityScrubStop(fraction: Float): GravityScrubStop =
+        GravityScrubLogic.fractionToStop(fraction)
+
+    fun stepGravityScrubIndex(currentIndex: Int, stepDelta: Int): Int =
+        GravityScrubLogic.stepIndex(currentIndex, stepDelta)
+
+    private fun showGravityActionHud(
+        context: Context,
+        title: String,
+        value: String,
+        stepIndex: Int = -1,
+        totalSteps: Int = 0,
+        durationMs: Long = 1800L,
+        actionToken: String? = null
+    ): Boolean {
+        val prefs = context.defaultPrefs()
+        val style = LightspeedPreferences.resolveHudStyle(prefs, gestureActionKey = null, actionToken = actionToken ?: "system:gravity_override_360")
+        val colorMode = LightspeedPreferences.resolveHudColorMode(prefs, actionToken = actionToken)
+        return com.sbf.lightspeed.LightspeedStatusBarOverlay.showActionHud(
+            title = title,
+            value = value,
+            stepIndex = stepIndex,
+            totalSteps = totalSteps,
+            durationMs = durationMs,
+            style = style,
+            colorMode = colorMode
+        )
+    }
 
     enum class GravityOverrideMode {
         FORCE_PORTRAIT,
@@ -156,10 +226,12 @@ object LightspeedOrientationManager {
         manualGestureOverride = null
         manualNativeRotationActive = false
         LightspeedOrientationEngine.releaseForcedOrientation(context)
-        val shown = com.sbf.lightspeed.LightspeedStatusBarOverlay.showActionHud(
+        val shown = showGravityActionHud(
+            context = context,
             title = "GRAVITY RESTORED",
             value = "DEFAULT BASELINE",
-            durationMs = 1800L
+            durationMs = 1800L,
+            actionToken = ACTION_GRAVITY_RESET
         )
         if (!shown) {
             android.widget.Toast.makeText(context, "Gravity Restored", android.widget.Toast.LENGTH_SHORT).show()
@@ -178,12 +250,14 @@ object LightspeedOrientationManager {
             LightspeedOrientationEngine.setMasterAutoRotateBaseline(context, true)
             manualGestureOverride = null
             LightspeedOrientationEngine.setAutoRotateEnabled(context, true)
-            val shown = com.sbf.lightspeed.LightspeedStatusBarOverlay.showActionHud(
+            val shown = showGravityActionHud(
+                context = context,
                 title = "AUTO-ROTATE",
                 value = "AUTO-ROTATE ON (FORCED)",
-                stepIndex = 1,
-                totalSteps = 2,
-                durationMs = 1800L
+                stepIndex = GravityScrubStop.AUTO_ROTATE_ON.index,
+                totalSteps = GravityScrubStop.entries.size,
+                durationMs = 1800L,
+                actionToken = ACTION_AUTO_ROTATE_TOGGLE
             )
             if (!shown) {
                 android.widget.Toast.makeText(context, "Auto-Rotate: AUTO-ROTATE ON (FORCED)", android.widget.Toast.LENGTH_SHORT).show()
@@ -193,12 +267,14 @@ object LightspeedOrientationManager {
             LightspeedOrientationEngine.setMasterAutoRotateBaseline(context, false)
             manualGestureOverride = null
             LightspeedOrientationEngine.setAutoRotateEnabled(context, false)
-            val shown = com.sbf.lightspeed.LightspeedStatusBarOverlay.showActionHud(
+            val shown = showGravityActionHud(
+                context = context,
                 title = "AUTO-ROTATE",
                 value = "AUTO-ROTATE OFF (FORCED)",
-                stepIndex = 0,
-                totalSteps = 2,
-                durationMs = 1800L
+                stepIndex = GravityScrubStop.AUTO_ROTATE_OFF.index,
+                totalSteps = GravityScrubStop.entries.size,
+                durationMs = 1800L,
+                actionToken = ACTION_AUTO_ROTATE_TOGGLE
             )
             if (!shown) {
                 android.widget.Toast.makeText(context, "Auto-Rotate: AUTO-ROTATE OFF (FORCED)", android.widget.Toast.LENGTH_SHORT).show()
@@ -223,12 +299,14 @@ object LightspeedOrientationManager {
 
         // Avionics HUD feedback
         val label = if (newBaseline) "AUTO-ROTATE ON" else "AUTO-ROTATE OFF (LOCKED)"
-        val shown = com.sbf.lightspeed.LightspeedStatusBarOverlay.showActionHud(
+        val shown = showGravityActionHud(
+            context = context,
             title = "AUTO-ROTATE",
             value = label,
-            stepIndex = if (newBaseline) 1 else 0,
-            totalSteps = 2,
-            durationMs = 1800L
+            stepIndex = if (newBaseline) GravityScrubStop.AUTO_ROTATE_ON.index else GravityScrubStop.AUTO_ROTATE_OFF.index,
+            totalSteps = GravityScrubStop.entries.size,
+            durationMs = 1800L,
+            actionToken = ACTION_AUTO_ROTATE_TOGGLE
         )
         if (!shown) {
             android.widget.Toast.makeText(context, "Auto-Rotate: $label", android.widget.Toast.LENGTH_SHORT).show()
@@ -243,10 +321,12 @@ object LightspeedOrientationManager {
 
     fun overrideTransient360(context: Context) {
         if (!isActionOverrideAllowed(context)) {
-            com.sbf.lightspeed.LightspeedStatusBarOverlay.showActionHud(
+            showGravityActionHud(
+                context = context,
                 title = "GRAVITY OVERRIDE",
                 value = "ACTIONS DISABLED (BUCKETS ONLY)",
-                durationMs = 1500L
+                durationMs = 1500L,
+                actionToken = ACTION_GRAVITY_OVERRIDE_360
             )
             return
         }
@@ -255,10 +335,12 @@ object LightspeedOrientationManager {
             Log.i(TAG, "Disengaging transient 360° Gyro override")
             manualGestureOverride = null
             evaluateGravityCascade(context)
-            val shown = com.sbf.lightspeed.LightspeedStatusBarOverlay.showActionHud(
+            val shown = showGravityActionHud(
+                context = context,
                 title = "GRAVITY OVERRIDE",
                 value = "360° GYRO DISENGAGED",
-                durationMs = 1500L
+                durationMs = 1500L,
+                actionToken = ACTION_GRAVITY_OVERRIDE_360
             )
             if (!shown) {
                 android.widget.Toast.makeText(context, "360° Gyro Disengaged", android.widget.Toast.LENGTH_SHORT).show()
@@ -268,10 +350,14 @@ object LightspeedOrientationManager {
         Log.i(TAG, "Engaging transient 360° Gyro override")
         manualGestureOverride = GravityOverrideMode.FORCE_360
         LightspeedOrientationEngine.forceSensor360(context)
-        val shown = com.sbf.lightspeed.LightspeedStatusBarOverlay.showActionHud(
+        val shown = showGravityActionHud(
+            context = context,
             title = "GRAVITY OVERRIDE",
             value = "FORCED 360° GYRO",
-            durationMs = 1800L
+            stepIndex = GravityScrubStop.GYRO_360.index,
+            totalSteps = GravityScrubStop.entries.size,
+            durationMs = 1800L,
+            actionToken = ACTION_GRAVITY_OVERRIDE_360
         )
         if (!shown) {
             android.widget.Toast.makeText(context, "360° Gyro Forced", android.widget.Toast.LENGTH_SHORT).show()
@@ -280,10 +366,12 @@ object LightspeedOrientationManager {
 
     fun overrideTransientLandscape(context: Context) {
         if (!isActionOverrideAllowed(context)) {
-            com.sbf.lightspeed.LightspeedStatusBarOverlay.showActionHud(
+            showGravityActionHud(
+                context = context,
                 title = "GRAVITY OVERRIDE",
                 value = "ACTIONS DISABLED (BUCKETS ONLY)",
-                durationMs = 1500L
+                durationMs = 1500L,
+                actionToken = ACTION_GRAVITY_OVERRIDE_LANDSCAPE
             )
             return
         }
@@ -292,10 +380,12 @@ object LightspeedOrientationManager {
             Log.i(TAG, "Disengaging transient Landscape override")
             manualGestureOverride = null
             evaluateGravityCascade(context)
-            val shown = com.sbf.lightspeed.LightspeedStatusBarOverlay.showActionHud(
+            val shown = showGravityActionHud(
+                context = context,
                 title = "GRAVITY OVERRIDE",
                 value = "LANDSCAPE DISENGAGED",
-                durationMs = 1500L
+                durationMs = 1500L,
+                actionToken = ACTION_GRAVITY_OVERRIDE_LANDSCAPE
             )
             if (!shown) {
                 android.widget.Toast.makeText(context, "Landscape Disengaged", android.widget.Toast.LENGTH_SHORT).show()
@@ -305,10 +395,12 @@ object LightspeedOrientationManager {
         Log.i(TAG, "Engaging transient Landscape override")
         manualGestureOverride = GravityOverrideMode.FORCE_LANDSCAPE
         LightspeedOrientationEngine.forceLandscape(context)
-        val shown = com.sbf.lightspeed.LightspeedStatusBarOverlay.showActionHud(
+        val shown = showGravityActionHud(
+            context = context,
             title = "GRAVITY OVERRIDE",
             value = "FORCED LANDSCAPE (90°)",
-            durationMs = 1800L
+            durationMs = 1800L,
+            actionToken = ACTION_GRAVITY_OVERRIDE_LANDSCAPE
         )
         if (!shown) {
             android.widget.Toast.makeText(context, "Landscape Forced", android.widget.Toast.LENGTH_SHORT).show()
@@ -317,10 +409,12 @@ object LightspeedOrientationManager {
 
     fun overrideTransientPortrait(context: Context) {
         if (!isActionOverrideAllowed(context)) {
-            com.sbf.lightspeed.LightspeedStatusBarOverlay.showActionHud(
+            showGravityActionHud(
+                context = context,
                 title = "GRAVITY OVERRIDE",
                 value = "ACTIONS DISABLED (BUCKETS ONLY)",
-                durationMs = 1500L
+                durationMs = 1500L,
+                actionToken = ACTION_GRAVITY_OVERRIDE_PORTRAIT
             )
             return
         }
@@ -329,10 +423,12 @@ object LightspeedOrientationManager {
             Log.i(TAG, "Disengaging transient Portrait override")
             manualGestureOverride = null
             evaluateGravityCascade(context)
-            val shown = com.sbf.lightspeed.LightspeedStatusBarOverlay.showActionHud(
+            val shown = showGravityActionHud(
+                context = context,
                 title = "GRAVITY OVERRIDE",
                 value = "PORTRAIT DISENGAGED",
-                durationMs = 1500L
+                durationMs = 1500L,
+                actionToken = ACTION_GRAVITY_OVERRIDE_PORTRAIT
             )
             if (!shown) {
                 android.widget.Toast.makeText(context, "Portrait Disengaged", android.widget.Toast.LENGTH_SHORT).show()
@@ -342,10 +438,12 @@ object LightspeedOrientationManager {
         Log.i(TAG, "Engaging transient Portrait override")
         manualGestureOverride = GravityOverrideMode.FORCE_PORTRAIT
         LightspeedOrientationEngine.forcePortrait(context)
-        val shown = com.sbf.lightspeed.LightspeedStatusBarOverlay.showActionHud(
+        val shown = showGravityActionHud(
+            context = context,
             title = "GRAVITY OVERRIDE",
             value = "FORCED PORTRAIT (0°)",
-            durationMs = 1800L
+            durationMs = 1800L,
+            actionToken = ACTION_GRAVITY_OVERRIDE_PORTRAIT
         )
         if (!shown) {
             android.widget.Toast.makeText(context, "Portrait Forced", android.widget.Toast.LENGTH_SHORT).show()
@@ -354,10 +452,12 @@ object LightspeedOrientationManager {
 
     fun overrideTransientSensorPortrait(context: Context) {
         if (!isActionOverrideAllowed(context)) {
-            com.sbf.lightspeed.LightspeedStatusBarOverlay.showActionHud(
+            showGravityActionHud(
+                context = context,
                 title = "GRAVITY OVERRIDE",
                 value = "ACTIONS DISABLED (BUCKETS ONLY)",
-                durationMs = 1500L
+                durationMs = 1500L,
+                actionToken = ACTION_GRAVITY_OVERRIDE_SENSOR_PORTRAIT
             )
             return
         }
@@ -367,10 +467,12 @@ object LightspeedOrientationManager {
             manualGestureOverride = null
             stopActiveSensorPortraitDriver()
             evaluateGravityCascade(context)
-            val shown = com.sbf.lightspeed.LightspeedStatusBarOverlay.showActionHud(
+            val shown = showGravityActionHud(
+                context = context,
                 title = "GRAVITY OVERRIDE",
                 value = "SENSOR PORTRAIT DISENGAGED",
-                durationMs = 1500L
+                durationMs = 1500L,
+                actionToken = ACTION_GRAVITY_OVERRIDE_SENSOR_PORTRAIT
             )
             if (!shown) {
                 android.widget.Toast.makeText(context, "Sensor Portrait Disengaged", android.widget.Toast.LENGTH_SHORT).show()
@@ -380,13 +482,78 @@ object LightspeedOrientationManager {
         Log.i(TAG, "Engaging transient Sensor Portrait override")
         manualGestureOverride = GravityOverrideMode.FORCE_SENSOR_PORTRAIT
         startActiveSensorPortraitDriver(context)
-        val shown = com.sbf.lightspeed.LightspeedStatusBarOverlay.showActionHud(
+        val shown = showGravityActionHud(
+            context = context,
             title = "GRAVITY OVERRIDE",
             value = "SENSOR PORTRAIT (0°/180°)",
-            durationMs = 1800L
+            stepIndex = GravityScrubStop.SENSOR_PORTRAIT.index,
+            totalSteps = GravityScrubStop.entries.size,
+            durationMs = 1800L,
+            actionToken = ACTION_GRAVITY_OVERRIDE_SENSOR_PORTRAIT
         )
         if (!shown) {
             android.widget.Toast.makeText(context, "Sensor Portrait Forced", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun getCurrentGravityScrubStop(context: Context): GravityScrubStop {
+        return when {
+            manualGestureOverride == GravityOverrideMode.FORCE_360 -> GravityScrubStop.GYRO_360
+            manualGestureOverride == GravityOverrideMode.FORCE_SENSOR_PORTRAIT -> GravityScrubStop.SENSOR_PORTRAIT
+            LightspeedOrientationEngine.isAutoRotateEnabled(context) -> GravityScrubStop.AUTO_ROTATE_ON
+            else -> GravityScrubStop.AUTO_ROTATE_OFF
+        }
+    }
+
+    fun applyGravityScrubStop(context: Context, stop: GravityScrubStop): Boolean {
+        when (stop) {
+            GravityScrubStop.AUTO_ROTATE_OFF,
+            GravityScrubStop.AUTO_ROTATE_ON -> {
+                if (!LightspeedOrientationEngine.hasPermission(context)) {
+                    LightspeedOrientationEngine.requestWriteSettingsPermission(context)
+                    return false
+                }
+                val enable = stop == GravityScrubStop.AUTO_ROTATE_ON
+                manualGestureOverride = null
+                stopActiveSensorPortraitDriver()
+                LightspeedOrientationEngine.releaseForcedOrientation(context)
+                LightspeedOrientationEngine.setMasterAutoRotateBaseline(context, enable)
+                LightspeedOrientationEngine.setAutoRotateEnabled(context, enable)
+                return true
+            }
+            GravityScrubStop.SENSOR_PORTRAIT -> {
+                if (!isActionOverrideAllowed(context)) return false
+                manualGestureOverride = GravityOverrideMode.FORCE_SENSOR_PORTRAIT
+                startActiveSensorPortraitDriver(context)
+                return true
+            }
+            GravityScrubStop.GYRO_360 -> {
+                if (!isActionOverrideAllowed(context)) return false
+                stopActiveSensorPortraitDriver()
+                manualGestureOverride = GravityOverrideMode.FORCE_360
+                LightspeedOrientationEngine.forceSensor360(context)
+                return true
+            }
+        }
+    }
+
+    fun cycleGravityScrub(context: Context) {
+        val current = getCurrentGravityScrubStop(context)
+        val nextIdx = (current.index + 1) % GravityScrubStop.entries.size
+        val nextStop = GravityScrubStop.entries[nextIdx]
+        if (applyGravityScrubStop(context, nextStop)) {
+            val shown = showGravityActionHud(
+                context = context,
+                title = "SYNTHETIC GRAVITY",
+                value = nextStop.hudLabel,
+                stepIndex = nextStop.index,
+                totalSteps = GravityScrubStop.entries.size,
+                durationMs = 1800L,
+                actionToken = ACTION_SCRUB_GRAVITY
+            )
+            if (!shown) {
+                android.widget.Toast.makeText(context, nextStop.hudLabel, android.widget.Toast.LENGTH_SHORT).show()
+            }
         }
     }
 

@@ -108,6 +108,31 @@ internal fun LightspeedCruiseOverlay.drawFirewallManagerModal(
     textPaint.color = Color.WHITE
     canvas.drawText("X", firewallCloseRect.centerX(), firewallCloseRect.centerY() - ((fm.descent + fm.ascent) / 2f), textPaint)
 
+    if (LightspeedCruiseHudPods.hasAnyFirewallRestrictions(context)) {
+        val restW = 68f * dp
+        firewallRestoreAllRect.set(
+            firewallCloseRect.left - restW - 6f * dp,
+            firewallCloseRect.top,
+            firewallCloseRect.left - 6f * dp,
+            firewallCloseRect.bottom
+        )
+        highlightPaint.style = Paint.Style.FILL
+        highlightPaint.color = Color.argb(46, 34, 197, 94)
+        canvas.drawRoundRect(firewallRestoreAllRect, 5f * dp, 5f * dp, highlightPaint)
+        highlightPaint.style = Paint.Style.STROKE
+        highlightPaint.strokeWidth = 0.8f * dp
+        highlightPaint.color = Color.rgb(34, 197, 94)
+        canvas.drawRoundRect(firewallRestoreAllRect, 5f * dp, 5f * dp, highlightPaint)
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.typeface = Typeface.DEFAULT_BOLD
+        textPaint.textSize = 8.2f * dp
+        textPaint.color = Color.rgb(34, 197, 94)
+        val rFm = textPaint.fontMetrics
+        canvas.drawText("Restore All", firewallRestoreAllRect.centerX(), firewallRestoreAllRect.centerY() - ((rFm.descent + rFm.ascent) / 2f), textPaint)
+    } else {
+        firewallRestoreAllRect.setEmpty()
+    }
+
     // Partition apps into 3 accordions
     val blockedList = mutableListOf<FirewallAppEntry>()
     val allowedList = mutableListOf<FirewallAppEntry>()
@@ -294,6 +319,11 @@ internal fun LightspeedCruiseOverlay.handleFirewallManagerModalTouch(event: Moti
                 closeFirewallManagerModal()
                 return true
             }
+            if (!firewallRestoreAllRect.isEmpty && firewallRestoreAllRect.contains(x, y)) {
+                triggerHardwareHaptic(22, 110)
+                LightspeedCruiseHudPods.restoreAllFirewallRules(context) { invalidate() }
+                return true
+            }
             if (firewallFastRailRect.contains(x, y)) {
                 firewallModalDraggingRail = true
                 triggerHardwareHaptic(14, 70)
@@ -338,7 +368,7 @@ internal fun LightspeedCruiseOverlay.handleFirewallManagerModalTouch(event: Moti
                     if (rect.contains(x, y)) {
                         val label = firewallCachedApps.firstOrNull { it.packageName == pkg }?.label ?: pkg
                         triggerHardwareHaptic(22, 110)
-                        LightspeedCruiseHudPods.toggleAppFirewall(context, pkg, label)
+                        LightspeedCruiseHudPods.toggleAppFirewall(context, pkg, label) { invalidate() }
                         invalidate()
                         return true
                     }

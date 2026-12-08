@@ -144,10 +144,52 @@ object LightspeedCruiseHudPods {
         else -> false
     }
 
-    fun getScreenTimeIgnoredPackages(context: Context): Set<String> =
-        context.defaultPrefs()
-            .getStringSet(LightspeedPreferences.KEY_SCREEN_TIME_IGNORED_PACKAGES, emptySet())
-            ?.toSet() ?: emptySet()
+    fun getScreenTimeIgnoredPackages(context: Context): Set<String> {
+        val prefs = context.defaultPrefs()
+        val global = prefs.getStringSet(LightspeedPreferences.KEY_SCREEN_TIME_IGNORED_PACKAGES, emptySet()) ?: emptySet()
+        val local = prefs.getStringSet(LightspeedPreferences.KEY_SCREEN_TIME_LOCAL_IGNORED_PACKAGES, emptySet()) ?: emptySet()
+        return global + local
+    }
+
+    @Volatile internal var screenTimeDeviceFilter: String = "this"
+
+    fun getScreenTimeDeviceFilter(context: Context): String {
+        val current = screenTimeDeviceFilter
+        if (current == "this" || current == "all") return current
+        val remote = com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.getRemoteScreenTimeSnapshots(context)
+        return if (remote.any { "dev:${it.deviceId}" == current }) current else "this"
+    }
+
+    fun cycleScreenTimeDeviceFilter(context: Context): String {
+        val remote = com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.getRemoteScreenTimeSnapshots(context)
+        if (remote.isEmpty()) {
+            screenTimeDeviceFilter = "this"
+            return "this"
+        }
+        val options = buildList {
+            add("this")
+            remote.sortedBy { it.deviceName.ifBlank { it.deviceId } }.forEach { add("dev:${it.deviceId}") }
+            add("all")
+        }
+        val cur = getScreenTimeDeviceFilter(context)
+        val idx = options.indexOf(cur).let { if (it >= 0) it else 0 }
+        val next = options[(idx + 1) % options.size]
+        screenTimeDeviceFilter = next
+        notifyHudEnteredView()
+        return next
+    }
+
+    fun getScreenTimeDeviceFilterLabel(context: Context, filter: String): String = when {
+        filter == "all" -> "ALL DEVICES"
+        filter.startsWith("dev:") -> {
+            val id = filter.removePrefix("dev:")
+            val snap = com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine
+                .getRemoteScreenTimeSnapshots(context)
+                .firstOrNull { it.deviceId == id }
+            (snap?.deviceName?.takeIf { it.isNotBlank() } ?: id).uppercase()
+        }
+        else -> "THIS DEVICE"
+    }
     @Volatile var hasBatterySnapshot: Boolean = false
         internal set
     @Volatile internal var lastBatteryRefreshMs: Long = 0L
@@ -249,6 +291,9 @@ object LightspeedCruiseHudPods {
         val designCapacityMah: Int = -1,// full design capacity in mAh (-1 if unavailable)
         val healthLabel: String = "GOOD",
         val cycleCount: Int = -1,
+        val systemCycleCount: Int = -1,
+        val lightspeedCycleCount: Int = 0,
+        val cycleSourceTag: String = "",
         val peakChargeWatts: Float = -1f,
         val minChargeWatts: Float = -1f,
         val chgPeakMinStr: String = "IDLE",
@@ -262,9 +307,12 @@ object LightspeedCruiseHudPods {
         val flags: List<String>,
         val grantedCount: Int = 0,
         val requestedSensitiveCount: Int = 0,
-        val isFirewallEnforced: Boolean = false
+        val isFirewallEnforced: Boolean = false,
+        val checks: List<PrivacyCheckResult> = emptyList(),
+        val criticalCapApplied: Int? = null,
+        val isLanBlocked: Boolean = false
     ) {
-        val summary: String get() = if (flags.isEmpty()) "100% OFFLINE" else flags.take(4).joinToString("+")
+        val summary: String get() = if (flags.isEmpty()) "OFFLINE" else flags.take(4).joinToString("+")
     }
 
     /** Everything the Focused App Inspector shows about one app. */
@@ -665,39 +713,46 @@ object LightspeedCruiseHudPods {
         return prefs.getBoolean(LightspeedPreferences.KEY_HUD_INSIDE_CATEGORY_ONLY, false)
     }
 
-    fun isAppFirewallBlocked(context: Context, packageName: String): Boolean {
-        val blocked = context.defaultPrefs()
-            .getStringSet(LightspeedPreferences.KEY_FIREWALL_BLOCKED_PACKAGES, emptySet()) ?: emptySet()
-        return packageName in blocked
-    }
+    fun isNetFirewallSupported(sdkInt: Int = android.os.Build.VERSION.SDK_INT): Boolean =
+        LightspeedFirewallEngine.isNetFirewallSupported(sdkInt)
 
-    fun toggleAppFirewall(context: Context, packageName: String, appLabel: String) {
-        if (packageName.isBlank() || packageName == context.packageName) return
-        val prefs = context.defaultPrefs()
-        val current = prefs.getStringSet(LightspeedPreferences.KEY_FIREWALL_BLOCKED_PACKAGES, emptySet())
-            ?.toMutableSet() ?: mutableSetOf()
-        val nowBlocked = if (current.contains(packageName)) {
-            current.remove(packageName)
-            false
-        } else {
-            current.add(packageName)
-            true
-        }
-        prefs.edit().putStringSet(LightspeedPreferences.KEY_FIREWALL_BLOCKED_PACKAGES, current).apply()
-        LightspeedPrivacyProfiler.invalidate(packageName)
+    fun isLanFirewallSupported(sdkInt: Int = android.os.Build.VERSION.SDK_INT): Boolean =
+        LightspeedFirewallEngine.isLanFirewallSupported(sdkInt)
 
-        if (ElevatedTaskCloser.isShizukuActive) {
-            scope.launch {
-                val enableFlag = if (nowBlocked) "false" else "true"
-                ElevatedTaskCloser.execShizuku("cmd connectivity set-package-networking-enabled $enableFlag $packageName")
-            }
-            val stateLabel = if (nowBlocked) "BLOCKED" else "ALLOWED"
-            Toast.makeText(context, "Firewall [$stateLabel]: $appLabel", Toast.LENGTH_SHORT).show()
-        } else {
-            val stateLabel = if (nowBlocked) "MARKED BLOCKED (Start Shizuku to enforce)" else "ALLOWED"
-            Toast.makeText(context, "Firewall [$stateLabel]: $appLabel", Toast.LENGTH_SHORT).show()
-        }
-    }
+    fun isAppFirewallBlocked(context: Context, packageName: String): Boolean =
+        LightspeedFirewallEngine.isAppFirewallBlocked(context, packageName)
+
+    fun isAppLanBlocked(context: Context, packageName: String): Boolean =
+        LightspeedFirewallEngine.isAppLanBlocked(context, packageName)
+
+    fun hasAnyFirewallRestrictions(context: Context): Boolean =
+        LightspeedFirewallEngine.hasAnyFirewallRestrictions(context)
+
+    fun toggleAppLanFirewall(
+        context: Context,
+        packageName: String,
+        appLabel: String,
+        onComplete: (() -> Unit)? = null
+    ) = LightspeedFirewallEngine.toggleAppLanFirewall(context, packageName, appLabel, onComplete)
+
+    fun toggleAppFirewall(
+        context: Context,
+        packageName: String,
+        appLabel: String,
+        onComplete: (() -> Unit)? = null
+    ) = LightspeedFirewallEngine.toggleAppFirewall(context, packageName, appLabel, onComplete)
+
+    internal fun buildFirewallRestorePlan(
+        netBlocked: Set<String>,
+        lanBlocked: Set<String>,
+        netSupported: Boolean = isNetFirewallSupported(),
+        lanSupported: Boolean = isLanFirewallSupported()
+    ) = LightspeedFirewallEngine.buildFirewallRestorePlan(netBlocked, lanBlocked, netSupported, lanSupported)
+
+    fun restoreAllFirewallRules(
+        context: Context,
+        onComplete: (() -> Unit)? = null
+    ) = LightspeedFirewallEngine.restoreAllFirewallRules(context, onComplete)
 
     fun refreshTelemetryAsync(
         context: Context,
@@ -705,6 +760,9 @@ object LightspeedCruiseHudPods {
         activeCategoryId: String? = null,
         activeModes: Set<String>? = null
     ) {
+        if (activeModes == null || MODE_LS_SCREEN_TIME in activeModes) {
+            com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleAutoPull(context)
+        }
         LightspeedCruiseHudTelemetryPoller.refreshTelemetryAsync(
             context = context,
             force = force,

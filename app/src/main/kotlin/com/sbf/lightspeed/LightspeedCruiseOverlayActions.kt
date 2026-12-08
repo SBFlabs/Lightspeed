@@ -150,6 +150,7 @@ fun LightspeedCruiseOverlay.openHangarDirectly(setIndex: Int = -1) {
     val setsList = getGearSetsOrder(isOpenedFromLeftFlank)
     if (setIndex in setsList.indices) {
         activeGearSetIndex = setIndex
+        persistActiveGearSetIndex()
     }
     currentLayer = CruiseLayer.COCKPIT_HANGAR
     isCruising = false

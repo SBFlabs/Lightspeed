@@ -58,9 +58,11 @@ private const val TEXT_UNKNOWN = "unknown"
 private const val TEXT_BUTTON_SHARE = "Share Lightspeed"
 private const val TEXT_SHARE_CHOOSER = "Share Lightspeed"
 private const val TEXT_SHARE_BODY =
-    "Lightspeed: a free, ad-free, 100% offline meta-launcher & Android control layer. https://github.com/SBFlabs/Lightspeed"
+    "Lightspeed: a free, ad-free, offline meta-launcher & Android control layer. https://github.com/SBFlabs/Lightspeed"
 private const val COFFEE_SHOP_URL = INFINITY_SHOP_URL
 private const val XDA_THREAD_URL = "https://xdaforums.com/t/4804419/"
+private const val GITHUB_ISSUES_URL = "https://github.com/SBFlabs/Lightspeed/issues"
+private const val REDDIT_COMMUNITY_URL = "https://www.reddit.com/r/SBFlabs/"
 
 private const val ISSUE_TITLE_BUG = "[Bug] "
 private const val ISSUE_TITLE_LANGUAGE = "[Language] "
@@ -81,6 +83,7 @@ private val ISSUE_PATH_SEGMENTS = listOf("SBFlabs", "Lightspeed", "issues", "new
 fun AboutFeedbackSection(context: Context) {
     var isExpanded by rememberSaveable { mutableStateOf(false) }
     var showCreditsDialog by rememberSaveable { mutableStateOf(false) }
+    var showFeedbackDialog by rememberSaveable { mutableStateOf(false) }
     var showLicensesDialog by rememberSaveable { mutableStateOf(false) }
     var showBuildVerificationDialog by rememberSaveable { mutableStateOf(false) }
     var showInfinityDialog by rememberSaveable { mutableStateOf(false) }
@@ -88,12 +91,11 @@ fun AboutFeedbackSection(context: Context) {
     var showSupporterReminderPreview by rememberSaveable { mutableStateOf(false) }
     val unlockEpoch by LightspeedInfinityManager.unlockEpoch.collectAsState()
     val isInfinityUnlocked = remember(unlockEpoch) { LightspeedInfinityManager.isUnlocked(context) }
-    val buildVerification by produceState(
-        initialValue = DistributionVerifier.getCachedVerification(),
-        key1 = isExpanded || showBuildVerificationDialog
-    ) {
-        if (value == null && (isExpanded || showBuildVerificationDialog)) {
-            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    val loadVerification = isExpanded || showBuildVerificationDialog
+    var buildVerification by remember { mutableStateOf(DistributionVerifier.getCachedVerification()) }
+    LaunchedEffect(loadVerification) {
+        if (buildVerification == null && loadVerification) {
+            buildVerification = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 DistributionVerifier.inspectBuild(context)
             }
         }
@@ -136,6 +138,43 @@ fun AboutFeedbackSection(context: Context) {
 
     if (showCreditsDialog) {
         LightspeedCreditsDialog(onDismiss = { showCreditsDialog = false })
+    }
+    if (showFeedbackDialog) {
+        DeckDialog(
+            onDismissRequest = { showFeedbackDialog = false },
+            title = { Text(lsString(R.string.about_feedback_title), fontWeight = FontWeight.Bold) },
+            dismissButton = {
+                DeckButton(
+                    text = lsString(R.string.search_close),
+                    onClick = { showFeedbackDialog = false }
+                )
+            }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = lsString(R.string.about_feedback_dialog_body),
+                    fontSize = 12.5.sp,
+                    color = lsColors.textSecondary
+                )
+                DeckButton(
+                    text = lsString(R.string.about_feedback_github),
+                    modifier = Modifier.fillMaxWidth(),
+                    isActive = true,
+                    onClick = {
+                        showFeedbackDialog = false
+                        openExternalUrl(context, GITHUB_ISSUES_URL)
+                    }
+                )
+                DeckButton(
+                    text = lsString(R.string.about_feedback_reddit),
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        showFeedbackDialog = false
+                        openExternalUrl(context, REDDIT_COMMUNITY_URL)
+                    }
+                )
+            }
+        }
     }
 
     if (showLicensesDialog) {
@@ -375,55 +414,68 @@ fun AboutFeedbackSection(context: Context) {
                     .padding(horizontal = 4.dp)
             )
 
-            // Community & Trust List Rows (unified 10.dp left-aligned cards with chevron)
-            AboutListRow(
-                title = lsString(R.string.about_xda),
-                subtitle = lsString(R.string.about_discussions),
-                icon = Icons.Default.Forum,
-                accentTint = MaterialTheme.colorScheme.primary,
-                useNeutralSurface = true,
-                onClick = { openExternalUrl(context, XDA_THREAD_URL) }
-            )
+            // Community & Trust List Rows (hairline-separated, zero nested card bloat)
+            HorizontalDivider(color = lsColors.borderSubtle.copy(alpha = 0.5f), thickness = 0.6.dp)
+            Column(modifier = Modifier.fillMaxWidth()) {
+                AboutListRow(
+                    title = lsString(R.string.about_xda),
+                    subtitle = lsString(R.string.about_discussions),
+                    icon = Icons.Default.Forum,
+                    accentTint = MaterialTheme.colorScheme.primary,
+                    onClick = { openExternalUrl(context, XDA_THREAD_URL) }
+                )
 
-            val resolvedVerification = buildVerification
-            if (resolvedVerification != null) {
-                val originLabel = resolveInstallOriginLabel(resolvedVerification.installOrigin)
-                val (verifyIcon, verifyTint, verifySubtitle) = when (resolvedVerification.signatureStatus) {
-                    SignatureStatus.OFFICIAL_RELEASE -> Triple(
-                        Icons.Default.CheckCircle,
-                        lsColors.accentOk,
-                        lsString(R.string.about_verify_official, originLabel)
-                    )
-                    SignatureStatus.NIGHTLY_DEV_BUILD -> Triple(
-                        Icons.Default.Shield,
-                        lsColors.accent,
-                        lsString(R.string.about_verify_nightly, originLabel)
-                    )
-                    SignatureStatus.CUSTOM_OR_UNVERIFIED -> Triple(
-                        Icons.Default.Warning,
-                        lsColors.accentWarn,
-                        lsString(R.string.about_verify_custom)
+                val resolvedVerification = buildVerification
+                if (resolvedVerification != null) {
+                    HorizontalDivider(color = lsColors.borderSubtle.copy(alpha = 0.45f), thickness = 0.5.dp)
+                    val originLabel = resolveInstallOriginLabel(resolvedVerification.installOrigin)
+                    val (verifyIcon, verifyTint, verifySubtitle) = when (resolvedVerification.signatureStatus) {
+                        SignatureStatus.OFFICIAL_RELEASE -> Triple(
+                            Icons.Default.CheckCircle,
+                            lsColors.accentOk,
+                            lsString(R.string.about_verify_official, originLabel)
+                        )
+                        SignatureStatus.NIGHTLY_DEV_BUILD -> Triple(
+                            Icons.Default.Shield,
+                            lsColors.accent,
+                            lsString(R.string.about_verify_nightly, originLabel)
+                        )
+                        SignatureStatus.CUSTOM_OR_UNVERIFIED -> Triple(
+                            Icons.Default.Warning,
+                            lsColors.accentWarn,
+                            lsString(R.string.about_verify_custom)
+                        )
+                    }
+                    AboutListRow(
+                        title = lsString(R.string.about_verify_title),
+                        subtitle = verifySubtitle,
+                        icon = verifyIcon,
+                        accentTint = verifyTint,
+                        onClick = { showBuildVerificationDialog = true }
                     )
                 }
+
+                HorizontalDivider(color = lsColors.borderSubtle.copy(alpha = 0.45f), thickness = 0.5.dp)
                 AboutListRow(
-                    title = lsString(R.string.about_verify_title),
-                    subtitle = verifySubtitle,
-                    icon = verifyIcon,
-                    accentTint = verifyTint,
-                    useNeutralSurface = false,
-                    onClick = { showBuildVerificationDialog = true }
+                    title = lsString(R.string.about_feedback_title),
+                    subtitle = lsString(R.string.about_feedback_sub),
+                    icon = Icons.Outlined.BugReport,
+                    accentTint = MaterialTheme.colorScheme.primary,
+                    singleLineSubtitle = true,
+                    onClick = { showFeedbackDialog = true }
+                )
+
+                HorizontalDivider(color = lsColors.borderSubtle.copy(alpha = 0.45f), thickness = 0.5.dp)
+                AboutListRow(
+                    title = lsString(R.string.about_contact_title),
+                    subtitle = lsString(R.string.about_contact_sub),
+                    icon = Icons.Outlined.Email,
+                    accentTint = MaterialTheme.colorScheme.primary,
+                    singleLineSubtitle = true,
+                    onClick = { openSbfSupportEmail(context, versionLine(context)) }
                 )
             }
-
-            AboutListRow(
-                title = lsString(R.string.about_contact_title),
-                subtitle = lsString(R.string.about_contact_sub),
-                icon = Icons.Outlined.Email,
-                accentTint = MaterialTheme.colorScheme.primary,
-                useNeutralSurface = true,
-                singleLineSubtitle = true,
-                onClick = { openSbfSupportEmail(context, versionLine(context)) }
-            )
+            HorizontalDivider(color = lsColors.borderSubtle.copy(alpha = 0.5f), thickness = 0.6.dp)
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -509,9 +561,10 @@ private fun AboutActionTile(
     val shape = RoundedCornerShape(10.dp)
     Row(
         modifier = modifier
+            .heightIn(min = 42.dp)
             .clip(shape)
             .background(lsColors.textPrimary.copy(alpha = 0.05f))
-            .border(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.24f), shape)
+            .border(0.6.dp, lsColors.borderSubtle.copy(alpha = 0.7f), shape)
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -521,22 +574,22 @@ private fun AboutActionTile(
             imageVector = icon,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(15.dp)
+            modifier = Modifier.size(16.dp)
         )
         Spacer(modifier = Modifier.width(6.dp))
-        var labelSizeSp by remember(text) { mutableFloatStateOf(11.5f) }
+        var labelSizeSp by remember(text) { mutableFloatStateOf(12f) }
         Text(
             text = text,
             fontSize = labelSizeSp.sp,
-            lineHeight = 15.sp,
+            lineHeight = 16.sp,
             fontWeight = FontWeight.SemiBold,
             color = lsColors.textPrimary,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
             onTextLayout = { result ->
-                if ((result.didOverflowWidth || result.hasVisualOverflow) && labelSizeSp > 9.5f) {
-                    labelSizeSp = (labelSizeSp - 0.5f).coerceAtLeast(9.5f)
+                if ((result.didOverflowWidth || result.hasVisualOverflow) && labelSizeSp > 10f) {
+                    labelSizeSp = (labelSizeSp - 0.5f).coerceAtLeast(10f)
                 }
             }
         )
@@ -549,22 +602,18 @@ private fun AboutListRow(
     subtitle: String,
     icon: ImageVector,
     accentTint: Color,
-    useNeutralSurface: Boolean = true,
     singleLineSubtitle: Boolean = false,
     onClick: () -> Unit
 ) {
     val lsColors = LightspeedStyle.colors
-    val shape = RoundedCornerShape(10.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(if (useNeutralSurface) lsColors.textPrimary.copy(alpha = 0.05f) else accentTint.copy(alpha = 0.09f))
-            .border(0.8.dp, accentTint.copy(alpha = if (useNeutralSurface) 0.22f else 0.30f), shape)
+            .heightIn(min = 46.dp)
             .clickable { onClick() }
-            .padding(horizontal = 11.dp, vertical = 9.dp),
+            .padding(horizontal = 4.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(9.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Icon(
             imageVector = icon,
@@ -575,30 +624,31 @@ private fun AboutListRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = lsColors.textPrimary
             )
             if (singleLineSubtitle) {
-                var subFontSp by remember(subtitle) { mutableFloatStateOf(10.5f) }
+                var subFontSp by remember(subtitle) { mutableFloatStateOf(11.5f) }
                 Text(
                     text = subtitle,
                     fontSize = subFontSp.sp,
-                    lineHeight = 14.sp,
+                    lineHeight = 15.sp,
                     color = lsColors.textSecondary,
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                     onTextLayout = { result ->
-                        if ((result.didOverflowWidth || result.hasVisualOverflow) && subFontSp > 8.8f) {
-                            subFontSp = (subFontSp - 0.4f).coerceAtLeast(8.8f)
+                        if ((result.didOverflowWidth || result.hasVisualOverflow) && subFontSp > 9.5f) {
+                            subFontSp = (subFontSp - 0.4f).coerceAtLeast(9.5f)
                         }
                     }
                 )
             } else {
                 Text(
                     text = subtitle,
-                    fontSize = 10.5.sp,
+                    fontSize = 11.5.sp,
+                    lineHeight = 15.sp,
                     color = lsColors.textSecondary
                 )
             }

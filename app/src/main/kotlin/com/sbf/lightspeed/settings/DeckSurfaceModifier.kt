@@ -259,7 +259,9 @@ fun DeckGlassCardSurface(
     val isBlurAvailable = (useLightweightHudBlur && CentralCommandBackdropBlur.backdropBitmap != null) ||
         (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             (CentralCommandActivity.isCrossWindowBlurActive || CentralCommandBackdropBlur.backdropBitmap != null))
-    val shape = shapeOverride ?: RoundedCornerShape(snapshot.cornerRadiusDp.dp)
+    val shape = remember(shapeOverride, snapshot.cornerRadiusDp) {
+        shapeOverride ?: RoundedCornerShape(snapshot.cornerRadiusDp.dp)
+    }
     val dialogWindow = (view.parent as? DialogWindowProvider)?.window
 
     DisposableEffect(dialogWindow) {
@@ -273,9 +275,16 @@ fun DeckGlassCardSurface(
         }
     }
 
-    // Hardware window blur for modal dialog windows & standalone overlay decks
-    SideEffect {
-        val currentDialogWindow = (view.parent as? DialogWindowProvider)?.window
+    // Hardware window blur for modal dialog windows & standalone overlay decks.
+    // Keyed via LaunchedEffect so scrolling or unrelated recompositions never mutate WindowManager attributes.
+    LaunchedEffect(
+        dialogWindow,
+        snapshot.dimAmount,
+        snapshot.windowBlurRadiusPx,
+        blurMode,
+        useLightweightHudBlur
+    ) {
+        val currentDialogWindow = dialogWindow ?: (view.parent as? DialogWindowProvider)?.window
         currentDialogWindow?.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
         BackdropBlurModeManager.applyWindowDimAmount(currentDialogWindow, snapshot.dimAmount)
         val effectiveWindowBlurPx = if (useLightweightHudBlur) {
@@ -669,3 +678,59 @@ fun Modifier.verticalScrollWithEdgeFade(
         bottomFeatherDp = bottomFeatherDp
     )
     .verticalScroll(state = state, enabled = enabled)
+
+/**
+ * Zero-offscreen edge feathering for high-throughput `LazyColumn` lists (Central Command tabs).
+ * Avoids `CompositingStrategy.Offscreen` FBO allocations and per-pixel `layoutInfo` scans during
+ * fling frames by drawing a cached substrate-tinted top/bottom feather driven only by boolean
+ * boundary states (`canScrollBackward` / `canScrollForward`).
+ */
+@Composable
+fun Modifier.verticalLazyEdgeFade(
+    listState: LazyListState,
+    topFeatherDp: Dp = 14.dp,
+    bottomFeatherDp: Dp = 16.dp
+): Modifier {
+    val optical = LocalDeckTheme.current.resolveOpticalColors()
+    val edgeColor = remember(optical.panelColor) { optical.panelColor.copy(alpha = 0.72f) }
+    val showTop by remember(listState) {
+        androidx.compose.runtime.derivedStateOf { listState.canScrollBackward }
+    }
+    val showBottom by remember(listState) {
+        androidx.compose.runtime.derivedStateOf { listState.canScrollForward }
+    }
+    return this.drawWithCache {
+        val topPx = minOf(topFeatherDp.toPx(), size.height * 0.25f)
+        val botPx = minOf(bottomFeatherDp.toPx(), size.height * 0.25f)
+        val topBrush = Brush.verticalGradient(
+            0.0f to edgeColor,
+            1.0f to Color.Transparent,
+            startY = 0f,
+            endY = topPx.coerceAtLeast(1f)
+        )
+        val botStartY = (size.height - botPx).coerceAtLeast(0f)
+        val bottomBrush = Brush.verticalGradient(
+            0.0f to Color.Transparent,
+            1.0f to edgeColor,
+            startY = botStartY,
+            endY = size.height.coerceAtLeast(botStartY + 1f)
+        )
+        onDrawWithContent {
+            drawContent()
+            if (showTop && topPx > 2f) {
+                drawRect(
+                    brush = topBrush,
+                    topLeft = Offset.Zero,
+                    size = Size(size.width, topPx)
+                )
+            }
+            if (showBottom && botPx > 2f) {
+                drawRect(
+                    brush = bottomBrush,
+                    topLeft = Offset(0f, botStartY),
+                    size = Size(size.width, botPx)
+                )
+            }
+        }
+    }
+}

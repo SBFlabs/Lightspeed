@@ -22,9 +22,7 @@ object LightspeedBackupEngine {
     private val MANUAL_OVERRIDE_ALIAS_REGEX = Regex("^(space_pod_[0-9]+|custom_list_[A-Za-z0-9_\\-]+|folder_widget_[0-9]+)$")
 
     private val TRANSIENT_KEYS = setOf(
-        LightspeedPreferences.KEY_LAST_ACTIVE_SET_INDEX,
-        LightspeedPreferences.KEY_LAST_ACTIVE_SET_INDEX_LEFT,
-        LightspeedPreferences.KEY_LAST_ACTIVE_SET_INDEX_RIGHT,
+        LightspeedPreferences.KEY_BATTERY_LAST_LEVEL_PCT,
         LightspeedPreferences.KEY_SIDEBAR_LEFT_PREVIEW,
         LightspeedPreferences.KEY_SIDEBAR_RIGHT_PREVIEW,
         LightspeedPreferences.KEY_STATUSBAR_PREVIEW,
@@ -38,6 +36,22 @@ object LightspeedBackupEngine {
         "pref_infinity_failed_attempts",
         "pref_infinity_lockout_timestamp",
         "pref_infinity_last_version_code",
+        "pref_infinity_trial_start_ms",
+        "pref_infinity_trial_last_seen_ms",
+        "pref_infinity_trial_used",
+        LightspeedPreferences.KEY_SAF_SYNC_ENABLED,
+        LightspeedPreferences.KEY_SAF_SYNC_TREE_URI,
+        LightspeedPreferences.KEY_SAF_SYNC_LAST_TS,
+        LightspeedPreferences.KEY_SAF_SYNC_LAST_STATUS,
+        LightspeedPreferences.KEY_SAF_SYNC_DEVICE_ID,
+        LightspeedPreferences.KEY_SAF_SYNC_NOTES_ENABLED,
+        LightspeedPreferences.KEY_SAF_SYNC_ACTIONS_ENABLED,
+        LightspeedPreferences.KEY_SAF_SYNC_SCREENTIME_ENABLED,
+        LightspeedPreferences.KEY_SAF_SYNC_VAULT_ENABLED,
+        LightspeedPreferences.KEY_SAF_SCREENTIME_UPDATED_AT,
+        LightspeedPreferences.KEY_SCREEN_TIME_LOCAL_IGNORED_PACKAGES,
+        LightspeedPreferences.KEY_LIVE_SYNC_CARD_COLLAPSED,
+        LightspeedPreferences.KEY_LIVE_SYNC_CARD_AT_BOTTOM,
         LightspeedPreferences.KEY_STEALTH_CLOAK_TOKEN,
         LightspeedPreferences.KEY_CLOAK_SHIZUKU_TOGGLE_TOKEN,
         LightspeedPreferences.KEY_ALLOW_EXTERNAL_AUTOMATION,
@@ -303,6 +317,14 @@ object LightspeedBackupEngine {
                     importedCount++
                     continue
                 }
+                if (key == LightspeedPreferences.KEY_BATTERY_CYCLE_SOURCE) {
+                    val rawSrc = value.toString().trim()
+                    if (rawSrc in setOf("auto", "system", "lightspeed")) {
+                        editor.putString(key, rawSrc)
+                        importedCount++
+                    }
+                    continue
+                }
                 if (key == LightspeedPreferences.KEY_SCREEN_TIME_WEEK_CYCLE_MODE) {
                     val rawMode = value.toString().trim()
                     val validModes = setOf(
@@ -388,7 +410,7 @@ object LightspeedBackupEngine {
                     is Number -> {
                         if (existingVal is Float || value is Double || key.startsWith(LightspeedPreferences.KEY_PER_APP_VOLUME_PREFIX) || key == LightspeedPreferences.KEY_BACK_TAP_THRESHOLD || key.contains("threshold") || key.contains("scale") || key.contains("friction") || key.contains("sensitivity") || key.contains("velocity")) {
                             editor.putFloat(key, value.toFloat())
-                        } else if (existingVal is Long || key.endsWith("_time") || key.endsWith("_timestamp")) {
+                        } else if (existingVal is Long || key.endsWith("_time") || key.endsWith("_timestamp") || key == LightspeedPreferences.KEY_BATTERY_TRACKED_MILLICYCLES) {
                             editor.putLong(key, value.toLong())
                         } else {
                             editor.putInt(key, value.toInt())
@@ -404,7 +426,7 @@ object LightspeedBackupEngine {
                         } else if (existingVal is Int || key.startsWith("pref_hardware_") || key.startsWith("pref_sidebar_") || key.startsWith("pref_statusbar_") || key.startsWith("pref_bottom_statusbar_") || key.startsWith("pref_notch_") || key.startsWith("pref_horizon_rail_") || key.startsWith("last_active_set_index") || key == LightspeedPreferences.KEY_REFUELING_WIDGET_ID || key == LightspeedPreferences.KEY_CAPSULE_WIDGET_ID || key == LightspeedPreferences.KEY_REFUELING_STACK_LAST_PAGE || key == LightspeedPreferences.KEY_REFUELING_GRID_GAP_DP || key.startsWith("widget_width_pct_") || key.startsWith("widget_height_") || key == LightspeedPreferences.KEY_MEDIA_SKIP_SECONDS || key == LightspeedPreferences.KEY_MEDIA_SKIP_FORWARD_SECONDS || key == LightspeedPreferences.KEY_MEDIA_SKIP_BACKWARD_SECONDS || key == LightspeedPreferences.KEY_CHARGE_LIMIT_PERCENTAGE) {
                             val intVal = value.toIntOrNull()
                             if (intVal != null) editor.putInt(key, intVal) else editor.putString(key, value)
-                        } else if (existingVal is Long || key.endsWith("_time") || key.endsWith("_timestamp")) {
+                        } else if (existingVal is Long || key.endsWith("_time") || key.endsWith("_timestamp") || key == LightspeedPreferences.KEY_BATTERY_TRACKED_MILLICYCLES) {
                             val longVal = value.toLongOrNull()
                             if (longVal != null) editor.putLong(key, longVal) else editor.putString(key, value)
                         } else {
@@ -437,6 +459,9 @@ object LightspeedBackupEngine {
 
             if (settingsObject.isNull(LightspeedPreferences.KEY_DECK_STYLE)) {
                 editor.remove(LightspeedPreferences.KEY_DECK_STYLE)
+            }
+            if (settingsObject.isNull(LightspeedPreferences.KEY_GRAVITY_HUD_STYLE)) {
+                editor.remove(LightspeedPreferences.KEY_GRAVITY_HUD_STYLE)
             }
 
             val success = editor.commit()

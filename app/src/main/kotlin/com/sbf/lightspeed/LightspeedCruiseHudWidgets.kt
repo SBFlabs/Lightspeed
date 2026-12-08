@@ -97,7 +97,8 @@ internal fun LightspeedCruiseOverlay.computeHudSlotBounds() {
     val isLandscape = w > h
     val isTablet = (minOf(w, h) / dp) >= 600f
     val cat = cachedCategories.getOrNull(activeCatIndex)
-    val catId = cat?.id ?: "comm"
+    val isOverscrollVirtualSlot = topSlotArmed || cat?.id == "launcher_settings_virtual_id"
+    val catId = if (isOverscrollVirtualSlot) "launcher_settings_virtual_id" else (cat?.id ?: "comm")
     cachedHudBoundCatId = catId
     cachedHudBoundLayer = currentLayer
     cachedHudBoundEditMode = isHudEditMode
@@ -323,19 +324,26 @@ internal fun LightspeedCruiseOverlay.handleSingleHudCardTap(
                 val scopeHit = hudChipPrimaryRects[slotIndex]?.takeIf { !it.isEmpty }
                     ?: RectF(infoHit.left - 92f * cardDp, bounds.top, infoHit.left - 4f * cardDp, chipRowBottom)
                 val spanHit = hudChipSecondaryRects[slotIndex]?.takeIf { !it.isEmpty }
+                val deviceFilterHit = screenTimeDeviceFilterRects[slotIndex]?.takeIf { !it.isEmpty }
 
-                if (RectF(infoHit).apply { inset(-3f * cardDp, -4f * cardDp) }.contains(x, y)) {
+                if (RectF(infoHit).apply { inset(-2f * cardDp, -4f * cardDp) }.contains(x, y)) {
                     triggerHardwareHaptic(18, 90)
                     isScreenTimeInfoBubbleOpen = !isScreenTimeInfoBubbleOpen
                     invalidate()
                     return true
-                } else if (RectF(scopeHit).apply { inset(-3f * cardDp, -4f * cardDp) }.contains(x, y)) {
+                } else if (RectF(scopeHit).apply { inset(-2f * cardDp, -4f * cardDp) }.contains(x, y)) {
                     LightspeedCruiseHudPods.cycleTimeScope(context, catId, slotIndex)
                     triggerHardwareHaptic(16, 80)
                     invalidate()
                     return true
-                } else if (spanHit != null && RectF(spanHit).apply { inset(-3f * cardDp, -4f * cardDp) }.contains(x, y)) {
+                } else if (spanHit != null && RectF(spanHit).apply { inset(-2f * cardDp, -4f * cardDp) }.contains(x, y)) {
                     LightspeedCruiseHudPods.cycleTimeSpan(context, catId, slotIndex)
+                    triggerHardwareHaptic(16, 80)
+                    invalidate()
+                    return true
+                } else if (deviceFilterHit != null && RectF(deviceFilterHit).apply { inset(-2f * cardDp, -4f * cardDp) }.contains(x, y)) {
+                    LightspeedCruiseHudPods.cycleScreenTimeDeviceFilter(context)
+                    screenTimeAppsScrollOffset = 0f
                     triggerHardwareHaptic(16, 80)
                     invalidate()
                     return true
@@ -524,7 +532,7 @@ internal fun LightspeedCruiseOverlay.handleSingleHudCardTap(
                 val target = activeItem
                 if (target != null) {
                     triggerHardwareHaptic(22, 110)
-                    LightspeedCruiseHudPods.toggleAppFirewall(context, target.packageName, target.label)
+                    LightspeedCruiseHudPods.toggleAppFirewall(context, target.packageName, target.label) { invalidate() }
                     invalidate()
                 } else {
                     triggerHardwareHaptic(22, 110)
@@ -601,7 +609,8 @@ internal fun LightspeedCruiseOverlay.drawCategoryTopHudStrip(
     alphaFactor: Float = 1f
 ) {
     val cat = cachedCategories.getOrNull(activeCatIndex)
-    val catId = cat?.id ?: "comm"
+    val isOverscrollVirtualSlot = topSlotArmed || cat?.id == "launcher_settings_virtual_id"
+    val catId = if (isOverscrollVirtualSlot) "launcher_settings_virtual_id" else (cat?.id ?: "comm")
     val isLandscape = width > height
 
     if (cachedHudBoundCatId != catId ||

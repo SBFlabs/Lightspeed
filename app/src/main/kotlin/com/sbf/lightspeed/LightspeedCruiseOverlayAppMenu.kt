@@ -144,7 +144,7 @@ internal fun LightspeedCruiseOverlay.handlePinnedAppMenuTap(x: Float, y: Float) 
         }
         if (!pinnedMenuNetPillRect.isEmpty && pinnedMenuNetPillRect.contains(x, y)) {
             triggerHardwareHaptic(22, 110)
-            LightspeedCruiseHudPods.toggleAppFirewall(context, target.packageName, target.label)
+            LightspeedCruiseHudPods.toggleAppFirewall(context, target.packageName, target.label) { invalidate() }
             invalidate()
             return
         }
@@ -281,20 +281,46 @@ internal fun LightspeedCruiseOverlay.drawPinnedAppMenu(canvas: Canvas, paint: Pa
         icon.draw(canvas)
     }
 
+    val hygieneSnapshot = com.sbf.lightspeed.system.LightspeedAppHygiene.focusedSnapshot(
+        context = context,
+        packageName = target.packageName,
+        onAsyncLoaded = { postInvalidate() }
+    )
     val titleLeft = if (icon != null) bounds.left + padX + iconSz + 8f * dp else bounds.left + padX
     val maxTextW = (bounds.right - padX - titleLeft).coerceAtLeast(40f * dp)
 
     paint.style = Paint.Style.FILL
+    paint.typeface = android.graphics.Typeface.MONOSPACE
+    paint.textSize = 8.0f * dp
+    val sizeW = paint.measureText(hygieneSnapshot.sizeLabel) + 8f * dp
+    paint.textAlign = Paint.Align.RIGHT
+    paint.color = Color.argb(215, 215, 228, 248)
+    canvas.drawText(hygieneSnapshot.sizeLabel, bounds.right - padX, iconTop + 11f * dp, paint)
+
     paint.textAlign = Paint.Align.LEFT
     paint.typeface = overlayTypeface(isBold = true)
     paint.textSize = 12.5f * dp
     paint.color = Color.argb(250, 245, 248, 255)
-    canvas.drawText(ellipsizeMenuText(target.label, paint, maxTextW), titleLeft, iconTop + 12f * dp, paint)
+    canvas.drawText(ellipsizeMenuText(target.label, paint, (maxTextW - sizeW).coerceAtLeast(36f * dp)), titleLeft, iconTop + 12f * dp, paint)
 
+    val badgeUsedW = drawFocusedCulpritBadgesRight(
+        canvas = canvas,
+        badges = hygieneSnapshot.badges,
+        rightEdge = bounds.right - padX,
+        baselineY = iconTop + 23f * dp,
+        maxTotalW = (maxTextW * 0.56f).coerceAtLeast(0f),
+        alpha = 1f,
+        density = dp,
+        textPaint = paint,
+        boxPaint = highlightPaint
+    )
+
+    paint.style = Paint.Style.FILL
+    paint.textAlign = Paint.Align.LEFT
     paint.typeface = android.graphics.Typeface.MONOSPACE
     paint.textSize = 8.2f * dp
     paint.color = Color.argb(220, Color.red(tintColor), Color.green(tintColor), Color.blue(tintColor))
-    canvas.drawText(ellipsizeMenuText(target.packageName, paint, maxTextW), titleLeft, iconTop + 23f * dp, paint)
+    canvas.drawText(ellipsizeMenuText(target.packageName, paint, (maxTextW - badgeUsedW).coerceAtLeast(32f * dp)), titleLeft, iconTop + 23f * dp, paint)
 
     // Compact telemetry line: Privacy Score + Tappable NET/BLOCKED Pill + Tappable ALERTS Pill
     val score = telemetry.profile.score
@@ -345,21 +371,27 @@ internal fun LightspeedCruiseOverlay.drawPinnedAppMenu(canvas: Canvas, paint: Pa
     paint.color = Color.WHITE
     canvas.drawText("!", infoRect.centerX(), infoRect.centerY() - ((fmHead.descent + fmHead.ascent) / 2f), paint)
 
-    val netPillRect = LightspeedHudVectorIcons.drawVectorPill(
-        canvas = canvas,
-        left = infoRect.right + 5f * dp,
-        top = pillTop,
-        height = pillH,
-        label = netLabel,
-        iconKind = netKind,
-        pillColor = netColor,
-        bgAlpha = 48,
-        borderAlpha = 130,
-        textAlpha = 250,
-        density = dp,
-        textPaint = paint
-    )
-    pinnedMenuNetPillRect.set(netPillRect)
+    val alertStartLeft = if (LightspeedCruiseHudPods.isNetFirewallSupported()) {
+        val netPillRect = LightspeedHudVectorIcons.drawVectorPill(
+            canvas = canvas,
+            left = infoRect.right + 5f * dp,
+            top = pillTop,
+            height = pillH,
+            label = netLabel,
+            iconKind = netKind,
+            pillColor = netColor,
+            bgAlpha = 48,
+            borderAlpha = 130,
+            textAlpha = 250,
+            density = dp,
+            textPaint = paint
+        )
+        pinnedMenuNetPillRect.set(netPillRect)
+        netPillRect.right + 4f * dp
+    } else {
+        pinnedMenuNetPillRect.setEmpty()
+        infoRect.right + 5f * dp
+    }
 
     val alertLabel = com.sbf.lightspeed.system.lsString(R.string.app_menu_alerts_fmt, telemetry.alertCount)
     paint.typeface = overlayTypeface(isBold = true)
@@ -367,7 +399,7 @@ internal fun LightspeedCruiseOverlay.drawPinnedAppMenu(canvas: Canvas, paint: Pa
     val estAlertW = 19f * dp + paint.measureText(alertLabel)
     val alertRect = LightspeedHudVectorIcons.drawVectorPill(
         canvas = canvas,
-        left = (bounds.right - padX - estAlertW).coerceAtLeast(netPillRect.right + 4f * dp),
+        left = (bounds.right - padX - estAlertW).coerceAtLeast(alertStartLeft),
         top = pillTop,
         height = pillH,
         label = alertLabel,
@@ -386,7 +418,7 @@ internal fun LightspeedCruiseOverlay.drawPinnedAppMenu(canvas: Canvas, paint: Pa
     paint.typeface = android.graphics.Typeface.MONOSPACE
     paint.textSize = 7.6f * dp
     paint.color = Color.argb(215, 215, 228, 248)
-    if (alertRect.left - netPillRect.right > paint.measureText(scrnStr) + 8f * dp) {
+    if (alertRect.left - alertStartLeft > paint.measureText(scrnStr) + 8f * dp) {
         canvas.drawText(scrnStr, alertRect.left - 5f * dp, pillTop + pillH * 0.5f - ((fmHead.descent + fmHead.ascent) / 2f), paint)
     }
 

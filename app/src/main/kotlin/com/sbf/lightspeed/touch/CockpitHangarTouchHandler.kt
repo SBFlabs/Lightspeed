@@ -379,10 +379,17 @@ internal fun LightspeedCruiseOverlay.handleCockpitHangarTouch(event: MotionEvent
                 val ringApps = getAppsForActiveGear(activeGearSetIndex, activeHangarRing)
                 if (ringApps.isNotEmpty()) {
                     val step = 360f / ringApps.size
-                    val oldNotch = (((oldRot % 360f) + 360f) % 360f / step).toInt()
-                    val newNotch = (((newRot % 360f) + 360f) % 360f / step).toInt()
-                    if (oldNotch != newNotch) {
-                        triggerGearCogHaptic()
+                    val normRot = ((newRot % 360f) + 360f) % 360f
+                    val newNotch = (normRot / step).toInt().coerceIn(0, ringApps.size - 1)
+                    val prevNotch = lastTargetedIndex[activeHangarRing]
+                    if (newNotch != prevNotch) {
+                        val notchCenter = (newNotch + 0.5f) * step
+                        val distFromEdge = (step * 0.5f) - kotlin.math.abs(normRot - notchCenter)
+                        val hysteresisDeg = (step * 0.18f).coerceAtMost(8f)
+                        if (prevNotch !in ringApps.indices || distFromEdge >= hysteresisDeg) {
+                            lastTargetedIndex[activeHangarRing] = newNotch
+                            triggerGearCogHaptic()
+                        }
                     }
                 }
                 invalidate()
@@ -484,6 +491,7 @@ internal fun LightspeedCruiseOverlay.handleCockpitHangarTouch(event: MotionEvent
                         saveGearSetsOrder(isOpenedFromLeftFlank, setsList)
                         prefs.edit().putString("gear_set_${newId}_name", "SET ${setsList.size}").apply()
                         activeGearSetIndex = setsList.size - 1
+                        persistActiveGearSetIndex()
                         val newTotalRailW = (setsList.size + 1) * slotW
                         val newMaxScroll = (newTotalRailW - deckW).coerceAtLeast(0f)
                         hangarBayScrollOffset = -newMaxScroll

@@ -92,6 +92,7 @@ internal fun LightspeedCruiseOverlay.drawVitalsStorageTabContent(
     vitalsStorageAppInfoRects.clear()
     vitalsForceStopRects.clear()
     vitalsStorageJumpMarkers.clear()
+    vitalsStorageSdHealthInfoRect.setEmpty()
 
     // Row 1: Summary Total + [ALL | INT | SD] + Refresh [↻]
     val volRowTop = startTop + 4f * dp
@@ -316,10 +317,61 @@ internal fun LightspeedCruiseOverlay.drawVitalsStorageTabContent(
             } else {
                 "${ext.label} STATUS: $sdHealthTag"
             }
+            val badgeSize = 13f * dp
+            val badgeCx = stripRect.right - 7f * dp - badgeSize * 0.5f
+            val badgeCy = stripRect.top + 25f * dp
+            vitalsStorageSdHealthInfoRect.set(
+                badgeCx - badgeSize * 0.5f,
+                badgeCy - badgeSize * 0.5f,
+                badgeCx + badgeSize * 0.5f,
+                badgeCy + badgeSize * 0.5f
+            )
             textPaint.color = extColor
-            canvas.drawText(clipTextToWidth(sdText, stripRect.width() - 14f * dp), stripRect.left + 7f * dp, stripRect.top + 28f * dp, textPaint)
+            val maxSdW = (stripRect.width() - 14f * dp - badgeSize - 6f * dp).coerceAtLeast(40f * dp)
+            canvas.drawText(clipTextToWidth(sdText, maxSdW), stripRect.left + 7f * dp, stripRect.top + 28f * dp, textPaint)
+
+            highlightPaint.style = Paint.Style.FILL
+            highlightPaint.color = if (showVitalsSdHealthInfo) Color.argb(95, Color.red(extColor), Color.green(extColor), Color.blue(extColor))
+            else Color.argb(38, Color.red(extColor), Color.green(extColor), Color.blue(extColor))
+            canvas.drawCircle(badgeCx, badgeCy, badgeSize * 0.5f, highlightPaint)
+            highlightPaint.style = Paint.Style.STROKE
+            highlightPaint.strokeWidth = 0.8f * dp
+            highlightPaint.color = Color.argb(175, Color.red(extColor), Color.green(extColor), Color.blue(extColor))
+            canvas.drawCircle(badgeCx, badgeCy, badgeSize * 0.5f, highlightPaint)
+            textPaint.textAlign = Paint.Align.CENTER
+            textPaint.typeface = Typeface.DEFAULT_BOLD
+            textPaint.textSize = 8.5f * dp
+            textPaint.color = extColor
+            val fmBadge = textPaint.fontMetrics
+            canvas.drawText("!", badgeCx, badgeCy - ((fmBadge.descent + fmBadge.ascent) * 0.5f), textPaint)
+            textPaint.textAlign = Paint.Align.LEFT
         }
         curListTop += stripH + 6f * dp
+
+        if (ext != null && showVitalsSdHealthInfo) {
+            val infoH = 44f * dp
+            val infoBox = RectF(left + padX, curListTop, right - padX, curListTop + infoH)
+            highlightPaint.style = Paint.Style.FILL
+            highlightPaint.color = Color.argb(30, ar, ag, ab)
+            canvas.drawRoundRect(infoBox, 6f * dp, 6f * dp, highlightPaint)
+            highlightPaint.style = Paint.Style.STROKE
+            highlightPaint.strokeWidth = 0.75f * dp
+            highlightPaint.color = Color.argb(95, ar, ag, ab)
+            canvas.drawRoundRect(infoBox, 6f * dp, 6f * dp, highlightPaint)
+
+            textPaint.textAlign = Paint.Align.LEFT
+            textPaint.typeface = Typeface.DEFAULT_BOLD
+            textPaint.textSize = 8.4f * dp
+            textPaint.color = Color.argb(238, 232, 244, 255)
+            val line1 = "HEALTHY = mounted R/W · READ-ONLY = write-locked · CORRUPT = unmountable · CHECKING = scan"
+            canvas.drawText(clipTextToWidth(line1, infoBox.width() - 12f * dp), infoBox.left + 6f * dp, infoBox.top + 14f * dp, textPaint)
+            textPaint.typeface = Typeface.DEFAULT
+            textPaint.textSize = 8.0f * dp
+            textPaint.color = Color.argb(195, 200, 215, 235)
+            val line2 = "Read offline via StorageManager volumes + Environment mount state + StatFs capacity checks."
+            canvas.drawText(clipTextToWidth(line2, infoBox.width() - 12f * dp), infoBox.left + 6f * dp, infoBox.top + 29f * dp, textPaint)
+            curListTop += infoH + 6f * dp
+        }
     }
 
     // Unmistakable Live Scanning Progress Telemetry Strip
@@ -716,6 +768,16 @@ internal fun LightspeedCruiseOverlay.handleVitalsStorageTabTouch(x: Float, y: Fl
         applyStorageFilterAndSort(persistPrefs = true)
         invalidate()
         return true
+    }
+    if (!vitalsStorageSdHealthInfoRect.isEmpty) {
+        val sdDp = resources.displayMetrics.density
+        val hit = RectF(vitalsStorageSdHealthInfoRect).apply { inset(-6f * sdDp, -6f * sdDp) }
+        if (hit.contains(x, y)) {
+            triggerHardwareHaptic(16, 80)
+            showVitalsSdHealthInfo = !showVitalsSdHealthInfo
+            invalidate()
+            return true
+        }
     }
     if (!vitalsStoragePermBannerRect.isEmpty && vitalsStoragePermBannerRect.contains(x, y)) {
         triggerHardwareHaptic(20, 100)

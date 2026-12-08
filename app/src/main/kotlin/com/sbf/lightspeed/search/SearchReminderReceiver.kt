@@ -1,0 +1,352 @@
+package com.sbf.lightspeed.search
+
+import android.Manifest
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import com.sbf.lightspeed.R
+import com.sbf.lightspeed.system.logSwallowed
+import com.sbf.lightspeed.system.lsString
+import java.time.Instant
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.ZonedDateTime
+
+/**
+ * Local AlarmManager reminder receiver for Search Hub Actions.
+ * Uses fixed notification IDs per day-phase window so habit reminders replace rather than stack,
+ * auto-reschedules Daily/Weekly/Monthly/Yearly items after firing (with month-end & leap-day clamping),
+ * and re-arms active reminders on boot.
+ */
+class SearchReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val action = intent.action
+        if (action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            rearmAll(context)
+            return
+        }
+
+        val title = intent.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() } ?: return
+        val itemId = intent.getStringExtra(EXTRA_ITEM_ID).orEmpty()
+        val isDaily = intent.getBooleanExtra(EXTRA_IS_DAILY, false)
+        val recurrence = intent.getStringExtra(EXTRA_RECURRENCE)
+            ?.let { ActionRecurrenceMode.fromWire(it) }
+            ?: if (isDaily) ActionRecurrenceMode.DAILY else ActionRecurrenceMode.ONE_TIME
+        val dayPhase = HabitDayPhase.fromWire(intent.getStringExtra(EXTRA_DAY_PHASE))
+        val triggerAtMs = intent.getLongExtra(EXTRA_TRIGGER_MS, System.currentTimeMillis())
+        val id = intent.getIntExtra(
+            EXTRA_NOTIF_ID,
+            notificationIdFor(itemId, recurrence == ActionRecurrenceMode.DAILY, dayPhase)
+        )
+
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        ) {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            if (nm != null) {
+                val channel = NotificationChannel(
+                    CHANNEL_ID,
+                    lsString(R.string.search_task_channel_name),
+                    NotificationManager.IMPORTANCE_DEFAULT
+                )
+                nm.createNotificationChannel(channel)
+                val notif = NotificationCompat.Builder(context, CHANNEL_ID)
+                    .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                    .setContentTitle(lsString(R.string.search_task_reminder_notif_title))
+                    .setContentText(title)
+                    .setOnlyAlertOnce(true)
+                    .setAutoCancel(true)
+                    .build()
+                nm.notify(id, notif)
+            }
+        }
+
+        if (recurrence != ActionRecurrenceMode.ONE_TIME && itemId.isNotBlank()) {
+            rescheduleRecurringAfterFire(context, itemId, triggerAtMs)
+        }
+    }
+
+    private fun rescheduleRecurringAfterFire(context: Context, itemId: String, previousTriggerMs: Long) {
+        val nowMs = System.currentTimeMillis()
+        val items = ActionItemStore.load(context)
+        val target = items.firstOrNull {
+            it.id == itemId && it.effectiveRecurrence() != ActionRecurrenceMode.ONE_TIME
+        } ?: return
+        val mode = target.effectiveRecurrence()
+        val nextMs = nextOccurrenceMs(
+            mode = mode,
+            triggerAtMs = previousTriggerMs,
+            nowMs = nowMs,
+            anchorMonth = target.anchorMonth,
+            anchorDayOfMonth = target.anchorDayOfMonth
+        ) ?: return
+        val updated = items.map {
+            if (it.id == itemId) it.copy(reminderAtMs = nextMs, updatedAt = nowMs) else it
+        }
+        ActionItemStore.save(context, updated)
+        schedule(
+            context = context,
+            itemId = target.id,
+            title = target.title,
+            triggerAtMs = nextMs,
+            isDaily = (mode == ActionRecurrenceMode.DAILY),
+            dayPhase = target.dayPhase,
+            recurrence = mode,
+            anchorMonth = target.anchorMonth,
+            anchorDayOfMonth = target.anchorDayOfMonth
+        )
+    }
+
+    companion object {
+        private const val CHANNEL_ID = "search_hub_reminders"
+        private const val EXTRA_TITLE = "task_title"
+        private const val EXTRA_NOTIF_ID = "notif_id"
+        private const val EXTRA_ITEM_ID = "item_id"
+        private const val EXTRA_IS_DAILY = "is_daily"
+        private const val EXTRA_RECURRENCE = "recurrence"
+        private const val EXTRA_ANCHOR_MONTH = "anchor_month"
+        private const val EXTRA_ANCHOR_DOM = "anchor_dom"
+        private const val EXTRA_DAY_PHASE = "day_phase"
+        private const val EXTRA_TRIGGER_MS = "trigger_ms"
+
+        private const val NOTIF_ID_MORNING = 4101
+        private const val NOTIF_ID_AFTERNOON = 4102
+        private const val NOTIF_ID_NIGHT = 4103
+        private const val NOTIF_ID_ANYTIME = 4104
+
+        /** Fixed notification ID per day-phase window for daily habits; item hash for other items. */
+        fun notificationIdFor(itemId: String, isDaily: Boolean, dayPhase: HabitDayPhase): Int {
+            if (!isDaily) return itemId.hashCode()
+            return when (dayPhase) {
+                HabitDayPhase.MORNING -> NOTIF_ID_MORNING
+                HabitDayPhase.AFTERNOON -> NOTIF_ID_AFTERNOON
+                HabitDayPhase.NIGHT -> NOTIF_ID_NIGHT
+                HabitDayPhase.ANYTIME -> NOTIF_ID_ANYTIME
+            }
+        }
+
+        /** Advances [triggerAtMs] in whole local calendar days until strictly after [nowMs]. */
+        fun nextDailyTriggerMs(
+            triggerAtMs: Long,
+            nowMs: Long,
+            zoneId: ZoneId = ZoneId.systemDefault()
+        ): Long = nextOccurrenceMs(ActionRecurrenceMode.DAILY, triggerAtMs, nowMs, zoneId = zoneId) ?: triggerAtMs
+
+        /**
+         * Pure JVM next-occurrence calculator for Daily, Weekly, Monthly, and Yearly reminders.
+         * Handles month-end clamping (e.g. Jan 31 -> Feb 28/29 -> Mar 31) and leap-day clamping
+         * (e.g. Feb 29 -> Feb 28 in non-leap years -> Feb 29 in leap years) cleanly.
+         */
+        fun nextOccurrenceMs(
+            mode: ActionRecurrenceMode,
+            triggerAtMs: Long,
+            nowMs: Long,
+            anchorMonth: Int? = null,
+            anchorDayOfMonth: Int? = null,
+            zoneId: ZoneId = ZoneId.systemDefault()
+        ): Long? {
+            if (mode == ActionRecurrenceMode.ONE_TIME) return null
+            val baseZdt = ZonedDateTime.ofInstant(Instant.ofEpochMilli(triggerAtMs), zoneId)
+            val nowZdt = ZonedDateTime.ofInstant(Instant.ofEpochMilli(nowMs), zoneId)
+            val resultZdt = when (mode) {
+                ActionRecurrenceMode.ONE_TIME -> return null
+                ActionRecurrenceMode.DAILY -> {
+                    var zdt = baseZdt
+                    if (!zdt.isAfter(nowZdt)) {
+                        val daysDiff = java.time.temporal.ChronoUnit.DAYS
+                            .between(zdt.toLocalDate(), nowZdt.toLocalDate())
+                            .coerceAtLeast(0L)
+                        zdt = zdt.plusDays(daysDiff)
+                        while (!zdt.isAfter(nowZdt)) {
+                            zdt = zdt.plusDays(1)
+                        }
+                    }
+                    zdt
+                }
+                ActionRecurrenceMode.WEEKLY -> {
+                    var zdt = baseZdt
+                    if (!zdt.isAfter(nowZdt)) {
+                        val weeksDiff = java.time.temporal.ChronoUnit.WEEKS
+                            .between(zdt.toLocalDate(), nowZdt.toLocalDate())
+                            .coerceAtLeast(0L)
+                        zdt = zdt.plusWeeks(weeksDiff)
+                        while (!zdt.isAfter(nowZdt)) {
+                            zdt = zdt.plusWeeks(1)
+                        }
+                    }
+                    zdt
+                }
+                ActionRecurrenceMode.MONTHLY -> {
+                    val targetDom = (anchorDayOfMonth ?: baseZdt.dayOfMonth).coerceIn(1, 31)
+                    var ym = YearMonth.from(baseZdt)
+                    var candidate = baseZdt.withDayOfMonth(targetDom.coerceAtMost(ym.lengthOfMonth()))
+                    while (!candidate.isAfter(nowZdt)) {
+                        ym = ym.plusMonths(1)
+                        val clampedDom = targetDom.coerceAtMost(ym.lengthOfMonth())
+                        candidate = ZonedDateTime.of(
+                            ym.atDay(clampedDom),
+                            baseZdt.toLocalTime(),
+                            zoneId
+                        )
+                    }
+                    candidate
+                }
+                ActionRecurrenceMode.YEARLY -> {
+                    val targetMonth = (anchorMonth ?: baseZdt.monthValue).coerceIn(1, 12)
+                    val targetDom = (anchorDayOfMonth ?: baseZdt.dayOfMonth).coerceIn(1, 31)
+                    var year = baseZdt.year
+                    var ym = YearMonth.of(year, targetMonth)
+                    var candidate = ZonedDateTime.of(
+                        ym.atDay(targetDom.coerceAtMost(ym.lengthOfMonth())),
+                        baseZdt.toLocalTime(),
+                        zoneId
+                    )
+                    while (!candidate.isAfter(nowZdt)) {
+                        year += 1
+                        ym = YearMonth.of(year, targetMonth)
+                        candidate = ZonedDateTime.of(
+                            ym.atDay(targetDom.coerceAtMost(ym.lengthOfMonth())),
+                            baseZdt.toLocalTime(),
+                            zoneId
+                        )
+                    }
+                    candidate
+                }
+            }
+            return resultZdt.toInstant().toEpochMilli()
+        }
+
+        fun schedule(
+            context: Context,
+            itemId: String,
+            title: String,
+            triggerAtMs: Long,
+            isDaily: Boolean = false,
+            dayPhase: HabitDayPhase = HabitDayPhase.ANYTIME,
+            recurrence: ActionRecurrenceMode = if (isDaily) ActionRecurrenceMode.DAILY else ActionRecurrenceMode.ONE_TIME,
+            anchorMonth: Int? = null,
+            anchorDayOfMonth: Int? = null
+        ) {
+            val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val pi = pendingIntent(
+                context = context,
+                itemId = itemId,
+                title = title,
+                triggerAtMs = triggerAtMs,
+                isDaily = (recurrence == ActionRecurrenceMode.DAILY),
+                dayPhase = dayPhase,
+                recurrence = recurrence,
+                anchorMonth = anchorMonth,
+                anchorDayOfMonth = anchorDayOfMonth
+            )
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && am.canScheduleExactAlarms()) {
+                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi)
+                } else {
+                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi)
+                }
+            } catch (e: Exception) {
+                logSwallowed("SearchReminderReceiver", "schedule", e)
+            }
+        }
+
+        fun cancel(context: Context, itemId: String) {
+            val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            am.cancel(pendingIntent(context, itemId, "", 0L, isDaily = false, dayPhase = HabitDayPhase.ANYTIME))
+        }
+
+        fun rearmAll(context: Context, nowMs: Long = System.currentTimeMillis()) {
+            val items = ActionItemStore.load(context)
+            if (items.isEmpty()) return
+            var changed = false
+            val updated = items.map { item ->
+                val rem = item.reminderAtMs ?: return@map item
+                val mode = item.effectiveRecurrence()
+                if (mode != ActionRecurrenceMode.ONE_TIME) {
+                    val nextMs = if (rem > nowMs) {
+                        rem
+                    } else {
+                        nextOccurrenceMs(
+                            mode = mode,
+                            triggerAtMs = rem,
+                            nowMs = nowMs,
+                            anchorMonth = item.anchorMonth,
+                            anchorDayOfMonth = item.anchorDayOfMonth
+                        ) ?: rem
+                    }
+                    schedule(
+                        context = context,
+                        itemId = item.id,
+                        title = item.title,
+                        triggerAtMs = nextMs,
+                        isDaily = (mode == ActionRecurrenceMode.DAILY),
+                        dayPhase = item.dayPhase,
+                        recurrence = mode,
+                        anchorMonth = item.anchorMonth,
+                        anchorDayOfMonth = item.anchorDayOfMonth
+                    )
+                    if (nextMs != rem) {
+                        changed = true
+                        item.copy(reminderAtMs = nextMs)
+                    } else {
+                        item
+                    }
+                } else if (rem > nowMs) {
+                    schedule(
+                        context = context,
+                        itemId = item.id,
+                        title = item.title,
+                        triggerAtMs = rem,
+                        isDaily = false,
+                        dayPhase = item.dayPhase,
+                        recurrence = ActionRecurrenceMode.ONE_TIME
+                    )
+                    item
+                } else {
+                    item
+                }
+            }
+            if (changed) {
+                ActionItemStore.save(context, updated)
+            }
+        }
+
+        private fun pendingIntent(
+            context: Context,
+            itemId: String,
+            title: String,
+            triggerAtMs: Long,
+            isDaily: Boolean,
+            dayPhase: HabitDayPhase,
+            recurrence: ActionRecurrenceMode = if (isDaily) ActionRecurrenceMode.DAILY else ActionRecurrenceMode.ONE_TIME,
+            anchorMonth: Int? = null,
+            anchorDayOfMonth: Int? = null
+        ): PendingIntent {
+            val code = itemId.hashCode()
+            val notifId = notificationIdFor(itemId, recurrence == ActionRecurrenceMode.DAILY, dayPhase)
+            val intent = Intent(context, SearchReminderReceiver::class.java)
+                .putExtra(EXTRA_TITLE, title)
+                .putExtra(EXTRA_ITEM_ID, itemId)
+                .putExtra(EXTRA_IS_DAILY, recurrence == ActionRecurrenceMode.DAILY)
+                .putExtra(EXTRA_RECURRENCE, recurrence.wire)
+                .putExtra(EXTRA_DAY_PHASE, dayPhase.wire)
+                .putExtra(EXTRA_TRIGGER_MS, triggerAtMs)
+                .putExtra(EXTRA_NOTIF_ID, notifId)
+                .apply {
+                    if (anchorMonth != null) putExtra(EXTRA_ANCHOR_MONTH, anchorMonth)
+                    if (anchorDayOfMonth != null) putExtra(EXTRA_ANCHOR_DOM, anchorDayOfMonth)
+                }
+            return PendingIntent.getBroadcast(
+                context, code, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+    }
+}

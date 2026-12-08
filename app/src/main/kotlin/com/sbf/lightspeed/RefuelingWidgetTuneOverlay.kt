@@ -4,6 +4,7 @@ import com.sbf.lightspeed.settings.verticalScrollWithEdgeFade
 
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -87,7 +88,9 @@ fun RefuelingWidgetTunePanel(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    BackHandler(onBack = onDismiss)
+    if (LocalOnBackPressedDispatcherOwner.current != null) {
+        BackHandler(onBack = onDismiss)
+    }
 
     val activeSnapshot = LocalDeckTheme.current
     val shape = RoundedCornerShape(activeSnapshot.cornerRadiusDp.dp)

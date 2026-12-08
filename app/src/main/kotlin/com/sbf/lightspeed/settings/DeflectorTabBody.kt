@@ -204,7 +204,9 @@ fun DeflectorTabBody(
     } else {
         val configuration = LocalConfiguration.current
         val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-        val landscapeMode = prefs.getString(LightspeedPreferences.KEY_DEFLECTOR_LANDSCAPE_MODE, LightspeedPreferences.DEFLECTOR_LANDSCAPE_MODE_CUSTOM) ?: LightspeedPreferences.DEFLECTOR_LANDSCAPE_MODE_CUSTOM
+        val landscapeMode = remember(prefsChangeTrigger) {
+            prefs.getString(LightspeedPreferences.KEY_DEFLECTOR_LANDSCAPE_MODE, LightspeedPreferences.DEFLECTOR_LANDSCAPE_MODE_CUSTOM) ?: LightspeedPreferences.DEFLECTOR_LANDSCAPE_MODE_CUSTOM
+        }
         val isCustomLandscape = isLandscape && (landscapeMode == LightspeedPreferences.DEFLECTOR_LANDSCAPE_MODE_CUSTOM)
 
         val sidebarPrefKey = if (isLeft) "pref_sidebar_left_" else "pref_sidebar_"
@@ -243,7 +245,9 @@ fun DeflectorTabBody(
             }
         }
 
-        val isDismissedEdgeCard = prefs.getBoolean(LightspeedPreferences.KEY_DISMISS_EDGE_CONFLICT_CARD, false)
+        val isDismissedEdgeCard = remember(prefsChangeTrigger) {
+            prefs.getBoolean(LightspeedPreferences.KEY_DISMISS_EDGE_CONFLICT_CARD, false)
+        }
         var isEdgeNoticeDemoted by remember { mutableStateOf(isDismissedEdgeCard) }
         val showEdgeSovereigntyNotice = !isNativeInsetsZeroed
         val expStates = remember(
@@ -323,12 +327,19 @@ fun DeflectorTabBody(
             )
         }
 
+        val unifiedUiState = rememberDeflectorUnifiedUiState(
+            isLeft = isLeft,
+            context = context,
+            prefs = prefs,
+            customVectors = customVectors
+        )
+
         LazyColumn(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .verticalEdgeFade(listState),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .verticalLazyEdgeFade(listState),
+            verticalArrangement = Arrangement.Top,
             contentPadding = PaddingValues(bottom = 20.dp)
         ) {
             item(key = "${secPrefix}deflector_master", contentType = "master_card") {
@@ -361,6 +372,7 @@ fun DeflectorTabBody(
                     prefs = prefs,
                     onRefreshNeeded = onRefreshNeeded
                 )
+                Spacer(modifier = Modifier.height(10.dp))
             }
 
             if (showEdgeSovereigntyNotice && !isEdgeNoticeDemoted) {
@@ -387,6 +399,7 @@ fun DeflectorTabBody(
                         },
                         onOpenOverrides = { showOverridesDeck = true }
                     )
+                    Spacer(modifier = Modifier.height(10.dp))
                 }
             }
 
@@ -406,6 +419,7 @@ fun DeflectorTabBody(
                     },
                     onInfoClick = { showUnifyInfoDialog = true }
                 )
+                Spacer(modifier = Modifier.height(10.dp))
             }
 
             renderDeflectorOrderedSections(
@@ -440,6 +454,7 @@ fun DeflectorTabBody(
                 onSubTrackpadChange = { currentSubTrackpad = it },
                 onPinSection = handlePinSection,
                 exp = expStates,
+                unifiedUiState = unifiedUiState,
                 onMooringConfirm = { pendingMooringConfirm = it },
                 onRefreshNeeded = onRefreshNeeded
             )

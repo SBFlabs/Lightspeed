@@ -9,9 +9,9 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Style
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +57,8 @@ private fun triggerHudStyleLivePreview(
             Quad("SCROLL SCRUB", "▲ SCROLL UP", 1, 1)
         currentRawValue.contains("media") ->
             Quad("MEDIA TIMELINE", "01:42 / 03:50", 45, 100)
+        currentRawValue.contains("gravity") || currentRawValue.contains("rotate") ->
+            Quad("SYNTHETIC GRAVITY", "360° GYRO SENSOR", 3, 4)
         else ->
             Quad("MEDIA VOLUME", "72%", 72, 100)
     }
@@ -117,6 +119,10 @@ fun GestureHudStyleDropdown(
                 "signature_kinetic_thruster" to lsString(R.string.hud_full_thruster),
                 "signature_thruster_shade" to lsString(R.string.hud_full_thruster_shade)
             )
+            currentRawValue.contains("gravity") || currentRawValue.contains("rotate") -> listOf(
+                "signature_gravity_gyro" to lsString(R.string.hud_full_gravity_gyro),
+                "signature_gravity_shade" to lsString(R.string.hud_full_gravity_shade)
+            )
             else -> listOf(
                 "signature_sonic_eq" to lsString(R.string.hud_full_sonic_eq),
                 "signature_sonic_shade" to lsString(R.string.hud_full_sonic_shade)
@@ -174,6 +180,8 @@ fun GestureHudStyleDropdown(
             "signature_chrono_shade" -> lsString(R.string.hud_name_chrono_shade)
             "signature_kinetic_thruster" -> lsString(R.string.hud_name_thruster)
             "signature_thruster_shade" -> lsString(R.string.hud_name_thruster_shade)
+            "signature_gravity_gyro" -> lsString(R.string.hud_name_gravity_gyro)
+            "signature_gravity_shade" -> lsString(R.string.hud_name_gravity_shade)
             "modern_symbol_pill" -> lsString(R.string.hud_name_symbol_pill)
             "modern_floating_orb" -> lsString(R.string.hud_name_symbol_orb)
             "modern_slim_slider" -> lsString(R.string.hud_name_glass_slider)
@@ -186,7 +194,7 @@ fun GestureHudStyleDropdown(
         }
         DeckSubChip(
             text = "$hudName ▾",
-            icon = Icons.Default.Palette,
+            icon = Icons.Default.Style,
             isActive = true,
             snapshot = activeSnapshot,
             onClick = {

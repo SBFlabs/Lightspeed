@@ -41,6 +41,8 @@ import com.sbf.lightspeed.ui.theme.LocalDeckTheme
  * and contextual micro-controls for gestures across the avionics deck.
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
+val LocalGesturePickerLauncher = staticCompositionLocalOf<((Intent, () -> Unit) -> Unit)?> { null }
+
 @Composable
 fun GestureMappingRow(
     context: Context,
@@ -71,13 +73,16 @@ fun GestureMappingRow(
     var currentRawValue by remember { mutableStateOf(prefs.getString(key, defaultAction) ?: defaultAction) }
     var showScrubMenu by remember { mutableStateOf(false) }
 
-    val pickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            currentRawValue = prefs.getString(key, defaultAction) ?: defaultAction
+    val sharedPickerLauncher = LocalGesturePickerLauncher.current
+    val fallbackPickerLauncher = if (sharedPickerLauncher == null) {
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.StartActivityForResult()
+        ) { result ->
+            if (result.resultCode == Activity.RESULT_OK) {
+                currentRawValue = prefs.getString(key, defaultAction) ?: defaultAction
+            }
         }
-    }
+    } else null
 
     val localeState = LightspeedLocaleEngine.state
     val cachedLabel by remember(currentRawValue, labelCache) {
@@ -117,6 +122,7 @@ fun GestureMappingRow(
             direction == ArrowDirection.SCRUB_RIGHT
 
     val isMethodAction = ActionMethods.isMethodAction(currentRawValue)
+    val isSearchHubAction = com.sbf.lightspeed.search.SearchHubTarget.isSearchHubToken(currentRawValue)
 
     val hasControls = showMediaQuickAccess ||
             showToolsQuickAccess ||
@@ -124,11 +130,13 @@ fun GestureMappingRow(
             isHold ||
             isOrientationAction ||
             isMethodAction ||
+            isSearchHubAction ||
             (gravityBucket != null) ||
             (currentRawValue == "system:screen_timeout") ||
             (currentRawValue == "system:brightness") ||
             (currentRawValue == "system:volume") ||
             (currentRawValue == "system:scroll_scrub") ||
+            (currentRawValue == "system:scrub_gravity") ||
             (currentRawValue == "system:media_scrubber") ||
             (currentRawValue == "system:media_skip_forward" || currentRawValue == "system:media_skip_backward")
 
@@ -164,7 +172,14 @@ fun GestureMappingRow(
                             putExtra("SINGLE_SELECT_TITLE", lsString(R.string.gest_action_picker_title, defaultTitle))
                             putExtra("IS_HOLD_GESTURE", isHold || isScrubAction)
                         }
-                        pickerLauncher.launch(intent)
+                        val onPicked = {
+                            currentRawValue = prefs.getString(key, defaultAction) ?: defaultAction
+                        }
+                        if (sharedPickerLauncher != null) {
+                            sharedPickerLauncher(intent, onPicked)
+                        } else {
+                            fallbackPickerLauncher?.launch(intent)
+                        }
                     }
                 }
                 .padding(
@@ -266,12 +281,32 @@ fun GestureMappingRow(
                     }
                     if (isOrientationAction) {
                         GestureOrientationModeControl(context, currentRawValue, activeSnapshot)
+                        if (currentRawValue != "system:scrub_gravity") {
+                            GestureHudStyleDropdown(context, prefs, key, currentRawValue, activeSnapshot)
+                            GestureHudThemeToggleChip(
+                                context = context,
+                                prefs = prefs,
+                                key = key,
+                                currentRawValue = currentRawValue,
+                                activeSnapshot = activeSnapshot
+                            )
+                        }
                     }
                     if (gravityBucket != null) {
                         GestureGravityAppControl(context, prefs, gravityBucket, activeSnapshot)
                     }
                     if (isMethodAction) {
                         GestureActionMethodControl(context, currentRawValue, activeSnapshot, opticalColors, readableTint)
+                    }
+                    if (isSearchHubAction) {
+                        GestureSearchHubTargetControl(
+                            context = context,
+                            prefs = prefs,
+                            key = key,
+                            currentRawValue = currentRawValue,
+                            onActionSelected = { currentRawValue = it },
+                            activeSnapshot = activeSnapshot
+                        )
                     }
                     if (isHold) {
                         GestureHoldDurationControl(context, prefs, key, activeSnapshot, opticalColors, readableTint)
@@ -292,7 +327,7 @@ fun GestureMappingRow(
                             extraRow1Content = contextualGestureChips
                         )
                     }
-                } else if (currentRawValue == "system:screen_timeout" || currentRawValue == "system:scroll_scrub" || currentRawValue == "system:media_scrubber") {
+                } else if (currentRawValue == "system:screen_timeout" || currentRawValue == "system:scroll_scrub" || currentRawValue == "system:scrub_gravity" || currentRawValue == "system:media_scrubber") {
                     Box(modifier = Modifier.padding(top = 6.dp)) {
                         GestureGenericScrubDualRowControls(
                             context, prefs, key, currentRawValue, activeSnapshot, readableTint,

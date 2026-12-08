@@ -22,6 +22,7 @@ import com.sbf.lightspeed.ui.theme.LightspeedTokens
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -134,19 +135,79 @@ fun M3RowMooringRope(
             .padding(vertical = 1.dp),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(
+        Spacer(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(18.dp)
-        ) {
-            drawM3RowRope(
-                severFraction = severFraction,
-                highlight = highlightColor,
-                base = baseColor,
-                shadow = shadowColor,
-                severedColor = severedColor
-            )
-        }
+                .drawWithCache {
+                    val width = size.width
+                    val height = size.height
+                    val centerY = height * 0.38f
+                    val centerX = width / 2f
+                    val ropeThickness = 5.dp.toPx()
+                    val gapWidth = severFraction * 56.dp.toPx()
+                    val leftRopeEndX = (centerX - gapWidth / 2f).coerceAtLeast(0f)
+                    val rightRopeStartX = (centerX + gapWidth / 2f).coerceAtMost(width)
+                    val currentHighlight = if (severFraction < 0.5f) highlightColor else severedColor.copy(alpha = severedColor.alpha * 1.1f)
+                    val currentBase = if (severFraction < 0.5f) baseColor else severedColor.copy(alpha = severedColor.alpha * 0.6f)
+                    val currentShadow = if (severFraction < 0.5f) shadowColor else severedColor.copy(alpha = 0.06f)
+                    val straightBrush = if (severFraction < 0.05f) {
+                        Brush.verticalGradient(
+                            colors = listOf(currentHighlight, currentBase, currentShadow),
+                            startY = centerY - ropeThickness / 2f,
+                            endY = centerY + ropeThickness / 2f
+                        )
+                    } else null
+                    val braidPath = if (severFraction < 0.05f) {
+                        Path().apply {
+                            val pitch = 6.dp.toPx()
+                            val halfT = ropeThickness / 2f
+                            fun appendBraids(startX: Float, endX: Float) {
+                                var curX = startX
+                                while (curX < endX) {
+                                    val nextX = (curX + pitch).coerceAtMost(endX)
+                                    moveTo(curX, centerY - halfT)
+                                    lineTo(nextX, centerY + halfT)
+                                    curX += pitch
+                                }
+                            }
+                            if (leftRopeEndX > 0f) appendBraids(0f, leftRopeEndX)
+                            if (rightRopeStartX < width) appendBraids(rightRopeStartX, width)
+                        }
+                    } else null
+                    val braidColor = currentHighlight.copy(alpha = currentHighlight.alpha * 0.6f)
+                    val braidStroke = Stroke(width = 1.dp.toPx())
+                    onDrawBehind {
+                        if (severFraction < 0.05f && straightBrush != null && braidPath != null) {
+                            if (leftRopeEndX > 0f) {
+                                drawLine(
+                                    brush = straightBrush,
+                                    start = Offset(0f, centerY),
+                                    end = Offset(leftRopeEndX, centerY),
+                                    strokeWidth = ropeThickness
+                                )
+                            }
+                            if (rightRopeStartX < width) {
+                                drawLine(
+                                    brush = straightBrush,
+                                    start = Offset(rightRopeStartX, centerY),
+                                    end = Offset(width, centerY),
+                                    strokeWidth = ropeThickness
+                                )
+                            }
+                            drawPath(braidPath, color = braidColor, style = braidStroke)
+                        } else {
+                            drawM3RowRope(
+                                severFraction = severFraction,
+                                highlight = highlightColor,
+                                base = baseColor,
+                                shadow = shadowColor,
+                                severedColor = severedColor
+                            )
+                        }
+                    }
+                }
+        )
     }
 }
 

@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.PriorityHigh
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -68,12 +69,13 @@ fun PickerSystemHeaderRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         val title = com.sbf.lightspeed.system.LightspeedLanguageEngine.resolve(com.sbf.lightspeed.system.LightspeedVocabulary.Key.SYSTEM_ACTIONS)
-        Text(
-            text = "⚙️",
-            fontSize = 14.sp,
-            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
+        Icon(
+            imageVector = Icons.Default.Tune,
+            contentDescription = null,
+            tint = dynamicSecondary,
+            modifier = Modifier.size(16.dp)
         )
-        Spacer(modifier = Modifier.width(6.dp))
+        Spacer(modifier = Modifier.width(7.dp))
         Text(
             text = "$title (${item.count})",
             color = LightspeedStyle.colors.textPrimary,
@@ -187,8 +189,8 @@ fun PickerSystemCategoryHeaderRow(
             .fillMaxWidth()
             .padding(start = 6.dp, end = 2.dp, top = 6.dp, bottom = 2.dp)
             .clip(RoundedCornerShape(8.dp))
-            .background(dynamicPrimary.copy(alpha = 0.08f))
-            .border(1.dp, dynamicPrimary.copy(alpha = 0.20f), RoundedCornerShape(8.dp))
+            .background(LightspeedStyle.colors.surface.copy(alpha = 0.78f))
+            .border(1.dp, LightspeedStyle.colors.borderSubtle.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -197,7 +199,7 @@ fun PickerSystemCategoryHeaderRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "${item.title} (${item.count})",
-                    color = dynamicPrimary,
+                    color = LightspeedStyle.colors.textPrimary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -224,7 +226,7 @@ fun PickerSystemCategoryHeaderRow(
             if (item.subtitle != null) {
                 Text(
                     text = item.subtitle,
-                    color = dynamicPrimary.copy(alpha = 0.75f),
+                    color = LightspeedStyle.colors.textSecondary,
                     fontSize = 10.sp
                 )
             }
@@ -232,10 +234,38 @@ fun PickerSystemCategoryHeaderRow(
         Icon(
             Icons.Default.ArrowDropDown,
             contentDescription = null,
-            tint = dynamicPrimary,
+            tint = LightspeedStyle.colors.textPrimary.copy(alpha = 0.85f),
             modifier = Modifier
                 .size(18.dp)
                 .rotate(if (item.isExpanded) 180f else 0f)
+        )
+    }
+}
+
+@Composable
+fun PickerSystemSubgroupHeaderRow(
+    item: PickerRowItem.SystemSubgroupHeader,
+    dynamicPrimary: Color
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 14.dp, end = 4.dp, top = 7.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = item.title,
+            color = LightspeedStyle.colors.textSecondary,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        HorizontalDivider(
+            modifier = Modifier.weight(1f),
+            thickness = 0.5.dp,
+            color = LightspeedStyle.colors.borderSubtle.copy(alpha = 0.55f)
         )
     }
 }
@@ -251,80 +281,86 @@ fun PickerSystemActionRow(
     onCustomizeToggle: () -> Unit,
     onLongClick: (() -> Unit)? = null
 ) {
+    val actionIcon = remember(item.token) { resolveSystemActionIcon(item.token) }
+    val rowShape = remember(item.isCustomizable) {
+        RoundedCornerShape(
+            topStart = 12.dp,
+            bottomStart = 12.dp,
+            topEnd = if (item.isCustomizable) 4.dp else 12.dp,
+            bottomEnd = if (item.isCustomizable) 4.dp else 12.dp
+        )
+    }
+    val customizeShape = remember {
+        RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = 12.dp, bottomEnd = 12.dp)
+    }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 50.dp)
-            .padding(start = 14.dp, top = 2.dp, bottom = 2.dp),
+            .height(50.dp)
+            .padding(start = 12.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Primary Action Board (Left)
+        // Primary Action Board (Left) — mirrors PickerAppHeaderRow surface, iconography & typography
         Row(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .clip(
-                    RoundedCornerShape(
-                        topStart = 10.dp,
-                        bottomStart = 10.dp,
-                        topEnd = if (item.isCustomizable) 4.dp else 10.dp,
-                        bottomEnd = if (item.isCustomizable) 4.dp else 10.dp
-                    )
-                )
+                .clip(rowShape)
                 .background(
-                    color = if (isChecked) dynamicPrimary.copy(alpha = 0.28f) else LightspeedStyle.colors.textPrimary.copy(alpha = 0.03f)
+                    color = if (isChecked) dynamicPrimary.copy(alpha = 0.28f)
+                    else LightspeedStyle.colors.textPrimary.copy(alpha = 0.06f)
                 )
                 .border(
                     width = 1.dp,
-                    color = if (isChecked) dynamicPrimary.copy(alpha = 0.65f) else LightspeedStyle.colors.textPrimary.copy(alpha = 0.05f),
-                    shape = RoundedCornerShape(
-                        topStart = 10.dp,
-                        bottomStart = 10.dp,
-                        topEnd = if (item.isCustomizable) 4.dp else 10.dp,
-                        bottomEnd = if (item.isCustomizable) 4.dp else 10.dp
-                    )
+                    color = if (isChecked) dynamicPrimary.copy(alpha = 0.65f)
+                    else LightspeedStyle.colors.textPrimary.copy(alpha = 0.07f),
+                    shape = rowShape
                 )
                 .combinedClickable(
                     onClick = onSelect,
                     onLongClick = onLongClick
                 )
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(
+            Box(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically)
+                    .size(26.dp)
+                    .background(
+                        color = if (isChecked) dynamicPrimary.copy(alpha = 0.22f)
+                        else dynamicPrimary.copy(alpha = 0.12f),
+                        shape = RoundedCornerShape(7.dp)
+                    ),
+                contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = item.label,
-                    color = if (isChecked) dynamicPrimary else LightspeedStyle.colors.textPrimary,
-                    fontSize = 13.sp,
-                    fontWeight = if (isChecked) FontWeight.Bold else FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(
-                        platformStyle = PlatformTextStyle(includeFontPadding = true),
-                        lineHeight = 17.sp
-                    )
-                )
-                Text(
-                    text = item.token,
-                    color = LightspeedStyle.colors.textSecondary.copy(alpha = 0.40f),
-                    fontSize = 10.sp,
-                    maxLines = 1,
-                    style = TextStyle(
-                        platformStyle = PlatformTextStyle(includeFontPadding = true),
-                        lineHeight = 13.sp
-                    )
+                Icon(
+                    imageVector = actionIcon,
+                    contentDescription = null,
+                    tint = if (isChecked) dynamicPrimary else LightspeedStyle.colors.textPrimary.copy(alpha = 0.88f),
+                    modifier = Modifier.size(16.dp)
                 )
             }
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = item.label,
+                color = if (isChecked) dynamicPrimary else LightspeedStyle.colors.textPrimary,
+                fontSize = 13.5.sp,
+                fontWeight = if (isChecked) FontWeight.Bold else FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = TextStyle(
+                    platformStyle = PlatformTextStyle(includeFontPadding = true),
+                    lineHeight = 18.sp
+                ),
+                modifier = Modifier.weight(1f)
+            )
             if (isChecked) {
                 Box(
                     modifier = Modifier
+                        .padding(start = 6.dp)
                         .background(dynamicPrimary, CircleShape)
-                        .padding(horizontal = 8.dp, vertical = 2.5.dp),
+                        .padding(horizontal = 7.dp, vertical = 2.5.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -344,7 +380,7 @@ fun PickerSystemActionRow(
                 modifier = Modifier
                     .width(42.dp)
                     .fillMaxHeight()
-                    .clip(RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = 10.dp, bottomEnd = 10.dp))
+                    .clip(customizeShape)
                     .background(
                         if (item.isExpanded) dynamicSecondary.copy(alpha = 0.35f)
                         else dynamicSecondary.copy(alpha = 0.12f)
@@ -352,7 +388,7 @@ fun PickerSystemActionRow(
                     .border(
                         width = 1.dp,
                         color = if (item.isExpanded) dynamicSecondary.copy(alpha = 0.65f) else dynamicSecondary.copy(alpha = 0.20f),
-                        shape = RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = 10.dp, bottomEnd = 10.dp)
+                        shape = customizeShape
                     )
                     .clickable(onClick = onCustomizeToggle),
                 contentAlignment = Alignment.Center

@@ -509,11 +509,18 @@ internal object LightspeedCruiseHudTelemetryPoller {
             else -> "UNKNOWN"
         }
         val cycleExtra = if (Build.VERSION.SDK_INT >= 34) {
-            sanitizeCycleCount(batIntent?.getIntExtra(BatteryManager.EXTRA_CYCLE_COUNT, -1) ?: -1)
+            LightspeedBatteryCycleStore.sanitizeSystemCycleCount(batIntent?.getIntExtra(BatteryManager.EXTRA_CYCLE_COUNT, -1) ?: -1)
         } else {
             -1
         }
-        val cycleCount = if (cycleExtra > 0) cycleExtra else readSysfsBatteryCycleCount()
+        val sysRawCycle = if (cycleExtra > 0) {
+            cycleExtra
+        } else {
+            val sysfsVal = readSysfsBatteryCycleCount()
+            if (sysfsVal > 0) sysfsVal else readShizukuBatteryCycleCountCached()
+        }
+        LightspeedBatteryCycleStore.recordBatteryLevelSample(context, batPct)
+        val cycleRes = LightspeedBatteryCycleStore.resolveCycleDisplay(context, sysRawCycle)
 
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
         val memInfo = ActivityManager.MemoryInfo()
@@ -758,7 +765,10 @@ internal object LightspeedCruiseHudTelemetryPoller {
             chargeMah = chargeMah,
             designCapacityMah = designCapMah,
             healthLabel = healthLabel,
-            cycleCount = cycleCount,
+            cycleCount = cycleRes.displayCycles,
+            systemCycleCount = cycleRes.systemCycles,
+            lightspeedCycleCount = cycleRes.lightspeedCycles,
+            cycleSourceTag = cycleRes.activeSourceTag,
             peakChargeWatts = LightspeedCruiseHudPods.sessionPeakChargeWatts,
             minChargeWatts = LightspeedCruiseHudPods.sessionMinChargeWatts,
             chgPeakMinStr = chgPeakMinStr,
@@ -814,11 +824,12 @@ internal object LightspeedCruiseHudTelemetryPoller {
         return -1
     }
 
-    /**
-     * Rejects uncalibrated/sub-unit kernel cycle counters (e.g., 0 or >2,500) so impossible values
-     * fall back cleanly to plain health status instead of misleading cycle readouts.
-     */
-    private fun sanitizeCycleCount(raw: Int): Int = if (raw in 1..2500) raw else -1
+    @Volatile
+    private var cachedShizukuCycleCount: Int = -1
+    @Volatile
+    private var lastShizukuCycleProbeMs: Long = 0L
+
+    private fun sanitizeCycleCount(raw: Int): Int = LightspeedBatteryCycleStore.sanitizeSystemCycleCount(raw)
 
     private fun readSysfsBatteryCycleCount(): Int {
         val sysfsPaths = listOf(
@@ -834,5 +845,38 @@ internal object LightspeedCruiseHudTelemetryPoller {
             } catch (_: Exception) {}
         }
         return -1
+    }
+
+    private fun readShizukuBatteryCycleCountCached(): Int {
+        val now = System.currentTimeMillis()
+        if (now - lastShizukuCycleProbeMs < 60_000L) return cachedShizukuCycleCount
+        lastShizukuCycleProbeMs = now
+        val probed = try {
+            val proc = com.sbf.lightspeed.system.ElevatedTaskCloser.execShizuku(
+                "dumpsys battery 2>/dev/null | grep -iE 'cycle|Charge counter'; " +
+                    "cat /sys/class/power_supply/battery/cycle_count /sys/class/power_supply/bms/cycle_count /sys/class/power_supply/battery/battery_cycle 2>/dev/null | head -n 1"
+            ) ?: return cachedShizukuCycleCount
+            val out = proc.inputStream.bufferedReader().use { it.readText() }
+            try { proc.destroy() } catch (_: Exception) {}
+            var found = -1
+            for (line in out.lineSequence()) {
+                val trimmed = line.trim()
+                val num = when {
+                    trimmed.contains("cycle", ignoreCase = true) ->
+                        Regex("(\\d+)").find(trimmed.substringAfter(':'))?.groupValues?.get(1)?.toIntOrNull()
+                    else -> trimmed.toIntOrNull()
+                }
+                val clean = num?.let { sanitizeCycleCount(it) } ?: -1
+                if (clean > 0) {
+                    found = clean
+                    break
+                }
+            }
+            found
+        } catch (_: Throwable) {
+            -1
+        }
+        cachedShizukuCycleCount = probed
+        return probed
     }
 }

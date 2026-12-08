@@ -554,7 +554,7 @@ fun NotificationAccessDialog(
         },
         text = {
             Text(
-                "Lightspeed needs Notification Access for two things:\n\n• Media control: gestures that play, pause or skip tracks can only reach your music or video app through Notification Access.\n• Live status: showing real-time download progress and active media playback in your status bar or notch pill.\n\nLightspeed is 100% offline and never records, stores, or transmits your personal notifications.",
+                "Lightspeed needs Notification Access for two things:\n\n• Media control: gestures that play, pause or skip tracks can only reach your music or video app through Notification Access.\n• Live status: showing real-time download progress and active media playback in your status bar or notch pill.\n\nLightspeed runs offline and never records, stores, or transmits your personal notifications.",
                 fontSize = 13.sp,
                 color = LightspeedStyle.colors.textSecondary.copy(alpha = 0.9f),
                 lineHeight = 18.sp

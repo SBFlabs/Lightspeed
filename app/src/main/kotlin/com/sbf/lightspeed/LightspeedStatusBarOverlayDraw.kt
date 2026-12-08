@@ -5,10 +5,27 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.os.Build
+import android.os.SystemClock
 import com.sbf.lightspeed.system.LightspeedHudRenderer
 
 private val tempSensorRect = RectF()
 private val overlayScreenLoc = IntArray(2)
+private var cachedHudAccentArgb: Int = 0
+private var cachedHudAccentTintKey: Long = 0L
+private var cachedHudAccentAtMs: Long = 0L
+
+private fun resolveCachedHudDynamicAccent(context: android.content.Context): Int {
+    val now = SystemClock.elapsedRealtime()
+    val tintKey = com.sbf.lightspeed.settings.DeckThemeManager.snapshotFlow.value.effectiveTintArgb
+    if (cachedHudAccentArgb != 0 && cachedHudAccentTintKey == tintKey && (now - cachedHudAccentAtMs) < 5_000L) {
+        return cachedHudAccentArgb
+    }
+    val resolved = com.sbf.lightspeed.settings.resolveVibrantDynamicAccentPair(context, tintKey).first
+    cachedHudAccentArgb = resolved
+    cachedHudAccentTintKey = tintKey
+    cachedHudAccentAtMs = now
+    return resolved
+}
 
 internal fun LightspeedStatusBarOverlay.handleDraw(canvas: Canvas, superCall: () -> Unit) {
     superCall()
@@ -34,11 +51,7 @@ internal fun LightspeedStatusBarOverlay.handleDraw(canvas: Canvas, superCall: ()
     val orientation = resources.configuration.orientation
     val isLandscape = (screenW > screenH) || (orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE)
 
-    val m3Primary = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        context.resources.getColor(android.R.color.system_accent1_300, context.theme)
-    } else {
-        Color.parseColor("#90CAF9")
-    }
+    val m3Primary = resolveCachedHudDynamicAccent(context)
 
     // 1. Sensor Debug Area & Transparency Guard
     drawSensorDebugArea(canvas, d, screenW, m3Primary)
@@ -51,12 +64,7 @@ internal fun LightspeedStatusBarOverlay.handleDraw(canvas: Canvas, superCall: ()
         drawTelemetryTicker(canvas, layout, d, screenW, h, isLandscape)
     }
 
-    if (renderCache.mediaRouting != "none") {
-        val activeMedia = com.sbf.lightspeed.system.LightspeedNotificationListener.activeMediaTelemetry
-        if (activeMedia?.isPlaying == true) {
-            postInvalidateDelayed(1000)
-        }
-    }
+    syncMediaFrameScheduling(SystemClock.elapsedRealtime())
 
     // 3. Hardware Gear Set HUD Navigation & Transient Action HUD Renderer
     drawScrubHud(canvas, d, screenW, m3Primary)

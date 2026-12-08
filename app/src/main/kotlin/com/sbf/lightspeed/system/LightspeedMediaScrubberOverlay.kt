@@ -34,16 +34,14 @@ class LightspeedMediaScrubberOverlay(
         get() {
             val prefs = context.defaultPrefs()
             val mode = LightspeedPreferences.resolveHudColorMode(prefs, actionToken = "system:media_scrubber")
+            val snapshot = com.sbf.lightspeed.settings.DeckThemeManager.getSnapshot(context)
             return when (mode) {
-                LightspeedPreferences.COCKPIT_COLOR_MODE_M3_DYNAMIC -> {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        context.getColor(android.R.color.system_accent1_300)
-                    } else {
-                        0xFF80D8FF.toInt()
-                    }
+                LightspeedPreferences.COCKPIT_COLOR_MODE_M3_DYNAMIC,
+                LightspeedPreferences.COCKPIT_COLOR_MODE_HYBRID_FUSION -> {
+                    com.sbf.lightspeed.settings.resolveVibrantDynamicAccentPair(context, snapshot.effectiveTintArgb).first
                 }
                 else -> {
-                    val raw = com.sbf.lightspeed.settings.DeckThemeManager.getSnapshot(context).effectiveTintArgb.toInt()
+                    val raw = snapshot.effectiveTintArgb.toInt()
                     val rgb = raw and 0x00FFFFFF
                     if (rgb == 0) 0xFF00E5FF.toInt() else (rgb or 0xFF000000.toInt())
                 }
@@ -101,7 +99,8 @@ class LightspeedMediaScrubberOverlay(
             d = density,
             isSeeking = isSeeking,
             seekFraction = seekFraction,
-            context = if (useCentralTheme) context else null
+            context = if (useCentralTheme) context else null,
+            colorMode = mode
         )
     }
 
@@ -285,7 +284,8 @@ class LightspeedMediaScrubberOverlay(
             d: Float,
             isSeeking: Boolean = false,
             seekFraction: Float = -1f,
-            context: Context? = null
+            context: Context? = null,
+            colorMode: String = if (context != null) LightspeedPreferences.COCKPIT_COLOR_MODE_THEME_12 else LightspeedPreferences.COCKPIT_COLOR_MODE_M3_DYNAMIC
         ) {
             resetSharedPaints()
             val cardW = 330f * d
@@ -300,7 +300,7 @@ class LightspeedMediaScrubberOverlay(
 
             // 1. Frosted Prism Backplane — 12-Theme Screenshot Blur + translucent glass tint
             val path = createChamferedPath(rect, chamfer)
-            val spec = LightspeedHudThemeHelper.resolveSpec(context != null, primaryColor, d)
+            val spec = LightspeedHudThemeHelper.resolveSpec(context != null, primaryColor, d, colorMode)
             LightspeedHudRenderer.drawHudBackdropLayer(canvas, path, 0f, 0f, 0f, spec)
             val pA = if (spec.isCentralTheme) {
                 (spec.panelAlpha * 255).toInt().coerceIn(38, 250)

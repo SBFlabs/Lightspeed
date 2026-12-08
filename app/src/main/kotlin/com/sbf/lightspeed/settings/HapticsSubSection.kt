@@ -6,13 +6,16 @@ import com.sbf.lightspeed.system.lsString
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AvTimer
 import androidx.compose.material.icons.filled.Navigation
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.*
@@ -20,6 +23,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,6 +51,10 @@ fun HapticsSubSection(
     var isCustomDeflectorHapticsExpanded by remember { mutableStateOf(false) }
     var isCockpitExpanded by remember { mutableStateOf(false) }
     var isCruiseExpanded by remember { mutableStateOf(false) }
+    var isSearchHubExpanded by remember { mutableStateOf(false) }
+    var searchHubFollowCc by remember {
+        mutableStateOf(prefs.getBoolean(LightspeedPreferences.KEY_SEARCH_HUB_HAPTICS_FOLLOW_CC, true))
+    }
 
     CollapsibleSubSection(
         title = lsString(R.string.sec_tactile_haptics_engine),
@@ -306,6 +314,74 @@ fun HapticsSubSection(
                     }
                 }
             }
+
+            // 6. Search Hub Dedicated Accordion
+            CollapsibleSubSection(
+                title = lsString(R.string.hap_search_hub_section_title),
+                subtitle = lsString(R.string.hap_search_hub_section_sub),
+                icon = { Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp)) },
+                isExpanded = isSearchHubExpanded,
+                onToggle = { isSearchHubExpanded = !isSearchHubExpanded }
+            ) {
+                val lsColors = LightspeedStyle.colors
+                Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.25f))
+                            .clickable {
+                                searchHubFollowCc = !searchHubFollowCc
+                                prefs.edit().putBoolean(LightspeedPreferences.KEY_SEARCH_HUB_HAPTICS_FOLLOW_CC, searchHubFollowCc).apply()
+                                LightspeedHapticEngine.searchHubTick(context)
+                                safeReloadPreferences()
+                                onRefreshNeeded()
+                            }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                text = lsString(R.string.hap_search_hub_follow_cc_title),
+                                color = lsColors.textPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = lsString(R.string.hap_search_hub_follow_cc_sub),
+                                color = lsColors.textSecondary,
+                                fontSize = 11.sp
+                            )
+                        }
+                        DeckSwitch(
+                            checked = searchHubFollowCc,
+                            onCheckedChange = { checked ->
+                                searchHubFollowCc = checked
+                                prefs.edit().putBoolean(LightspeedPreferences.KEY_SEARCH_HUB_HAPTICS_FOLLOW_CC, checked).apply()
+                                LightspeedHapticEngine.searchHubTick(context)
+                                safeReloadPreferences()
+                                onRefreshNeeded()
+                            }
+                        )
+                    }
+
+                    if (!searchHubFollowCc) {
+                        HapticDomainSliderRow(
+                            context = context,
+                            prefs = prefs,
+                            title = lsString(R.string.hap_search_hub_custom_title),
+                            subtitle = lsString(R.string.hap_search_hub_custom_sub),
+                            currentKey = LightspeedPreferences.KEY_SEARCH_HUB_HAPTICS,
+                            options = LightspeedHapticEngine.STANDARD_PROFILES
+                        ) { key ->
+                            prefs.edit().putString(LightspeedPreferences.KEY_SEARCH_HUB_HAPTICS, key).apply()
+                            LightspeedHapticEngine.searchHubTick(context)
+                            safeReloadPreferences()
+                            onRefreshNeeded()
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -313,10 +389,17 @@ fun HapticsSubSection(
 /**
  * Throttle Cooldown slider at the top explaining minimum ms gap between ticks.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun HapticThrottleCooldownCard(context: Context, prefs: SharedPreferences) {
     var cooldown by remember { mutableIntStateOf(prefs.getInt(LightspeedPreferences.KEY_HAPTIC_COOLDOWN_MS, LightspeedPreferences.DEFAULT_HAPTIC_COOLDOWN_MS)) }
+    val sliderKey = LightspeedPreferences.KEY_HAPTIC_COOLDOWN_MS
+    var isFlyoutOpen by remember { mutableStateOf(false) }
+    var isTapToJumpEnabled by remember(sliderKey) {
+        mutableStateOf(prefs.getBoolean(LightspeedPreferences.keySliderTapToJump(sliderKey), false))
+    }
     val maxHz = if (cooldown > 0) (1000 / cooldown) else 1000
+    val displayText = if (cooldown == 0) lsString(R.string.hap_throttle_raw_badge) else "$cooldown ms (~$maxHz Hz)"
 
     Column(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.4f)).padding(14.dp)
@@ -332,13 +415,28 @@ private fun HapticThrottleCooldownCard(context: Context, prefs: SharedPreference
                 shape = RoundedCornerShape(8.dp),
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
-                    cooldown = LightspeedPreferences.DEFAULT_HAPTIC_COOLDOWN_MS
-                    prefs.edit().putInt(LightspeedPreferences.KEY_HAPTIC_COOLDOWN_MS, cooldown).apply()
-                    LightspeedHapticEngine.tick(context)
-                }
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .combinedClickable(
+                        onClick = {
+                            LightspeedHapticEngine.tick(context)
+                            isFlyoutOpen = true
+                        },
+                        onLongClick = {
+                            cooldown = LightspeedPreferences.DEFAULT_HAPTIC_COOLDOWN_MS
+                            prefs.edit().putInt(LightspeedPreferences.KEY_HAPTIC_COOLDOWN_MS, cooldown).apply()
+                            LightspeedHapticEngine.heavyClick(context)
+                        }
+                    )
             ) {
-                Text(if (cooldown == 0) lsString(R.string.hap_throttle_raw_badge) else "$cooldown ms (~$maxHz Hz)", fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                Text(
+                    text = displayText,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.5.sp,
+                    style = TextStyle(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
             }
         }
         Spacer(modifier = Modifier.height(4.dp))
@@ -351,7 +449,7 @@ private fun HapticThrottleCooldownCard(context: Context, prefs: SharedPreference
             valueRange = 0f..200f,
             steps = 7, // 0, 25, 50, 75, 100, 125, 150, 175, 200
             precisionStep = 1f, // Vertical drag steps by 1ms fine resolution
-            tapToJump = true,
+            tapToJump = isTapToJumpEnabled,
             modifier = Modifier.fillMaxWidth()
         )
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -363,6 +461,42 @@ private fun HapticThrottleCooldownCard(context: Context, prefs: SharedPreference
                 })
             }
         }
+    }
+
+    if (isFlyoutOpen) {
+        SliderCalibrationFlyoutDialog(
+            title = lsString(R.string.hap_throttle_title),
+            sliderKey = sliderKey,
+            currentValueStr = "$cooldown",
+            defaultValueStr = "${LightspeedPreferences.DEFAULT_HAPTIC_COOLDOWN_MS}",
+            onValueTyped = { raw ->
+                raw.filter { it.isDigit() }.toIntOrNull()?.let { parsed ->
+                    cooldown = parsed.coerceIn(0, 200)
+                    prefs.edit().putInt(LightspeedPreferences.KEY_HAPTIC_COOLDOWN_MS, cooldown).apply()
+                    LightspeedHapticEngine.tick(context)
+                }
+            },
+            onResetToDefault = {
+                cooldown = LightspeedPreferences.DEFAULT_HAPTIC_COOLDOWN_MS
+                prefs.edit().putInt(LightspeedPreferences.KEY_HAPTIC_COOLDOWN_MS, cooldown).apply()
+                LightspeedHapticEngine.tick(context)
+            },
+            onSelectProfile = { profileStr ->
+                profileStr.filter { it.isDigit() }.toIntOrNull()?.let { parsed ->
+                    cooldown = parsed.coerceIn(0, 200)
+                    prefs.edit().putInt(LightspeedPreferences.KEY_HAPTIC_COOLDOWN_MS, cooldown).apply()
+                    LightspeedHapticEngine.tick(context)
+                }
+            },
+            onDismiss = { isFlyoutOpen = false },
+            prefs = prefs,
+            context = context,
+            isTapToJumpEnabled = isTapToJumpEnabled,
+            onTapToJumpChanged = { enabled ->
+                isTapToJumpEnabled = enabled
+                prefs.edit().putBoolean(LightspeedPreferences.keySliderTapToJump(sliderKey), enabled).apply()
+            }
+        )
     }
 }
 

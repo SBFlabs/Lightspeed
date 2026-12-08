@@ -27,8 +27,8 @@ android {
         applicationId = "com.sbf.lightspeed"
         minSdk = 26
         targetSdk = 36
-        versionCode = 18
-        versionName = "1.5.1"
+        versionCode = 19
+        versionName = "1.6.0"
         manifestPlaceholders["appName"] = "Lightspeed"
     }
 
@@ -140,5 +140,14 @@ dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+
+    // Reuse JUnit 4 bundled with the Gradle distribution (zero new external dependencies, offline-safe)
+    gradle.gradleHomeDir?.resolve("lib")?.takeIf { it.isDirectory }?.let { gradleLibDir ->
+        testImplementation(
+            fileTree(gradleLibDir) {
+                include("junit-*.jar", "hamcrest-core-*.jar")
+            }
+        )
+    }
 }
 

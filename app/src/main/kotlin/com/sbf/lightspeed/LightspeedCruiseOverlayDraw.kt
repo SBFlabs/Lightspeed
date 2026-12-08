@@ -60,9 +60,11 @@ internal val CATEGORY_CRUISE_TIP_RES_IDS = intArrayOf(
     R.string.cc_tip_4,
     R.string.cc_tip_5,
     R.string.cc_tip_6,
-    R.string.cc_tip_7
+    R.string.cc_tip_7,
+    R.string.cc_tip_8,
+    R.string.cc_tip_9
 )
-internal const val CATEGORY_CRUISE_TIP_COUNT: Int = 7
+internal const val CATEGORY_CRUISE_TIP_COUNT: Int = 9
 
 internal fun LightspeedCruiseOverlay.getHangarBottomInsetPx(): Float {
     val insets = rootWindowInsets ?: return 0f
@@ -183,7 +185,7 @@ internal fun LightspeedCruiseOverlay.handleDraw(canvas: Canvas, superCall: () ->
             // 3. Top Flight Telemetry Header (Per-Category Configurable HUD Strip / Pods; filtered per-widget by scope)
             drawCategoryTopHudStrip(canvas, w, density, decelerationFactor)
 
-            // 4. Galactic Horizon: Cruising Through Nebulae & Star Systems
+            // 4. Galactic Horizon: Cruising Through Nebulae & Star Systems (with in-place Search Hub tab morph)
             if (cachedCategories.isNotEmpty()) {
                 val startYArea = h * 0.25f; val endYArea = h * 0.75f
                 val baseCatCount = cachedCategories.count { it.id != "launcher_settings_virtual_id" }.coerceAtLeast(1)
@@ -191,7 +193,14 @@ internal fun LightspeedCruiseOverlay.handleDraw(canvas: Canvas, superCall: () ->
                 val boldTypeface = overlayTypeface(isBold = true)
                 val regularTypeface = overlayTypeface(isBold = false)
 
-                cachedCategories.forEachIndexed { idx, cat ->
+                // Virtual top-slot row (-1) glides in above the first category once armed (mirroring bottom reveal).
+                val drawRows = ArrayList<Pair<Int, LightspeedDataBridge.CategoryNode>>(cachedCategories.size + 1)
+                if (topSlotArmed) {
+                    drawRows.add(-1 to LightspeedDataBridge.CategoryNode("launcher_settings_virtual_id", overscrollSlotLabel(overscrollTopSlot)))
+                }
+                cachedCategories.forEachIndexed { i, c -> drawRows.add(i to c) }
+                drawRows.forEach { (idx, cat) ->
+                    val isFocusedCat = if (idx == -1) topSlotArmed else (idx == activeCatIndex && !topSlotArmed)
                     val centerY = startYArea + (idx * catLineH) + (catLineH / 2f) + categoryVisualOffset
                     val relativeDistanceFromCenter = centerY - (h / 2f)
                     val sweepAngleRad = (relativeDistanceFromCenter / ((endYArea - startYArea) / 2f)).coerceIn(-1.2f, 1.2f) * (PI / 2.6f)
@@ -206,7 +215,7 @@ internal fun LightspeedCruiseOverlay.handleDraw(canvas: Canvas, superCall: () ->
                     val zoom = 0.70f + Math.pow(1.0 - distanceRatio, 2.5).toFloat() * 1.35f
 
                     // If active category, draw its luminous chromatic Nebula Cloud behind it
-                    if (idx == activeCatIndex) {
+                    if (isFocusedCat) {
                         drawGalacticNebula(
                             canvas = canvas,
                             cx = if (isOpenedFromLeftFlank) targetTextX + (100f * density) else targetTextX - (100f * density),
@@ -215,6 +224,53 @@ internal fun LightspeedCruiseOverlay.handleDraw(canvas: Canvas, superCall: () ->
                             m3Primary = catAccent,
                             alphaFactor = decelerationFactor
                         )
+                    }
+
+                    if (isFocusedCat && isSearchHubTabScrubbing) {
+                        // In-place 3-tab morph anchored right on the focused Search Hub slot row
+                        val tabLabels = listOf(
+                            com.sbf.lightspeed.system.lsString(R.string.search_tab_agenda),
+                            com.sbf.lightspeed.system.lsString(R.string.search_tab_tasks),
+                            com.sbf.lightspeed.system.lsString(R.string.search_tab_notes)
+                        )
+                        val tabGap = 14f * density
+                        val tabWidths = FloatArray(tabLabels.size)
+                        tabLabels.forEachIndexed { tIdx, label ->
+                            val selected = tIdx == activeSearchHubTabIndex
+                            catTextPaint.textSize = (if (selected) 16.5f else 13.5f) * density
+                            catTextPaint.typeface = if (selected) boldTypeface else regularTypeface
+                            tabWidths[tIdx] = catTextPaint.measureText(label)
+                        }
+                        val totalW = tabWidths.sum() + tabGap * (tabLabels.size - 1)
+                        val maxStart = (w - 24f * density - totalW).coerceAtLeast(24f * density)
+                        var cursorX = if (isOpenedFromLeftFlank) {
+                            targetTextX.coerceIn(24f * density, maxStart)
+                        } else {
+                            (targetTextX - totalW).coerceIn(24f * density, maxStart)
+                        }
+                        catTextPaint.textAlign = Paint.Align.LEFT
+                        tabLabels.forEachIndexed { tIdx, label ->
+                            val selected = tIdx == activeSearchHubTabIndex
+                            val tw = tabWidths[tIdx]
+                            catTextPaint.textSize = (if (selected) 16.5f else 13.5f) * density
+                            catTextPaint.typeface = if (selected) boldTypeface else regularTypeface
+                            catTextPaint.color = if (selected) catAccent else Color.argb((140 * decelerationFactor).toInt(), 180, 190, 208)
+                            val baselineY = centerY + 5f * density
+                            canvas.drawText(label, cursorX, baselineY, catTextPaint)
+                            if (selected) {
+                                highlightPaint.style = Paint.Style.FILL
+                                highlightPaint.color = catAccent
+                                canvas.drawRect(
+                                    cursorX,
+                                    baselineY + 4f * density,
+                                    cursorX + tw,
+                                    baselineY + 6f * density,
+                                    highlightPaint
+                                )
+                            }
+                            cursorX += tw + tabGap
+                        }
+                        return@forEach
                     }
 
                     canvas.save()
@@ -228,6 +284,7 @@ internal fun LightspeedCruiseOverlay.handleDraw(canvas: Canvas, superCall: () ->
 
                     val labelText = cat.label.uppercase()
                     val focusFactor = Math.pow((1.0 - distanceRatio).coerceIn(0.0, 1.0), 3.0).toFloat() * decelerationFactor
+                    val scrubDim = if (isSearchHubTabScrubbing) 0.25f else 1f
                     
                     // 1. Stable, constant category font size based on text length (Zero per-frame shivering)
                     val baseTargetSize = when {
@@ -245,8 +302,7 @@ internal fun LightspeedCruiseOverlay.handleDraw(canvas: Canvas, superCall: () ->
 
                     // Color interpolation: Dim starlight (#9EA7B8) to white for unselected categories,
                     // or shared chromatic accent on the focused category across all color engines.
-                    val isFocusedCat = (idx == activeCatIndex)
-                    val alpha = ((35 + 220 * focusFactor) * decelerationFactor).toInt().coerceIn(0, 255)
+                    val alpha = ((35 + 220 * focusFactor) * decelerationFactor * scrubDim).toInt().coerceIn(0, 255)
                     if (isFocusedCat) {
                         val m3R = Color.red(catAccent); val m3G = Color.green(catAccent); val m3B = Color.blue(catAccent)
                         val rCol = (158 + (m3R - 158) * focusFactor).toInt()
@@ -266,7 +322,7 @@ internal fun LightspeedCruiseOverlay.handleDraw(canvas: Canvas, superCall: () ->
                     // 3. Glowing Celestial Star Beacon (Fades in smoothly as category enters focus)
                     if (focusFactor > 0.25f) {
                         val measuredLabelW = catTextPaint.measureText(labelText)
-                        val beaconAlpha = ((focusFactor - 0.25f) / 0.75f).coerceIn(0f, 1f)
+                        val beaconAlpha = ((focusFactor - 0.25f) / 0.75f).coerceIn(0f, 1f) * scrubDim
                         textPaint.textAlign = if (isOpenedFromLeftFlank) Paint.Align.LEFT else Paint.Align.RIGHT
                         textPaint.typeface = boldTypeface
                         textPaint.textSize = (currentTextSize * 0.75f).coerceAtLeast(8.5f * density)

@@ -2,6 +2,8 @@ package com.sbf.lightspeed.settings
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -260,6 +262,7 @@ fun LazyListScope.renderDeflectorOrderedSections(
     onSubTrackpadChange: (List<String>) -> Unit,
     onPinSection: (String) -> Unit,
     exp: DeflectorSectionExpansionStates,
+    unifiedUiState: DeflectorUnifiedUiState,
     onMooringConfirm: (MooringConfirmData) -> Unit,
     onRefreshNeeded: () -> Unit
 ) {
@@ -267,7 +270,7 @@ fun LazyListScope.renderDeflectorOrderedSections(
         when (secId) {
             trackpadSecId -> {
                 if (isTrackpadLabsEnabled) {
-                    item(key = trackpadSecId, contentType = "accordion") {
+                    item(key = trackpadSecId, contentType = "deflector_trackpad") {
                         CyberneticTrackpadAccordion(
                             isLeft = isLeft,
                             context = context,
@@ -286,11 +289,12 @@ fun LazyListScope.renderDeflectorOrderedSections(
                             onSubOrderChange = onSubTrackpadChange,
                             onPinSubSection = onPinSection
                         )
+                        Spacer(modifier = Modifier.height(10.dp))
                     }
                 }
             }
             centerSecId -> {
-                item(key = centerSecId, contentType = "accordion") {
+                item(key = centerSecId, contentType = "deflector_center") {
                     CompactAccordionSection(
                         title = LightspeedLanguageEngine.resolve(LightspeedVocabulary.Key.CORE_ZONE),
                         icon = {
@@ -313,42 +317,43 @@ fun LazyListScope.renderDeflectorOrderedSections(
                             onRefreshNeeded = onRefreshNeeded
                         )
                     }
+                    Spacer(modifier = Modifier.height(10.dp))
                 }
             }
             unifiedSecId -> {
                 if (isFlankUnified) {
-                    item(key = unifiedSecId, contentType = "accordion") {
-                        DeflectorUnifiedSection(
-                            isLeft = isLeft,
-                            context = context,
-                            prefs = prefs,
-                            dynamicActionTokens = dynamicActionTokens,
-                            tokenLabelCache = tokenLabelCache,
-                            isExpanded = exp.isUnifiedExpanded,
-                            onToggle = exp.onUnifiedToggle,
-                            subBlueprintTarget = subBlueprintTarget,
-                            onSubBlueprintToggle = { onSubBlueprintToggle(unifiedSecId) },
-                            isGeoExpanded = exp.isUnifiedGeoExpanded,
-                            onGeoToggle = exp.onUnifiedGeoToggle,
-                            isScrubExpanded = exp.isUnifiedScrubExpanded,
-                            onScrubToggle = exp.onUnifiedScrubToggle,
-                            isGesturesExpanded = exp.isUnifiedGesturesExpanded,
-                            onGesturesToggle = exp.onUnifiedGesturesToggle,
-                            customVectors = customVectors,
-                            listState = listState,
-                            coroutineScope = coroutineScope,
-                            onMooringConfirm = onMooringConfirm,
-                            externalSubOrder = currentSubUnified,
-                            externalPinnedSection = pinnedSection,
-                            onSubOrderChange = onSubUnifiedChange,
-                            onPinSubSection = onPinSection
-                        )
-                    }
+                    renderDeflectorUnifiedSection(
+                        unifiedSecId = unifiedSecId,
+                        isLeft = isLeft,
+                        context = context,
+                        prefs = prefs,
+                        uiState = unifiedUiState,
+                        dynamicActionTokens = dynamicActionTokens,
+                        tokenLabelCache = tokenLabelCache,
+                        isExpanded = exp.isUnifiedExpanded,
+                        onToggle = exp.onUnifiedToggle,
+                        subBlueprintTarget = subBlueprintTarget,
+                        onSubBlueprintToggle = { onSubBlueprintToggle(unifiedSecId) },
+                        isGeoExpanded = exp.isUnifiedGeoExpanded,
+                        onGeoToggle = exp.onUnifiedGeoToggle,
+                        isScrubExpanded = exp.isUnifiedScrubExpanded,
+                        onScrubToggle = exp.onUnifiedScrubToggle,
+                        isGesturesExpanded = exp.isUnifiedGesturesExpanded,
+                        onGesturesToggle = exp.onUnifiedGesturesToggle,
+                        customVectors = customVectors,
+                        listState = listState,
+                        coroutineScope = coroutineScope,
+                        onMooringConfirm = onMooringConfirm,
+                        externalSubOrder = currentSubUnified,
+                        externalPinnedSection = pinnedSection,
+                        onSubOrderChange = onSubUnifiedChange,
+                        onPinSubSection = onPinSection
+                    )
                 }
             }
             topSecId -> {
                 if (!isFlankUnified) {
-                    item(key = topSecId, contentType = "accordion") {
+                    item(key = topSecId, contentType = "deflector_flank") {
                         DeflectorFlankSection(
                             isLeft = isLeft,
                             isUpper = true,
@@ -373,12 +378,13 @@ fun LazyListScope.renderDeflectorOrderedSections(
                             onSubOrderChange = onSubTopChange,
                             onPinSubSection = onPinSection
                         )
+                        Spacer(modifier = Modifier.height(10.dp))
                     }
                 }
             }
             bottomSecId -> {
                 if (!isFlankUnified) {
-                    item(key = bottomSecId, contentType = "accordion") {
+                    item(key = bottomSecId, contentType = "deflector_flank") {
                         DeflectorFlankSection(
                             isLeft = isLeft,
                             isUpper = false,
@@ -403,6 +409,7 @@ fun LazyListScope.renderDeflectorOrderedSections(
                             onSubOrderChange = onSubBottomChange,
                             onPinSubSection = onPinSection
                         )
+                        Spacer(modifier = Modifier.height(10.dp))
                     }
                 }
             }

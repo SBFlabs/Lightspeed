@@ -365,6 +365,41 @@ object LightspeedPreferences :
     const val KEY_SECTION_TACTICAL_HARDWARE_EXPANDED = "pref_section_tactical_hardware_expanded"
     const val KEY_SECTION_REFUELING_EXPANDED = "pref_section_refueling_expanded"
     const val KEY_SECTION_BACKUP_EXPANDED = "pref_section_backup_expanded"
+
+    // --- Search Hub (Nightly) ---
+    /** Top hidden overscroll slot: "search_hub", "central_command" or "app:<package>". */
+    const val KEY_OVERSCROLL_TOP_SLOT = "pref_overscroll_top_slot"
+    /** Bottom hidden overscroll slot: "search_hub", "central_command" or "app:<package>". */
+    const val KEY_OVERSCROLL_BOTTOM_SLOT = "pref_overscroll_bottom_slot"
+    /** Vertical history placement: "off", "top" or "bottom". */
+    const val KEY_SEARCH_HISTORY_MODE = "pref_search_history_mode"
+    /** Comma-separated engine ids the user toggled ON (absent = catalog defaults). */
+    const val KEY_SEARCH_ENGINES_ENABLED = "pref_search_engines_enabled"
+    /** JSON array of user-defined engines (id, name, alias, url template with {q}). */
+    const val KEY_SEARCH_CUSTOM_ENGINES = "pref_search_custom_engines"
+    /** JSON object engineId -> target package ("" = default browser, "chooser" = system chooser). */
+    const val KEY_SEARCH_ENGINE_TARGETS = "pref_search_engine_targets"
+    /** Default target browser package for web engines ("" = system default, "chooser" = chooser). */
+    const val KEY_SEARCH_TARGET_BROWSER = "pref_search_target_browser"
+    /** Wheel startup mode: "last" (last used engine) or "favorite". */
+    const val KEY_SEARCH_WHEEL_MODE = "pref_search_wheel_mode"
+    const val KEY_SEARCH_FAVORITE_ENGINE = "pref_search_favorite_engine"
+    const val KEY_SEARCH_LAST_ENGINE = "pref_search_last_engine"
+    /** Calendar IDs selected for Search Hub Agenda (empty set = all visible device calendars). */
+    const val KEY_SEARCH_AGENDA_CALENDAR_IDS = "pref_search_agenda_calendar_ids"
+    const val KEY_SEARCH_SECONDARY_CALENDAR = "pref_search_secondary_calendar"
+    /** Recurring calendar event IDs locally hidden from Search Hub Agenda after moving to Habits. */
+    const val KEY_SEARCH_HIDDEN_AGENDA_EVENT_IDS = "pref_search_hidden_agenda_event_ids"
+    /** Actions tab sort mode: "due_time", "type", "newest", or "alpha". */
+    const val KEY_SEARCH_ACTIONS_SORT = "pref_search_actions_sort"
+    /** Notes tab sort mode: "modified", "created", "alpha", or "custom". */
+    const val KEY_SEARCH_NOTES_SORT = "pref_search_notes_sort"
+    /** Ordered list of note file names for Notes tab Custom sort mode (JSON array). */
+    const val KEY_SEARCH_NOTES_CUSTOM_ORDER = "pref_search_notes_custom_order"
+    /** Expanded engine category IDs in Search Hub Settings (empty set = all collapsed by default). */
+    const val KEY_SEARCH_EXPANDED_CATEGORIES = "pref_search_expanded_categories"
+    /** Optional custom website or `{query}`/`{q}` URL launched via Android Custom Tabs. */
+    const val KEY_SEARCH_CUSTOM_TARGET_URL = "pref_search_custom_target_url"
     const val KEY_SECTION_SYSTEM_OVERRIDES_EXPANDED = "pref_section_system_overrides_expanded"
     const val KEY_SECTION_ASTROGATION_AIRLOCK_EXPANDED = "pref_section_astrogation_airlock_expanded"
     const val KEY_SECTION_SONIC_DECK_EXPANDED = "pref_section_sonic_deck_expanded"
@@ -444,6 +479,8 @@ object LightspeedPreferences :
     const val KEY_CRUISE_CATEGORY_HAPTICS = "pref_cruise_category_haptics"
     const val KEY_CRUISE_LAYER_JUMP_HAPTICS = "pref_cruise_layer_jump_haptics"
     const val KEY_CRUISE_APP_FOCUS_HAPTICS = "pref_cruise_app_focus_haptics"
+    const val KEY_SEARCH_HUB_HAPTICS_FOLLOW_CC = "pref_search_hub_haptics_follow_cc"
+    const val KEY_SEARCH_HUB_HAPTICS = "pref_search_hub_haptics"
 
     // Space Pods Tactical Floating Deck
     const val KEY_SPACE_PODS_ENABLED = "pref_space_pods_enabled"
@@ -503,6 +540,11 @@ object LightspeedPreferences :
     const val GRAVITY_ENGINE_DUAL_HYBRID = "dual_hybrid"
     const val GRAVITY_ENGINE_SYSTEM_SETTINGS = "system_settings"
     const val GRAVITY_ENGINE_WINDOW_ANCHOR = "window_anchor"
+    const val KEY_GRAVITY_HUD_STYLE = "pref_gravity_hud_style"
+    const val GRAVITY_HUD_STYLE_CANOPY = "canopy_droppod"
+    const val GRAVITY_HUD_STYLE_SIGNATURE = "signature_gravity_gyro"
+    const val GRAVITY_HUD_STYLE_ALPHA_SHADE = "signature_gravity_shade"
+    const val DEFAULT_GRAVITY_HUD_STYLE = GRAVITY_HUD_STYLE_SIGNATURE
 
     // Vista Deck Overdrive Refresh Rate & Per-App Tactical Telemetry HUD Keys
     const val KEY_VISTA_SUB_TELEMETRY_EXPANDED = "pref_vista_sub_telemetry_expanded"
@@ -520,6 +562,12 @@ object LightspeedPreferences :
     const val KEY_TELEMETRY_HUD_SHOW_WATT = "pref_telemetry_hud_show_watt"
     const val KEY_TELEMETRY_HUD_POS_X = "pref_telemetry_hud_pos_x"
     const val KEY_TELEMETRY_HUD_POS_Y = "pref_telemetry_hud_pos_y"
+    const val KEY_TELEMETRY_HUD_POS_X_LANDSCAPE = "pref_telemetry_hud_pos_x_landscape"
+    const val KEY_TELEMETRY_HUD_POS_Y_LANDSCAPE = "pref_telemetry_hud_pos_y_landscape"
+
+    fun telemetryHudPosKeys(isLandscape: Boolean): Pair<String, String> =
+        if (isLandscape) KEY_TELEMETRY_HUD_POS_X_LANDSCAPE to KEY_TELEMETRY_HUD_POS_Y_LANDSCAPE
+        else KEY_TELEMETRY_HUD_POS_X to KEY_TELEMETRY_HUD_POS_Y
     const val KEY_TELEMETRY_HUD_STYLE = "pref_telemetry_hud_style"
     const val KEY_TELEMETRY_HUD_COMPACT = "pref_telemetry_hud_compact"
     const val KEY_TELEMETRY_HUD_FONT = "pref_telemetry_hud_font"
@@ -570,6 +618,9 @@ object LightspeedPreferences :
     const val KEY_CATEGORY_HUD_PAD_RIGHT_DP = "pref_category_hud_pad_right_dp"
     const val KEY_CATEGORY_HUD_PAD_BOTTOM_DP = "pref_category_hud_pad_bottom_dp"
     const val KEY_FIREWALL_BLOCKED_PACKAGES = "pref_firewall_blocked_packages"
+    const val KEY_FIREWALL_LAN_BLOCKED_PACKAGES = "pref_firewall_lan_blocked_packages"
+    const val KEY_PRIVACY_MUTED_CHECKS = "pref_privacy_muted_checks"
+    const val KEY_VITALS_SHOW_SYSTEM = "pref_vitals_show_system"
     const val KEY_CUSTOM_ICON_LISTS_JSON = "pref_custom_icon_lists_json"
     const val KEY_TIMELINE_COUNTDOWN_ENABLED = "pref_timeline_countdown_enabled"
     const val KEY_TIMELINE_COUNTDOWN_TITLE = "pref_timeline_countdown_title"
@@ -579,6 +630,7 @@ object LightspeedPreferences :
     const val KEY_TIMELINE_COUNTDOWN_CALENDAR_IDS = "pref_timeline_countdown_calendar_ids"
     const val KEY_TIMELINE_COUNTDOWN_SLOT_PREFIX = "pref_timeline_countdown_slot_"
     const val KEY_SCREEN_TIME_IGNORED_PACKAGES = "pref_screen_time_ignored_packages"
+    const val KEY_SCREEN_TIME_LOCAL_IGNORED_PACKAGES = "pref_screen_time_local_ignored_packages"
     const val KEY_SCREEN_TIME_WEEK_CYCLE_MODE = "pref_screen_time_week_cycle_mode"
     const val WEEK_CYCLE_SATURDAY = "saturday"
     const val WEEK_CYCLE_SUNDAY = "sunday"
@@ -592,6 +644,9 @@ object LightspeedPreferences :
     const val KEY_VITALS_STORAGE_SORT_REVERSED = "pref_vitals_storage_sort_reversed"
     const val KEY_VITALS_STORAGE_VOLUME_FILTER = "pref_vitals_storage_volume_filter"
     const val KEY_VITALS_STORAGE_SHOW_SYSTEM = "pref_vitals_storage_system_enabled"
+    const val KEY_BATTERY_CYCLE_SOURCE = "pref_battery_cycle_source"
+    const val KEY_BATTERY_TRACKED_MILLICYCLES = "pref_battery_tracked_millicycles"
+    const val KEY_BATTERY_LAST_LEVEL_PCT = "pref_battery_last_level_pct"
 
     // Supporter Milestone & Post-Update Reminder Keys
     const val KEY_SUPPORTER_REMINDER_OPT_OUT = "pref_supporter_reminder_opt_out"
@@ -662,6 +717,20 @@ object LightspeedPreferences :
             }
         }
     }
+
+    // Multi-Device SAF Live Sync Keys (Device-local URI, toggles & status; Infinity-gated)
+    const val KEY_SAF_SYNC_ENABLED = "pref_saf_sync_enabled"
+    const val KEY_SAF_SYNC_TREE_URI = "pref_saf_sync_tree_uri"
+    const val KEY_SAF_SYNC_LAST_TS = "pref_saf_sync_last_ts"
+    const val KEY_SAF_SYNC_LAST_STATUS = "pref_saf_sync_last_status"
+    const val KEY_SAF_SYNC_DEVICE_ID = "pref_saf_sync_device_id"
+    const val KEY_SAF_SYNC_NOTES_ENABLED = "pref_saf_sync_notes_enabled"
+    const val KEY_SAF_SYNC_ACTIONS_ENABLED = "pref_saf_sync_actions_enabled"
+    const val KEY_SAF_SYNC_SCREENTIME_ENABLED = "pref_saf_sync_screentime_enabled"
+    const val KEY_SAF_SYNC_VAULT_ENABLED = "pref_saf_sync_vault_enabled"
+    const val KEY_SAF_SCREENTIME_UPDATED_AT = "pref_saf_screentime_updated_at"
+    const val KEY_LIVE_SYNC_CARD_COLLAPSED = "pref_live_sync_card_collapsed"
+    const val KEY_LIVE_SYNC_CARD_AT_BOTTOM = "pref_live_sync_card_at_bottom"
 
     // Defaults Initialization Delegate
     fun initializeDefaults(context: Context) = LightspeedPreferencesDefaults.initializeDefaults(context)

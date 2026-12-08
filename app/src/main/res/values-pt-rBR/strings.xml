@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="accessibility_service_summary" formatted="false">Seu Launch Pad, overlays do Category Cruise e do Cockpit, detecção de janela por app (100% offline)</string>
+    <string name="accessibility_service_summary" formatted="false">Seu Launch Pad, overlays do Category Cruise e do Cockpit, detecção de janela por app (offline)</string>
     <string name="accessibility_service_description" formatted="false">O Lightspeed usa a Acessibilidade apenas no seu aparelho para mostrar seus overlays (Your Launch Pad, Category Cruise e Cockpit) sobre outros apps e saber qual app está em primeiro plano:\n\n• Gestos e Navegação: Executa Voltar, Início, Recentes, Tela Dividida e seus deslizes personalizados.\n• Qual App Está em Primeiro Plano: Detecta o app e a janela atuais para aplicar sua taxa de atualização, orientação, recorte e App Airlock por app, e para ocultar overlays na tela de bloqueio. Nunca lê senhas, conversas ou textos da tela.\n• Teclas de Hardware Opcionais: Intercepta atalhos de Volume/Energia somente quando você ativa esses gestos.\n• Captura de Tela Local e Beacons: Captura telas localmente quando você aciona o Screen Grabber ou o Screenshot Blur, e espelha alertas transitórios opcionais nos Beacons.\n\nGarantia de Privacidade: O Lightspeed tem ZERO permissões de internet ou rede. Nada é coletado, registrado ou enviado.\n\nChave do Android 13+ esmaecida? Abra Informações do app, toque nos três pontos (⋮) no canto e escolha Permitir configurações restritas.</string>
-    <string name="accessibility_service_html_description" formatted="false">&lt;b&gt;Para que o Lightspeed usa a Acessibilidade (100% no aparelho):&lt;/b&gt;&lt;br/&gt;&lt;br/&gt;• &lt;b&gt;Edge Pill e Overlays:&lt;/b&gt; Mostra o Your Launch Pad (a pílula de borda), o Category Cruise, o Cockpit e os overlays do Airlock sobre outros apps.&lt;br/&gt;• &lt;b&gt;Navegação e Gestos:&lt;/b&gt; Executa Voltar, Início, Recentes, Tela Dividida, Configurações Rápidas e deslizes personalizados.&lt;br/&gt;• &lt;b&gt;Detecção de Janela por App e Segurança da Tela de Bloqueio:&lt;/b&gt; Verifica qual app está em primeiro plano para alternar taxa de atualização (Hz), orientação, recorte de tela, App Airlock e ocultar automaticamente na tela de bloqueio. O Lightspeed nunca lê textos digitados, senhas ou conteúdo pessoal.&lt;br/&gt;• &lt;b&gt;Atalhos de Tecla Opcionais:&lt;/b&gt; Escuta atalhos de Volume ou Energia somente quando você os ativa.&lt;br/&gt;• &lt;b&gt;Captura de Tela e Beacons:&lt;/b&gt; Faz capturas locais estritamente quando você aciona o Screen Grabber ou o Screenshot Blur, e alimenta os Beacons de notificação opcionais.&lt;br/&gt;&lt;br/&gt;&lt;b&gt;Garantia de Privacidade 100% Offline:&lt;/b&gt; O Lightspeed não declara nenhuma permissão de internet ou rede. Nenhum dado sai do seu aparelho.&lt;br/&gt;&lt;br/&gt;&lt;b&gt;Chave do Android 13+ esmaecida?&lt;/b&gt; Abra as Informações do app do Lightspeed, toque em &lt;b&gt;⋮&lt;/b&gt; (canto superior direito) e selecione &lt;b&gt;Permitir configurações restritas&lt;/b&gt;.</string>
+    <string name="accessibility_service_html_description" formatted="false">&lt;b&gt;Para que o Lightspeed usa a Acessibilidade (100% no aparelho):&lt;/b&gt;&lt;br/&gt;&lt;br/&gt;• &lt;b&gt;Edge Pill e Overlays:&lt;/b&gt; Mostra o Your Launch Pad (a pílula de borda), o Category Cruise, o Cockpit e os overlays do Airlock sobre outros apps.&lt;br/&gt;• &lt;b&gt;Navegação e Gestos:&lt;/b&gt; Executa Voltar, Início, Recentes, Tela Dividida, Configurações Rápidas e deslizes personalizados.&lt;br/&gt;• &lt;b&gt;Detecção de Janela por App e Segurança da Tela de Bloqueio:&lt;/b&gt; Verifica qual app está em primeiro plano para alternar taxa de atualização (Hz), orientação, recorte de tela, App Airlock e ocultar automaticamente na tela de bloqueio. O Lightspeed nunca lê textos digitados, senhas ou conteúdo pessoal.&lt;br/&gt;• &lt;b&gt;Atalhos de Tecla Opcionais:&lt;/b&gt; Escuta atalhos de Volume ou Energia somente quando você os ativa.&lt;br/&gt;• &lt;b&gt;Captura de Tela e Beacons:&lt;/b&gt; Faz capturas locais estritamente quando você aciona o Screen Grabber ou o Screenshot Blur, e alimenta os Beacons de notificação opcionais.&lt;br/&gt;&lt;br/&gt;&lt;b&gt;Garantia de Privacidade Offline:&lt;/b&gt; O Lightspeed não declara nenhuma permissão de internet ou rede. Nenhum dado sai do seu aparelho.&lt;br/&gt;&lt;br/&gt;&lt;b&gt;Chave do Android 13+ esmaecida?&lt;/b&gt; Abra as Informações do app do Lightspeed, toque em &lt;b&gt;⋮&lt;/b&gt; (canto superior direito) e selecione &lt;b&gt;Permitir configurações restritas&lt;/b&gt;.</string>
     <string name="restricted_settings_hint">Se a chave estiver esmaecida: abra a página de informações do app, toque nos três pontos e depois em \'Permitir configurações restritas\'.</string>
     <string name="power_grab_warning">Este recurso é experimental: com a captura ativada, o botão de energia pode não acordar uma tela desligada em alguns aparelhos. Se isso acontecer, desative a captura ou acorde o telefone com o sensor de impressão digital ou conectando um carregador.</string>
     <string name="vault_import_warning">Importe apenas arquivos que você mesmo exportou. O Lightspeed tem acesso poderoso ao seu telefone, e um arquivo de configurações de outra pessoa poderia mudar o que ele faz.</string>
@@ -86,36 +86,32 @@
     <string name="wn_welcome_title">Boas-Vindas a Bordo</string>
     <string name="wn_whats_new_version">Novidades no Lightspeed · v%1$s</string>
     <string name="wn_welcome_subtitle">Meta-iniciador e camada de controle para Android</string>
-    <string name="wn_release_tagline">🛡️ Equilíbrio Sentinela &amp; Cofre Contínuo</string>
+    <string name="wn_release_tagline">🔍 Busca Horizon &amp; Sincronia Contínua</string>
     <string name="wn_cd_close_welcome">Fechar Boas-Vindas</string>
     <string name="wn_cd_close_whats_new">Fechar Novidades</string>
     <string name="wn_milestone_30d">30 DIAS EM LIGHTSPEED</string>
     <string name="wn_milestone_7d">7 DIAS EM LIGHTSPEED</string>
     <string name="wn_title_update">Novidades no Lightspeed</string>
     <string name="wn_title_sovereignty">Feito para Soberania com Um Polegar</string>
-    <string name="wn_offline_free_tagline" formatted="false">100% Offline · Zero Telemetria · Grátis para Sempre</string>
+    <string name="wn_offline_free_tagline" formatted="false">Offline · Zero Telemetria · Grátis para Sempre</string>
     <string name="wn_dont_show_again">Não mostrar isto novamente</string>
     <string name="wn_mission_unlocked">Obrigado por desbloquear o Lightspeed ∞ — você ajuda a manter o Lightspeed gratuito, offline e com código aberto no GitHub.</string>
-    <string name="wn_mission_locked">Lightspeed ∞ (US$ 1,99 pagamento único no Buy Me a Coffee · Google Pay) desbloqueia todos os temas exclusivos e conjuntos ilimitados do Cockpit. Toque aqui para ver vantagens ou inserir uma chave.</string>
-    <string name="wn_hl_cruise_title">🔋 Equilíbrio de Energia &amp; Vigia</string>
-    <string name="wn_hl_cruise_b1">Flags dinâmicas de Acessibilidade, filtro de PiP/notificações e pausa com tela apagada reduzem despertares em segundo plano sem perder histórico.</string>
-    <string name="wn_hl_cruise_b2">O Vigia do Perímetro agora verifica o estado real do serviço vinculado e reativa serviços travados (como Bitwarden) automaticamente.</string>
-    <string name="wn_hl_cruise_b3">A Eclusa ignora a gaveta de notificações e telas splash do Android 12+, enquanto o Back Tap descarta solavancos laterais, giros do aparelho e toques na tela.</string>
-    <string name="wn_hl_refuel_title">💾 Cofre de Widgets &amp; Saúde do Armazenamento</string>
-    <string name="wn_hl_refuel_b1">O Cofre exporta e restaura widgets de terceiros no Category Cruise e na Baía de Recarga via vínculo silencioso com Shizuku ou cartões de restauração em 1 toque.</string>
-    <string name="wn_hl_refuel_b2">Estatísticas de bateria de 7 dias mostram % acumulado da capacidade total (igual à One UI), com atalhos BATTERY / USAGE corrigidos para as telas nativas.</string>
-    <string name="wn_hl_refuel_b3">Limites inteligentes por capacidade e saúde de montagem SD (HEALTHY, READ-ONLY, CORRUPT, CHECKING) no card Vitals e aba Armazenamento.</string>
-    <string name="wn_hl_display_title">🎯 Prévia no Menu &amp; Micro-HUD</string>
-    <string name="wn_hl_display_b1">Segure ações do sistema ou atalhos no Menu de Ações para testar sem salvar, com contexto em primeiro plano e fallback Shizuku.</string>
-    <string name="wn_hl_display_b2">Corrigido o travamento do Micro-HUD de Telemetria ao entrar em PiP e restaurada a exibição dentro de jogos DroidDeck.</string>
-    <string name="wn_hl_styles_title">🎛️ Decks, Pixels Inteligentes &amp; Android 9</string>
-    <string name="wn_hl_styles_b1">Controles Silenciar Tudo, Não Perturbe e Silencioso com estado ao vivo, rotação uniforme anti-burn-in nos Pixels Inteligentes e timers confiáveis na Baía de Recarga.</string>
-    <string name="wn_hl_styles_b2">Os controles fluidos do Vista Eye Care desativam o modo adaptativo da Samsung ao ajustar o tom quente e sincronizam ao vivo com as Configurações Rápidas.</string>
-    <string name="wn_hl_styles_b3">Corrigida uma falha de DisplayCutout no Android 9 ao abrir o Category Cruise, restaurada a grade de apps ao fechar o Culprit Hunter e adicionado o Guia em árabe.</string>
+    <string name="wn_mission_locked">Lightspeed ∞ (US$ 5 pagamento único no Buy Me a Coffee · Google Pay) desbloqueia todos os temas exclusivos, Sincronia ao Vivo e conjuntos ilimitados do Cockpit. Toque aqui para ver vantagens ou inserir uma chave.</string>
+    <string name="wn_hl_cruise_title">🔍 Search Hub Offline &amp; Roda Giratória</string>
+    <string name="wn_hl_cruise_b1">Search Hub offline com 46 motores integrados, URL inteligente personalizada e roda giratória de 2 eixos feita para agilidade com uma mão.</string>
+    <string name="wn_hl_cruise_b2">Painel lateral com abas Agenda, Tarefas e Notas, além de atalhos configuráveis no topo e na base do Category Cruise.</string>
+    <string name="wn_hl_cruise_b3">Clima offline de apps locais, notificações ou fase solar e lunar ao vivo, além de calendários secundários opcionais.</string>
+    <string name="wn_hl_refuel_title">☁️ Sincronia SAF Multidispositivo (Beta)</string>
+    <string name="wn_hl_refuel_b1">Sincronize Notas, Ações, Tempo de Tela e Cofre entre dispositivos usando qualquer pasta SAF ou WebDAV sem servidores nem contas.</string>
+    <string name="wn_hl_refuel_b2">Inclui chaves por categoria, aviso de confirmação pré-sincronia, mesclagem preservando conflitos e limpeza apenas remota.</string>
+    <string name="wn_hl_refuel_b3">Inclui um teste offline de 7 dias do Infinity para experimentar a Sincronia ao Vivo, estilos esculpidos e os 13 temas.</string>
+    <string name="wn_hl_display_title">🩺 Culprit Hunter &amp; Firewall Honesto</string>
+    <string name="wn_hl_display_b1">Nova aba Apps Antigos (SDK baixo, desatualizados e dormentes), tamanhos reais de apps, Inspetor de Privacidade e saúde do cartão SD.</string>
+    <string name="wn_hl_display_b2">Controles claros de Rede/LAN no Firewall com restauração em 1 toque e nomes reais dos apps no rodapé do gráfico.</string>
     <string name="wn_supporter_title_unlocked">💙 Obrigado, Apoiador Lightspeed ∞</string>
     <string name="wn_supporter_title_locked">💙 Apoie o Desenvolvimento Independente</string>
-    <string name="wn_supporter_body_unlocked" formatted="false">Construir e testar um meta-iniciador offline e camada de controle para Android exige tempo e dedicação reais. Seu apoio ajuda a manter o Lightspeed gratuito para sempre, 100% offline, sem anúncios e com código aberto no GitHub.\n\nDar uma estrela no GitHub ou participar no XDA Forums (além do Reddit e YouTube) também ajuda outras pessoas a descobrirem o Lightspeed.</string>
-    <string name="wn_supporter_body_locked" formatted="false">Construir e testar um meta-iniciador offline e camada de controle para Android exige tempo e dedicação reais. O Lightspeed permanece gratuito para sempre, roda 100% offline e não tem anúncios nem rastreamento.\n\nSe ele economiza seu tempo todos os dias, dar uma estrela no GitHub ou participar no XDA Forums, Reddit e YouTube ajuda muito — ou apoie o desenvolvimento independente abaixo quando quiser.</string>
+    <string name="wn_supporter_body_unlocked" formatted="false">Construir e testar um meta-iniciador offline e camada de controle para Android exige tempo e dedicação reais. Seu apoio ajuda a manter o Lightspeed gratuito para sempre, offline, sem anúncios e com código aberto no GitHub.\n\nDar uma estrela no GitHub ou participar no XDA Forums (além do Reddit e YouTube) também ajuda outras pessoas a descobrirem o Lightspeed.</string>
+    <string name="wn_supporter_body_locked" formatted="false">Construir e testar um meta-iniciador offline e camada de controle para Android exige tempo e dedicação reais. O Lightspeed permanece gratuito para sempre, roda offline e não tem anúncios nem rastreamento.\n\nSe ele economiza seu tempo todos os dias, dar uma estrela no GitHub ou participar no XDA Forums, Reddit e YouTube ajuda muito — ou apoie o desenvolvimento independente abaixo quando quiser.</string>
     <string name="core_toast_restricted">Toque em ⋮ (canto superior direito) -&gt; Permitir configurações restritas</string>
     <string name="core_toast_app_info_err">Não foi possível abrir a tela de Informações do app</string>
     <string name="core_restore_success_note">%1$d configurações e atalhos restaurados do backup.</string>
@@ -123,7 +119,7 @@
     <string name="core_restore_failed">Falha ao restaurar o backup: %1$s</string>
     <string name="core_auto_enable_blocked">A ativação automática foi bloqueada nesta ROM — toque em Somente Serviço de Acessibilidade e ative o Lightspeed nas Configurações.</string>
     <string name="core_title">Armar Núcleo do Lightspeed</string>
-    <string name="core_subtitle" formatted="false">O Serviço de Acessibilidade alimenta gestos, overlays e defletores por app — 100% offline.</string>
+    <string name="core_subtitle" formatted="false">O Serviço de Acessibilidade alimenta gestos, overlays e defletores por app — offline.</string>
     <string name="core_shizuku_title">Configuração em 1 Clique com Shizuku</string>
     <string name="core_shizuku_desc_perm">Shizuku autorizado. Toque abaixo para armar a Acessibilidade em um clique e liberar atalhos elevados.</string>
     <string name="core_shizuku_desc_alive">Serviço Shizuku detectado! Aprove a solicitação e o Lightspeed se arma automaticamente.</string>
@@ -144,7 +140,7 @@
     <string name="core_tag_details">DETALHES</string>
     <string name="core_restricted_steps">1. Abra Informações do app -&gt; toque em ⋮ (canto superior direito) -&gt; Permitir configurações restritas.\n2. Volte às Configurações de Acessibilidade e ative o Lightspeed.</string>
     <string name="core_btn_open_app_info">Abrir Informações do app (⋮ Permitir configurações restritas)</string>
-    <string name="core_privacy_title" formatted="false">Como a Acessibilidade é Usada · 100% Offline</string>
+    <string name="core_privacy_title" formatted="false">Como a Acessibilidade é Usada · Offline</string>
     <string name="core_privacy_body">• Overlays do Launch Pad, Category Cruise e Cockpit sobre outros apps\n• Detecção de janela por app (Hz, orientação, recorte e App Airlock)\n• Navegação, atalhos opcionais de Volume/Energia e Desfoque de Captura local\n• Zero permissões de internet — senhas, textos e conversas nunca são lidos nem enviados</string>
     <string name="core_chip_restore">Restaurar Backup</string>
     <string name="core_status_preview">Modo de prévia</string>
@@ -154,7 +150,7 @@
     <string name="core_restore_dialog_confirm">Escolher Arquivo de Backup</string>
     <string name="core_cancel">Cancelar</string>
     <string name="inf_subtitle_unlocked">Deck de Voo Desbloqueado • Fundador Vitalício</string>
-    <string name="inf_subtitle_locked">Licença Fundador única (US$ 1,99) · Toque em qualquer vantagem abaixo</string>
+    <string name="inf_subtitle_locked">Licença Fundador única (US$ 5) · Toque em qualquer vantagem abaixo</string>
     <string name="inf_context_pill">Desbloqueia %1$s + todas as vantagens para sempre</string>
     <string name="inf_perk_themes_title">10 Temas de Vidro Óptico</string>
     <string name="inf_perk_themes_sub">Neon, Fosco, Desfoque Progressivo, Glassmorphism e mais (3 grátis)</string>
@@ -162,13 +158,13 @@
     <string name="inf_perk_gears_sub">Expanda além de 2 conjuntos por lado + Orbital, Diamante, Crescente e Tech</string>
     <string name="inf_perk_trackpad_title">12 Cursores e Estilos do Trackpad</string>
     <string name="inf_perk_trackpad_sub">7 cursores táticos + 5 chassis esculpidos</string>
-    <string name="inf_perk_craft_title">Chave Vitalícia 100% Offline</string>
-    <string name="inf_perk_craft_sub" formatted="false">US$ 1,99 único · Zero rastreadores · Chave RSA sem servidor</string>
+    <string name="inf_perk_craft_title">Chave Vitalícia Offline</string>
+    <string name="inf_perk_craft_sub" formatted="false">US$ 5 único · Zero rastreadores · Chave RSA sem servidor</string>
     <string name="inf_key_active">✓ CHAVE ATIVA: %1$s</string>
     <string name="inf_cd_hide_key">Ocultar chave</string>
     <string name="inf_cd_reveal_key">Revelar chave</string>
     <string name="inf_close_deck">Fechar Deck</string>
-    <string name="inf_get_btn">Obter Chave Fundador — US$ 1,99</string>
+    <string name="inf_get_btn">Obter Chave Fundador — US$ 5</string>
     <string name="inf_get_btn_sub">Cartões e Google Pay · Chave Imediata</string>
     <string name="inf_google_play_note">Sua chave de ativação LSINF aparece imediatamente no Buy Me a Coffee após o pagamento (e inclui código grátis na Google Play se/quando lançar).</string>
     <string name="inf_have_key_toggle_closed">Já tem uma chave? Inserir chave de ativação ▾</string>
@@ -181,9 +177,9 @@
     <string name="inf_err_invalid">Chave Infinity inválida. Verifique o código.</string>
     <string name="inf_authorize_key">Autorizar Chave</string>
     <string name="inf_preview_title">★ Prévia: %1$s</string>
-    <string name="inf_preview_sub">A Licença Fundador (US$ 1,99 único) desbloqueia os 10 temas ópticos, decks ∞ e formas.</string>
+    <string name="inf_preview_sub">A Licença Fundador (US$ 5 único) desbloqueia os 10 temas ópticos, decks ∞ e formas.</string>
     <string name="inf_preview_revert">Reverter</string>
-    <string name="inf_btn_get_key_short">Obter Chave (US$ 1,99)</string>
+    <string name="inf_btn_get_key_short">Obter Chave (US$ 5)</string>
     <string name="inf_btn_enter_key_short">Inserir Chave</string>
     <string name="wn_btn_enter_key">Inserir Chave</string>
     <string name="gb_readme_title">Guia Principal (GitHub README)</string>
@@ -241,7 +237,7 @@
     <string name="gb_vault_vt">Cofre de Configurações</string>
     <string name="gb_vault_at">Motor de Backup e Restauração JSON Offline</string>
     <string name="gb_vault_vl">Um núcleo de dados cristalino e isolado que arquiva toda a ergonomia da ponte, trajetórias de voo e calibrações personalizadas de telemetria em formato JSON autônomo.</string>
-    <string name="gb_vault_au" formatted="false">Motor de configuração 100% offline que exporta e restaura todas as matrizes de gestos, perfis táteis e ícones personalizados em Base64 com recarga instantânea.</string>
+    <string name="gb_vault_au" formatted="false">Motor de configuração offline que exporta e restaura todas as matrizes de gestos, perfis táteis e ícones personalizados em Base64 com recarga instantânea.</string>
     <string name="cat_comm">Comunicação</string>
     <string name="cat_internet">Internet</string>
     <string name="cat_audio">Áudio</string>
@@ -282,7 +278,7 @@
     <string name="ck_browse_13_themes">◈ VER 13 TEMAS (DECK DE VOO) ▸</string>
     <string name="ck_preview_bar_hdr">★ PRÉVIA: %1$s</string>
     <string name="ck_preview_exit">✕ SAIR</string>
-    <string name="ck_preview_get_key">★ OBTER CHAVE (US$ 1,99 · GOOGLE PAY)</string>
+    <string name="ck_preview_get_key">★ OBTER CHAVE (US$ 5 · GOOGLE PAY)</string>
     <string name="ck_preview_enter_key">INSERIR CHAVE</string>
     <string name="ck_gear_tip_1_left">Puxe à direita para trocar · à esquerda cancela</string>
     <string name="ck_gear_tip_1_right">Puxe à esquerda para trocar · à direita cancela</string>
@@ -292,12 +288,14 @@
     <string name="ck_gear_tip_5">Segure bem para dentro para alternar conjuntos</string>
     <string name="ck_gear_tip_6">Deslize para cima ou baixo na borda para o Category Cruise</string>
     <string name="cc_tip_1">Deslize para dentro para entrar na grade da categoria em foco; puxe além do centro para fixar.</string>
-    <string name="cc_tip_2">Deslize para baixo além da última categoria para o Comando Central.</string>
+    <string name="cc_tip_2">Puxe além da primeira ou última categoria para abrir seus slots ocultos.</string>
     <string name="cc_tip_3">Quando fixado, segure qualquer app para firewall, nota de privacidade e ações rápidas.</string>
     <string name="cc_tip_4">Quando fixado, segure um espaço vazio para editar categorias ou HUD.</string>
     <string name="cc_tip_5">Quando fixado, deslize a barra lateral de ícones para trocar categorias.</string>
     <string name="cc_tip_6">Deslize reto para dentro na borda para abrir Conjuntos do Cockpit.</string>
     <string name="cc_tip_7">Cada categoria tem uma Grade de Apps e uma Grade de Widgets.</string>
+    <string name="cc_tip_8">No Search Hub, toque na barra de status superior ou na área vazia externa para sair.</string>
+    <string name="cc_tip_9">No slot do Search Hub, solte para buscar ou deslize para dentro para abrir Agenda, Tarefas ou Notas.</string>
     <string name="all_tips_hangar_title">HANGAR DO COCKPIT · TODAS AS DICAS</string>
     <string name="all_tips_cruise_title">CATEGORY CRUISE · TODAS AS DICAS</string>
     <string name="all_tips_dismiss">Toque em qualquer lugar para fechar</string>
@@ -919,7 +917,7 @@
     <string name="grav_face_hdr">ORIENTAÇÃO FACIAL E PRIVACIDADE</string>
     <string name="grav_perm_toast">Permissão elevada necessária. Abrindo configurações...</string>
     <string name="grav_face_title">Rotação Automática Orientada ao Rosto</string>
-    <string name="grav_face_sub" formatted="false">Verificação nativa do sistema. O Lightspeed não usa câmera (100% offline e privado).</string>
+    <string name="grav_face_sub" formatted="false">Verificação nativa do sistema. O Lightspeed não usa câmera (offline e privado).</string>
     <string name="grav_buckets_hdr">GRUPOS DE ATITUDE (REGRAS POR APP)</string>
     <string name="grav_buckets_desc">Todos os apps usam a Rotação Automática acima, salvo se atribuídos a um grupo abaixo:</string>
     <string name="grav_dur_switch">Até Trocar de App (Temporário)</string>
@@ -1291,13 +1289,13 @@
     <string name="about_btn_lang">Erro de tradução</string>
     <string name="about_hint_browser">Abre uma página pré-preenchida no navegador. Nada é enviado até você confirmar lá.</string>
     <string name="about_gpay_note">Buy Me a Coffee (Lightspeed ∞) aceita Google Pay.</string>
-    <string name="about_founder_title_locked">Licença Fundador Lightspeed ∞ (US$ 1,99)</string>
+    <string name="about_founder_title_locked">Licença Fundador Lightspeed ∞ (US$ 5)</string>
     <string name="about_founder_sub_locked">Desbloqueio único offline para 10 temas de vidro, conjuntos ∞, formas esculpidas e estilos de trackpad. Cartões e Google Pay · Chave imediata.</string>
-    <string name="inf_pricing_note" formatted="false">A Tarifa de Fundador única de US$ 1,99 vale até a v1.5.x e sobe na v1.6.0, quando a Automação do Trackpad for lançada. Todos os primeiros Fundadores mantêm acesso vitalício para sempre.</string>
-    <string name="about_founder_pricing_note" formatted="false">Tarifa de Fundador US$ 1,99 até a v1.5.x · sobe na v1.6.0 (Automação do Trackpad). Os primeiros Fundadores mantêm acesso vitalício.</string>
-    <string name="wn_supporter_pricing_note" formatted="false">A Tarifa de Fundador única de US$ 1,99 vale até a v1.5.x e sobe na v1.6.0, quando a Automação do Trackpad for lançada — e todos os primeiros Fundadores mantêm acesso vitalício para sempre.</string>
+    <string name="inf_pricing_note" formatted="false">Licença vitalícia única de US$ 5 (sem assinaturas). Todos os primeiros Fundadores mantêm acesso vitalício para sempre.</string>
+    <string name="about_founder_pricing_note" formatted="false">US$ 5 pagamento único vitalício · Sem assinaturas. Os primeiros Fundadores mantêm acesso vitalício.</string>
+    <string name="wn_supporter_pricing_note" formatted="false">Licença vitalícia única de US$ 5 sem assinaturas — e todos os primeiros Fundadores mantêm acesso vitalício para sempre.</string>
     <string name="about_founder_title_unlocked">★ Fundador Lightspeed ∞ Ativo</string>
-    <string name="about_founder_sub_unlocked">Obrigado por apoiar o desenvolvimento independente e 100% offline. Toque para ver sua chave.</string>
+    <string name="about_founder_sub_unlocked">Obrigado por apoiar o desenvolvimento independente e offline. Toque para ver sua chave.</string>
     <string name="about_no_browser">Nenhum navegador encontrado; link copiado</string>
     <string name="about_share">Compartilhar Lightspeed</string>
     <string name="about_verify_official">Assinatura Oficial SBF Labs · %1$s</string>
@@ -1344,7 +1342,7 @@
     <string name="fc_browse_13_themes">Ver 13 Temas ▸</string>
     <string name="fc_inf_footer_locked">Lightspeed ∞</string>
     <string name="fc_inf_footer_unlocked">★ ∞ Fundador</string>
-    <string name="fc_inf_upgrade_gold">DESBLOQUEAR LIGHTSPEED ∞ · US$ 1,99</string>
+    <string name="fc_inf_upgrade_gold">DESBLOQUEAR LIGHTSPEED ∞ · US$ 5</string>
     <string name="fc_inf_perks_short">10 Temas + ∞ Decks ▸</string>
     <string name="wd_sec_hdr">IMUNIDADE DO SISTEMA E VIGIAS</string>
     <string name="wd_fortified">FORTIFICADO</string>
@@ -1666,7 +1664,7 @@
     <string name="about_no_email_copied">Nenhum app de e-mail encontrado; sbflabs@gmail.com copiado</string>
     <string name="about_credits_title">Créditos e Agradecimentos</string>
     <string name="about_credits_sbf_title">SBF Labs · Arquitetura e Ofício</string>
-    <string name="about_credits_sbf_body">Projetado e desenvolvido pela SBF Labs como um lançador por gestos e espaço de controle espacial Android 100% offline e sem telemetria.</string>
+    <string name="about_credits_sbf_body">Projetado e desenvolvido pela SBF Labs como um lançador por gestos e espaço de controle espacial Android offline e sem telemetria.</string>
     <string name="about_credits_founders_title">Apoiadores da Licença de Fundador</string>
     <string name="about_credits_founders_body">Profunda gratidão a cada apoiador do Lightspeed Infinity cuja contribuição mantém o desenvolvimento independente, sem anúncios e focado em privacidade vivo.</string>
     <string name="about_credits_community_title">Testadores da Comunidade e Ecossistema</string>
@@ -1715,8 +1713,8 @@
     <string name="about_credits_body_genesis">• Recents (por tymwitko) — Inspiração conceitual para o espaço de trabalho independente de launcher, operando junto à tela inicial do sistema (implementação original).\n• LaunchTime — Inspiração conceitual para a gaveta de aplicativos estruturada e autocategorizada (implementação original).</string>
     <string name="about_credits_sec_mechanical">Inspirações Mecânicas e de Recursos</string>
     <string name="about_credits_body_mechanical">• Droid Labs — Inspiração direta para rastreamento de mídia e barras de download ao vivo na Faixa HUD.\n• Fluid Navigation Gestures, Edge Gestures &amp; One Hand Control — Inspiração para manobras de borda simples, dois passos, rebote e pressão.\n• Key Mapper, MacroDroid, Shortcut Maker, SystemUI Tuner &amp; Tap, Tap — Inspiração direta para Manobras do Casco, Substituições de Sistema e Menu de Ações.\n• Volume++ &amp; 32steps — Inspiração direta para o Sonic Deck e controle granular de áudio.</string>
-    <string name="about_credits_sec_ethos">Espírito Comunitário e Código Aberto</string>
-    <string name="about_credits_body_ethos">• Shizuku+ &amp; Hari Prabhu (@hariprabhu1008) — Ver criadores refinando utilitários Android em público deu o exemplo e a confiança para lançar o Lightspeed abertamente.\n• InviZible Pro, MiXplorer, Obtainium &amp; ObtainX, Shizuku / Shevery / Stellar — Pilares que provam que ferramentas Android podem ser poderosas, transparentes e sem aprisionamento.</string>
+    <string name="about_credits_sec_ethos">Princípios</string>
+    <string name="about_credits_body_ethos">Construído offline e sem telemetria pela SBF Labs em Kotlin e Jetpack Compose do zero. As inspirações conceituais incluem Recents (de tymwitko), LaunchTime, Droid Labs, Fluid Navigation Gestures, Edge Gestures, One Hand Control, MacroDroid, Shortcut Maker, SystemUI Tuner e 32steps, além de criadores independentes como Hari Prabhu (@hariprabhu1008) e MiXplorer, que provaram que utilitários Android podem ser poderosos e transparentes.</string>
     <string name="about_credits_disclaimer">Todos os nomes de projetos de terceiros pertencem aos seus respectivos criadores e não possuem afiliação ou endosso com o Lightspeed.</string>
     <string name="picker_tip_all_title">Dicas do Menu de Seleção de Ações</string>
     <string name="picker_tip_pin">Segure qualquer app para fixá-lo no topo para acesso imediato.</string>
@@ -1969,7 +1967,7 @@
     <string name="stack_hosted_fallback">Widget Android</string>
     <string name="stack_hosted_tap">TOQUE PARA ABRIR WIDGET</string>
     <string name="stack_hosted_sync">SINCRONIZANDO WIDGET...</string>
-    <string name="stack_imm_unrestricted">100% SEM RESTRIÇÕES</string>
+    <string name="stack_imm_unrestricted" formatted="false">100% SEM RESTRIÇÕES</string>
     <string name="stack_imm_optimized">OTIMIZADO</string>
 
     <!-- Edição de Cruzeiro de Categorias, Menu de App e Ajuste de HUD -->
@@ -2157,4 +2155,350 @@
     <string name="eyerest_snooze_5m">Adiar 5m</string>
     <string name="eyerest_dismiss">Dispensar</string>
     <string name="eyerest_floating_fmt">Olhe a 6m (%1$d s)</string>
+
+    <!-- Search Hub (Nightly) -->
+    <string name="search_hub_hint">Buscar apps, web, contas…</string>
+    <string name="search_clear_cd">Limpar</string>
+    <string name="search_settings_cd">Configurações do Search Hub</string>
+    <string name="search_copied">Copiado %1$s</string>
+    <string name="search_tap_to_copy">Toque para copiar o resultado</string>
+    <string name="search_no_apps">Nenhum app correspondente</string>
+    <string name="search_tab_agenda">Agenda</string>
+    <string name="search_tab_tasks">Ações</string>
+    <string name="search_tab_notes">Notas</string>
+    <string name="search_tab_placeholder">Chegará em uma atualização futura</string>
+    <string name="search_weather_placeholder">Espaço reservado do clima</string>
+    <string name="search_capture_note">Nota rápida</string>
+    <string name="search_capture_task">Tarefa rápida</string>
+    <string name="search_capture_event">Evento rápido</string>
+    <string name="search_capture_toast">%1$s: em breve</string>
+    <string name="search_wheel_mode_last">ÚLT</string>
+    <string name="search_wheel_mode_fav">FAV</string>
+    <string name="search_key_numeric">123</string>
+    <string name="search_key_text">ABC</string>
+    <string name="search_settings_title">Search Hub</string>
+    <string name="search_entry_subtitle">Slots de overscroll, mecanismos, histórico</string>
+    <string name="search_back_cd">Voltar</string>
+    <string name="search_section_slots">Slots ocultos de overscroll</string>
+    <string name="search_slot_top">Slot superior</string>
+    <string name="search_slot_bottom">Slot inferior</string>
+    <string name="search_slot_hub">Search Hub</string>
+    <string name="search_slot_cc">Central Command</string>
+    <string name="search_slot_app">App externo…</string>
+    <string name="search_section_history">Histórico de busca</string>
+    <string name="search_history_off">Desl.</string>
+    <string name="search_history_top">Topo</string>
+    <string name="search_history_bottom">Base</string>
+    <string name="search_history_clear">Limpar histórico</string>
+    <string name="search_section_target">Destinos web</string>
+    <string name="search_target_browser">Navegador de destino</string>
+    <string name="search_target_default">Padrão do sistema</string>
+    <string name="search_target_chooser">Perguntar sempre (seletor)</string>
+    <string name="search_target_custom_tabs">Custom Tabs</string>
+    <string name="search_target_custom_url_label">Site ou URL de busca personalizada</string>
+    <string name="search_target_custom_url_unset">Não definido (usa o mecanismo ativo)</string>
+    <string name="search_target_custom_url_hint">Digite https://... ou https://...{query} para abrir via Custom Tabs.</string>
+    <string name="search_target_inherit">Usar destino global</string>
+    <string name="search_section_catalog">Catálogo de mecanismos</string>
+    <string name="search_filter_hint">Filtrar</string>
+    <string name="search_custom_add">Adicionar mecanismo personalizado</string>
+    <string name="search_custom_title">Mecanismo personalizado</string>
+    <string name="search_custom_name">Nome</string>
+    <string name="search_custom_alias">Alias (2-3 letras)</string>
+    <string name="search_custom_url">URL com {q}</string>
+    <string name="search_custom_paste_help">Pesquise \"test\" em qualquer site, cole a URL aqui e toque em Converter.</string>
+    <string name="search_custom_paste_button">Converter \"test\" em {q}</string>
+    <string name="search_custom_paste_ok">Convertido para {q}</string>
+    <string name="search_custom_paste_fail">\"test\" não encontrado na URL</string>
+    <string name="search_save">Salvar</string>
+    <string name="search_cancel">Cancelar</string>
+    <string name="search_close">Fechar</string>
+    <string name="search_delete">Excluir</string>
+    <string name="search_engine_options_cd">Opções do mecanismo</string>
+    <string name="search_engine_open_with">Abrir com</string>
+    <string name="search_engine_favorite">Definir como favorito</string>
+    <string name="search_recommended_title">Apps recomendados da comunidade</string>
+    <string name="search_recommended_note">Seleção independente, sem afiliação com o Lightspeed</string>
+    <string name="search_installed_title">Apps instalados</string>
+    <string name="search_community_pick">Seleção da comunidade</string>
+    <string name="search_link_play">Google Play</string>
+    <string name="search_link_fdroid">F-Droid</string>
+    <string name="search_link_github">GitHub</string>
+    <string name="search_rec_quicksearch_desc">Utilitário de busca universal gratuito e de código aberto.</string>
+    <string name="search_rec_brave_desc">Navegador rápido baseado em Chromium com bloqueio de anúncios e rastreadores.</string>
+    <string name="search_clear_inline">Limpar</string>
+    <string name="search_expand_all">Expandir tudo</string>
+    <string name="search_collapse_all">Recolher tudo</string>
+
+    <!-- App Hygiene, Focused Bar & Credits (v1.5.2) -->
+    <string name="old_apps_filter_all">TUDO</string>
+    <string name="old_apps_filter_sdk">SDK BAIXO</string>
+    <string name="old_apps_filter_stale">ANTIGOS</string>
+    <string name="old_apps_filter_dormant">INATIVOS</string>
+    <string name="old_apps_perm_banner">Conceda Acesso de Uso para detectar apps inativos — Toque aqui</string>
+    <string name="old_apps_loading">VERIFICANDO HIGIENE DOS APPS...</string>
+    <string name="old_apps_empty">Nenhum app sinalizado nesta categoria</string>
+    <string name="old_apps_btn_remove">REMOVER</string>
+    <string name="old_apps_btn_info">INFO</string>
+    <string name="old_apps_sub_sdk">SDK %1$d</string>
+    <string name="old_apps_sub_updated">ATUAL há %1$dm</string>
+    <string name="old_apps_sub_unused">SEM USO %1$dd</string>
+    <string name="old_apps_sub_no_record">SEM USO RECENTE</string>
+    <string name="about_credits_sec_cleanroom">Inspirações da comunidade e apps dedicados</string>
+    <string name="about_credits_body_cleanroom">Precisa apenas de uma ferramenta dedicada em vez de um espaço completo? Explore estes projetos independentes focados no ecossistema Android.</string>
+    <string name="about_credits_cat_search">Busca e Navegadores</string>
+    <string name="about_credits_cat_privacy">Privacidade, Segurança e Limpeza</string>
+    <string name="about_credits_cat_audio">Áudio e Roteamento</string>
+    <string name="about_credits_cat_input">Ferramentas e Controle do Sistema</string>
+    <string name="about_credits_cat_shizuku_dist">Ecossistema Shizuku</string>
+    <string name="about_credits_note_porter">Minimalista</string>
+    <string name="about_credits_note_shizuku_next">Completo e Shell integrado</string>
+    <string name="about_credits_note_brave">Chromium · Desative IA/Cripto e defina Shields como Estrito; combina bem com InviZible Pro</string>
+    <string name="about_credits_link_shizuku">Shizuku · GitHub</string>
+    <string name="about_credits_link_obtainx">ObtainX / Obtainium</string>
+    <string name="about_credits_link_orion_store">Orion Store · GitHub</string>
+    <string name="about_credits_link_appteka">Appteka · GitHub</string>
+    <string name="about_credits_link_qs_gh">Quick Search · GitHub</string>
+    <string name="about_credits_link_qs_play">Quick Search · Play</string>
+    <string name="about_credits_link_qs_fdroid">Quick Search · F-Droid</string>
+    <string name="about_credits_link_keymapper_gh">Key Mapper · GitHub</string>
+    <string name="about_credits_link_keymapper_fdroid">Key Mapper · F-Droid</string>
+    <string name="about_credits_link_taptap_gh">Tap, Tap · GitHub</string>
+    <string name="about_credits_link_keysh">Keysh · GitHub</string>
+    <string name="about_credits_link_essentials">Essentials · GitHub</string>
+    <string name="about_credits_link_privamatic">Privamatic · GitHub</string>
+    <string name="about_credits_link_droynis">Droynis · GitHub</string>
+    <string name="about_credits_link_voice_iso">Voice Isolation · GitHub</string>
+    <string name="about_credits_link_splitaudio">SplitAudio · GitHub</string>
+    <string name="about_credits_link_volumepp">Volume++ · GitHub</string>
+    <string name="about_credits_link_lightspeed_gh">Lightspeed · GitHub</string>
+
+    <!-- Search Hub Pass 2: Weather & 3 Tabs [NIGHTLY] -->
+    <string name="search_sky_night">Noite limpa</string>
+    <string name="search_sky_morning">Manhã</string>
+    <string name="search_sky_afternoon">Tarde</string>
+    <string name="search_sky_evening">Fim de tarde</string>
+    <string name="search_agenda_perm_desc">Permita o acesso ao calendário para exibir seu mês e próximos eventos.</string>
+    <string name="search_agenda_perm_btn">Conceder acesso</string>
+    <string name="search_agenda_today">Hoje</string>
+    <string name="search_agenda_selected_day">Dia selecionado</string>
+    <string name="search_agenda_upcoming">Próximos</string>
+    <string name="search_agenda_empty">Sem eventos</string>
+    <string name="search_agenda_all_day">Dia todo</string>
+    <string name="search_task_add">Adicionar</string>
+    <string name="search_task_empty">Sem tarefas ainda — toque em Adicionar</string>
+    <string name="search_task_add_title">Nova tarefa</string>
+    <string name="search_task_title_hint">Título da tarefa ou hábito…</string>
+    <string name="search_task_toggle_repeat">Repetir diariamente (Hábito)</string>
+    <string name="search_task_toggle_reminder">Lembrete</string>
+    <string name="search_task_rem_15m">+15m</string>
+    <string name="search_task_rem_1h">+1h</string>
+    <string name="search_task_rem_3h">+3h</string>
+    <string name="search_task_rem_tom">9h</string>
+    <string name="search_task_channel_name">Lembretes do Search Hub</string>
+    <string name="search_task_reminder_notif_title">Lembrete do Lightspeed</string>
+    <string name="search_note_new">Nova</string>
+    <string name="search_note_empty">Sem notas ainda — toque em Nova</string>
+    <string name="search_note_untitled">Sem título</string>
+    <string name="search_note_editor_title">Nota Markdown</string>
+    <string name="search_note_hint"># Título
+Escreva sua nota…</string>
+    <string name="search_note_saved">Salva</string>
+    <string name="search_agenda_tomorrow">Amanhã</string>
+    <string name="search_agenda_this_week">Mais tarde esta semana</string>
+    <string name="search_agenda_next_week">Próxima semana</string>
+    <string name="search_agenda_later">Mais tarde</string>
+    <string name="search_section_weather">Clima</string>
+    <string name="search_weather_source_label">Fonte do clima</string>
+    <string name="search_weather_tier_1_fmt">Nível 1 · %1$s</string>
+    <string name="search_weather_tier_2_fmt">Nível 2 · %1$s</string>
+    <string name="search_weather_tier_3">Nível 3 · Céu e calendário</string>
+    <string name="search_weather_provider_breezy">Breezy Weather</string>
+    <string name="search_weather_provider_gadgetbridge">Transmissão Gadgetbridge</string>
+    <string name="search_weather_provider_notif">Notificação</string>
+    <string name="search_weather_breezy_setup">No Breezy Weather: Configurações &gt; Widgets e papel de parede &gt; Compartilhamento de dados (Gadgetbridge).</string>
+    <string name="search_section_agenda">Agenda</string>
+    <string name="search_agenda_calendars_label">Calendários</string>
+    <string name="search_agenda_calendars_all">Todos os calendários</string>
+    <string name="search_agenda_calendars_all_sub">Mostrar eventos de todos os calendários visíveis no dispositivo</string>
+    <string name="search_agenda_calendars_count">%1$d selecionados</string>
+    <string name="search_agenda_restore_hidden">Restaurar eventos recorrentes ocultos</string>
+    <string name="search_agenda_move_habit_title">Mover para hábito diário</string>
+    <string name="search_agenda_move_habit_desc">Cria um hábito diário em Tarefas com o mesmo título e lembrete, e oculta esta série recorrente da Agenda. Seu calendário do dispositivo não é alterado.</string>
+    <string name="search_agenda_move_habit_btn">Mover para hábito</string>
+    <string name="search_agenda_moved_title">Movido para hábitos</string>
+    <string name="search_agenda_moved_desc">Adicionado em Tarefas e ocultado da Agenda. Você pode abrir este evento no app de calendário para excluir a série original.</string>
+    <string name="search_agenda_open_calendar">Abrir no calendário</string>
+    <string name="search_weather_dashboard_title">Clima local</string>
+    <string name="search_weather_setup_title">Fontes de clima offline</string>
+    <string name="search_weather_setup_body">O Lightspeed opera offline e lê o clima apenas de provedores locais no dispositivo, como Breezy Weather, transmissões Gadgetbridge ou uma notificação ativa.</string>
+    <string name="search_weather_feels_like">Sensação</string>
+    <string name="search_weather_hi_lo">Máx / Mín</string>
+    <string name="search_weather_humidity">Umidade</string>
+    <string name="search_weather_wind">Vento</string>
+    <string name="search_weather_precip">Precipitação</string>
+    <string name="search_weather_uv">Índice UV</string>
+    <string name="search_weather_pressure">Pressão</string>
+    <string name="search_weather_dew_point">Ponto de orvalho</string>
+    <string name="search_weather_visibility">Visibilidade</string>
+    <string name="search_weather_aqi">IQA</string>
+    <string name="search_weather_hourly">Por hora</string>
+    <string name="search_weather_daily">Diário</string>
+    <string name="search_weather_open_settings">Ajustes de clima</string>
+    <string name="cc_tip_2_fmt">Puxe além do topo (%1$s) ou base (%2$s) para slots ocultos.</string>
+    <string name="picker_nav_group_windows_overlays">Janelas e sobreposições</string>
+    <string name="picker_sub_windowing">Janelas</string>
+    <string name="picker_sub_assist_overlays">Assistente e sobreposições</string>
+    <string name="picker_sub_quick_controls">Controles rápidos</string>
+    <string name="picker_sub_shade_scroll">Painel do sistema e rolagem</string>
+    <string name="picker_sub_decks_power">Painéis e energia</string>
+    <string name="picker_sub_shields_watchdogs">Escudos e sentinelas</string>
+    <string name="picker_sub_orient_toggles">Alternadores rápidos</string>
+    <string name="picker_sub_orient_transient">Substituições temporárias</string>
+    <string name="picker_sub_orient_locks">Bloqueios diretos de orientação</string>
+    <string name="search_target_search">Busca</string>
+    <string name="search_target_quick_note">Nota rápida</string>
+    <string name="search_target_chip">Abrir: %1$s</string>
+    <string name="search_scratchpad_title">Bloco rápido</string>
+    <string name="search_scratchpad_hint">Anote uma ideia rápida…</string>
+    <string name="search_scratchpad_clear">Limpar</string>
+    <string name="search_scratchpad_promote">Salvar em Notas</string>
+    <string name="search_note_draft_short">Rascunho</string>
+    <string name="search_note_trash">Lixeira</string>
+    <string name="search_note_empty_trash">Esvaziar</string>
+    <string name="search_note_confirm_empty_trash">Confirmar esvaziar?</string>
+    <string name="search_note_trash_emptied">Lixeira esvaziada</string>
+    <string name="search_note_deleted_permanently">Nota excluída permanentemente</string>
+    <string name="search_note_trash_empty">A lixeira está vazia.</string>
+    <string name="search_note_scratchpad_hint">Puxe a alça de busca para abrir o Bloco rápido a qualquer momento.</string>
+    <string name="search_sort_due_time">Horário</string>
+    <string name="search_sort_type">Tipo</string>
+    <string name="search_sort_newest">Mais recentes</string>
+    <string name="search_sort_alpha">A–Z</string>
+    <string name="search_sort_modified">Modificação</string>
+    <string name="search_sort_created">Criação</string>
+    <string name="search_habits_section_title">Hábitos diários</string>
+    <string name="search_tasks_section_title">Tarefas e lembretes</string>
+    <string name="search_habits_empty">Nenhum hábito diário ainda.</string>
+    <string name="search_tasks_only_empty">Nenhuma tarefa ou lembrete ainda.</string>
+    <string name="search_habit_phase_morning">Manhã</string>
+    <string name="search_habit_phase_afternoon">Tarde</string>
+    <string name="search_habit_phase_night">Noite</string>
+    <string name="search_habit_phase_anytime">Qualquer hora</string>
+    <string name="search_note_pin">Fixar</string>
+    <string name="search_note_unpin">Desafixar</string>
+    <string name="search_note_delete">Excluir</string>
+    <string name="search_note_select">Selecionar</string>
+    <string name="search_note_restore">Restaurar</string>
+    <string name="search_notes_selected_count">%1$d selecionadas</string>
+    <string name="search_note_moved_trash_one">Movida para a lixeira</string>
+    <string name="search_note_moved_trash_many">%1$d notas movidas para a lixeira</string>
+    <string name="search_note_undo">Desfazer</string>
+    <string name="search_sort_button_cd">Ordenação</string>
+    <string name="search_rec_one_time">Única vez</string>
+    <string name="search_rec_daily">Hábito diário</string>
+    <string name="search_rec_weekly">Semanal</string>
+    <string name="search_rec_monthly">Mensal</string>
+    <string name="search_rec_monthly_short">Dia</string>
+    <string name="search_rec_yearly">Anual</string>
+    <string name="search_wheel_month">MÊS</string>
+    <string name="search_wheel_day">DIA</string>
+    <string name="search_wheel_hour">HR</string>
+    <string name="search_wheel_min">MIN</string>
+    <string name="act_scrub_gravity">Deslizar gravidade (Giro 4 etapas)</string>
+    <string name="grav_hud_style_hdr">Estilo de HUD de gravidade</string>
+    <string name="grav_hud_style_desc">Estilo visual para substituições de gravidade e o controle deslizante de 4 etapas.</string>
+    <string name="grav_hud_style_signature">Signature HUD</string>
+    <string name="grav_hud_style_alpha">Alpha Shader</string>
+    <string name="grav_hud_style_canopy">Canopy Drop-Pod</string>
+    <string name="hud_name_gravity_gyro">Eixo giroscópico</string>
+    <string name="hud_full_gravity_gyro">Eixo giroscópico (Signature HUD)</string>
+    <string name="hud_name_gravity_shade">Sombra alfa giroscópica</string>
+    <string name="hud_full_gravity_shade">Sombra alfa giroscópica (Alpha Shader)</string>
+    <string name="search_sort_custom">Personalizado</string>
+    <string name="search_note_drag_cd">Arrastar para reordenar</string>
+    <string name="search_action_edit">Editar</string>
+    <string name="search_note_done">Concluído</string>
+    <string name="search_note_deleted_toast">%1$d item(ns) excluído(s)</string>
+    <string name="search_wheel_period">AM/PM</string>
+    <string name="hap_search_hub_section_title">Search Hub</string>
+    <string name="hap_search_hub_section_sub">Feedback tátil para abas, linhas e navegação do Search Hub</string>
+    <string name="hap_search_hub_follow_cc_title">Seguir Central Command</string>
+    <string name="hap_search_hub_follow_cc_sub">Usar automaticamente o perfil tátil do Central Command</string>
+    <string name="hap_search_hub_custom_title">Intensidade tátil do Search Hub</string>
+    <string name="hap_search_hub_custom_sub">Perfil de vibração personalizado para o Search Hub</string>
+    <string name="search_weather_refresh">Atualizar</string>
+    <string name="search_weather_grant_breezy">Permitir acesso ao Breezy Weather</string>
+    <string name="search_weather_tier1a_title">Nível 1A: Provedor Breezy Weather</string>
+    <string name="search_weather_tier1b_title">Nível 1B: Gadgetbridge e transmissões locais</string>
+    <string name="search_weather_tier1b_desc">Recebe transmissões locais do Gadgetbridge, Breezy Weather, Chronus ou provedores LineageOS.</string>
+    <string name="search_weather_tier2_title">Nível 2: Notificações de clima</string>
+    <string name="search_weather_tier2_desc">Lê temperatura e condição das notificações ativas de apps de clima quando o Acesso a Notificações está ativo.</string>
+    <string name="search_weather_tier3_title">Nível 3: Céu e calendário offline</string>
+    <string name="search_weather_tier3_desc">Data local e fase do céu integrados quando nenhum provedor local está ativo.</string>
+    <string name="search_weather_tier_active">Ativo</string>
+    <string name="search_weather_tiers_toggle">Fontes de clima e níveis de reserva</string>
+    <string name="inf_trial_start_btn">Iniciar teste grátis de 7 dias</string>
+    <string name="inf_trial_active_banner">Teste de 7 dias ativo: %1$d dia(s) restante(s)</string>
+    <string name="inf_trial_expired_note">Seu teste grátis de 7 dias terminou.</string>
+    <string name="inf_trial_started_toast">Teste de 7 dias do Infinity iniciado!</string>
+    <string name="saf_sync_title">Sincronização ao vivo multidispositivo (SAF)</string>
+    <string name="saf_sync_desc">Sincronize Notas, Ações, Tempo de tela e Config Vault via pasta local ou Syncthing/WebDAV (ignora Calendário).</string>
+    <string name="saf_sync_desc_locked">Desbloqueie o Lightspeed Infinity para sincronizar Notas, Ações, Tempo de tela e Config Vault via pasta SAF.</string>
+    <string name="saf_sync_status_reconnect">Permissão perdida — reconectar pasta</string>
+    <string name="saf_sync_status_syncing">Sincronizando pasta…</string>
+    <string name="saf_sync_status_synced">%1$s • Sincronizado %2$s</string>
+    <string name="saf_sync_status_ready">%1$s • Pronto para sincronizar</string>
+    <string name="saf_sync_status_error">Erro na sincronização — toque em Sincronizar agora</string>
+    <string name="saf_sync_btn_reconnect">Reconectar pasta</string>
+    <string name="saf_sync_btn_choose_folder">Escolher pasta</string>
+    <string name="saf_sync_btn_sync_now">Sincronizar agora</string>
+    <string name="saf_sync_btn_change">Alterar</string>
+    <string name="saf_sync_btn_disconnect">Desconectar</string>
+    <string name="saf_sync_reconnect_toast">Não foi possível acessar a pasta — reconecte.</string>
+    <string name="saf_sync_cat_notes">Notas</string>
+    <string name="saf_sync_cat_actions">Ações e lembretes</string>
+    <string name="saf_sync_cat_screentime">Tempo de tela</string>
+    <string name="saf_sync_cat_vault">Configurações / Cofre de configuração</string>
+    <string name="saf_sync_cat_vault_note">Espelha gestos e layouts entre dispositivos ou atua como backup automático em um dispositivo.</string>
+    <string name="saf_sync_none_selected_hint">Ative pelo menos uma categoria para sincronizar.</string>
+    <string name="saf_sync_summary_none">Nenhuma</string>
+    <string name="saf_sync_remote_empty">Pasta sincronizada: Vazia</string>
+    <string name="saf_sync_remote_notes_count">Notas (%1$d)</string>
+    <string name="saf_sync_remote_present">Pasta sincronizada: %1$s</string>
+    <string name="saf_sync_btn_clear_remote">Limpar dados sincronizados</string>
+    <string name="saf_sync_gate_title">Confirmar escopo de sincronização</string>
+    <string name="saf_sync_gate_folder_label">Pasta: %1$s</string>
+    <string name="saf_sync_gate_existing_detected">Dados encontrados em LightspeedSync/: %1$s</string>
+    <string name="saf_sync_gate_empty_folder">Nenhum dado prévio encontrado em LightspeedSync/. Pronto para sincronizar.</string>
+    <string name="saf_sync_gate_will_sync">Vai sincronizar: %1$s</string>
+    <string name="saf_sync_gate_wont_sync">Não vai sincronizar: %1$s</string>
+    <string name="saf_sync_gate_confirm">Confirmar e sincronizar</string>
+    <string name="saf_sync_clear_title">Limpar dados da pasta sincronizada</string>
+    <string name="saf_sync_clear_notice">Apenas a cópia da pasta sincronizada é excluída. Os dados locais do dispositivo permanecem intactos.</string>
+    <string name="saf_sync_clear_selected_btn">Limpar selecionados</string>
+    <string name="saf_sync_clear_all_btn">Limpar toda a pasta LightspeedSync/</string>
+    <string name="saf_sync_clear_done_toast">Cópia sincronizada limpa. Os dados locais permanecem intactos.</string>
+    <string name="saf_sync_clear_failed_toast">Não foi possível limpar a cópia sincronizada.</string>
+    <string name="st_ignore_scope_local">Apenas este dispositivo</string>
+    <string name="st_ignore_scope_global">Entre dispositivos sincronizados</string>
+    <string name="saf_sync_retry_hint">toque em Sincronizar agora</string>
+    <string name="saf_sync_inventory_toggle_cd">Alternar detalhes da pasta sincronizada</string>
+    <string name="saf_sync_present_yes">Sincronizado</string>
+    <string name="saf_sync_present_no">Nenhum</string>
+    <string name="search_secondary_calendar_label">Calendário secundário</string>
+    <string name="search_sec_cal_off">Desativado</string>
+    <string name="search_sec_cal_islamic">Islâmico (Hégira)</string>
+    <string name="search_sec_cal_hebrew">Hebraico</string>
+    <string name="search_sec_cal_chinese">Chinês</string>
+    <string name="search_sec_cal_coptic">Copta</string>
+    <string name="search_sec_cal_buddhist">Budista</string>
+    <string name="search_sec_cal_persian">Persa</string>
+    <string name="search_sec_cal_indian">Indiano</string>
+    <string name="search_sec_cal_japanese">Japonês</string>
+    <string name="about_feedback_title">Enviar feedback / Relatar problema</string>
+    <string name="about_feedback_sub">GitHub Issues · r/SBFlabs</string>
+    <string name="about_feedback_dialog_body">Envie sugestões, feedback ou relatos de bugs para SBF Labs:</string>
+    <string name="about_feedback_github">GitHub Issues e Discussions</string>
+    <string name="about_feedback_reddit">Reddit r/SBFlabs</string>
 </resources>

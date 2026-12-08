@@ -39,13 +39,14 @@ internal val countdownCalGrantBtnRect = RectF()
 internal val countdownCalListRect = RectF()
 internal val countdownCalItemRects = linkedMapOf<String, RectF>()
 internal var countdownModalInfoOpen: Boolean = false
+internal var countdownManualDateMode: Boolean = false
+internal val countdownDurationTabRect = RectF()
+internal val countdownDateTabRect = RectF()
 internal val countdownInfoBtnRect = RectF()
 internal val countdownInfoCardRect = RectF()
 
+private val COUNTDOWN_DATE_WHEEL_LABELS = arrayOf("MON", "DAY", "HR", "MIN")
 private val countdownMonoBoldTypeface by lazy { Typeface.create(Typeface.MONOSPACE, Typeface.BOLD) }
-private val countdownEventDateFormat = SimpleDateFormat("EEE, MMM d · HH:mm", Locale.US)
-private val countdownTargetDateFormat = SimpleDateFormat("EEE, MMM d, yyyy · HH:mm", Locale.US)
-private val countdownTempDate = Date()
 private val countdownCalRectPool = HashMap<String, RectF>()
 private val countdownCalRowRect = RectF()
 private val countdownModalBoundsRect = RectF()
@@ -57,10 +58,8 @@ private val countdownActionResetRect = RectF()
 private val countdownActionSaveRect = RectF()
 private val countdownScratchRect = RectF()
 
-internal fun wrapWheelValue(v: Int, maxInclusive: Int): Int {
-    val span = maxInclusive + 1
-    return ((v % span) + span) % span
-}
+internal fun wrapWheelValue(v: Int, maxInclusive: Int): Int =
+    WheelPickerFormatters.wrapRange(v, 0, maxInclusive)
 
 internal fun decomposeCountdownTarget(targetMs: Long, nowMs: Long): IntArray {
     val diffMs = (targetMs - nowMs).coerceAtLeast(60_000L)
@@ -172,37 +171,85 @@ internal fun LightspeedCruiseOverlay.drawCountdownModal(canvas: Canvas, paint: P
     paint.color = Color.WHITE
     canvas.drawText("✕", closeRect.centerX(), closeRect.centerY() + 4f * dp, paint)
 
-    // Mode & Scope Row: [ MANUAL | CALENDAR ]   [ ALL WIDGETS / THIS WIDGET ]
+    // Mode Segmented Switcher (2 real tabs: MANUAL | CALENDAR) + Scope Toggle Chip (ALL WIDGETS / THIS WIDGET)
     val modeRowTop = bounds.top + 33f * dp
-    val modeRowH = 20f * dp
+    val modeRowH = 22f * dp
     val contentW = bounds.width() - 28f * dp
-    val srcPillW = contentW * 0.27f
-    val scopeW = contentW - srcPillW * 2f - 10f * dp
-    countdownSourceManualRect.set(bounds.left + 14f * dp, modeRowTop, bounds.left + 14f * dp + srcPillW, modeRowTop + modeRowH)
-    countdownSourceCalRect.set(countdownSourceManualRect.right + 4f * dp, modeRowTop, countdownSourceManualRect.right + 4f * dp + srcPillW, modeRowTop + modeRowH)
+    val segContainerW = contentW * 0.54f
+    val segHalfW = (segContainerW - 4f * dp) * 0.5f
+    val segLeft = bounds.left + 14f * dp
+    val scopeW = contentW - segContainerW - 8f * dp
+    countdownSourceManualRect.set(segLeft + 2f * dp, modeRowTop + 2f * dp, segLeft + 2f * dp + segHalfW, modeRowTop + modeRowH - 2f * dp)
+    countdownSourceCalRect.set(countdownSourceManualRect.right, modeRowTop + 2f * dp, segLeft + segContainerW - 2f * dp, modeRowTop + modeRowH - 2f * dp)
     countdownScopeToggleRect.set(bounds.right - 14f * dp - scopeW, modeRowTop, bounds.right - 14f * dp, modeRowTop + modeRowH)
 
-    fun drawTopPill(rect: RectF, label: String, active: Boolean) {
-        paint.style = Paint.Style.FILL
-        paint.color = if (active) Color.argb(175, Color.red(accent), Color.green(accent), Color.blue(accent)) else Color.argb(32, 255, 255, 255)
-        canvas.drawRoundRect(rect, 5f * dp, 5f * dp, paint)
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 0.8f * dp
-        paint.color = if (active) accent else Color.argb(70, 255, 255, 255)
-        canvas.drawRoundRect(rect, 5f * dp, 5f * dp, paint)
+    val isCalMode = (countdownModalSource == LightspeedCalendarCountdownEngine.SOURCE_CALENDAR)
+
+    // 2-option segmented switcher container
+    countdownScratchRect.set(segLeft, modeRowTop, segLeft + segContainerW, modeRowTop + modeRowH)
+    paint.style = Paint.Style.FILL
+    paint.color = Color.argb(24, 255, 255, 255)
+    canvas.drawRoundRect(countdownScratchRect, 7f * dp, 7f * dp, paint)
+    paint.style = Paint.Style.STROKE
+    paint.strokeWidth = 0.8f * dp
+    paint.color = Color.argb(65, 255, 255, 255)
+    canvas.drawRoundRect(countdownScratchRect, 7f * dp, 7f * dp, paint)
+
+    fun drawSegmentedTab(rect: RectF, label: String, active: Boolean) {
+        if (active) {
+            paint.style = Paint.Style.FILL
+            paint.color = accent
+            canvas.drawRoundRect(rect, 5.5f * dp, 5.5f * dp, paint)
+        }
         paint.style = Paint.Style.FILL
         paint.textAlign = Paint.Align.CENTER
-        paint.typeface = Typeface.DEFAULT_BOLD
+        paint.typeface = if (active) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         paint.textSize = 7.4f * dp
-        paint.color = if (active) Color.BLACK else Color.WHITE
+        paint.color = if (active) Color.BLACK else Color.argb(215, 225, 235, 245)
         val pFm = paint.fontMetrics
         canvas.drawText(label, rect.centerX(), rect.centerY() - ((pFm.descent + pFm.ascent) / 2f), paint)
     }
 
-    val isCalMode = (countdownModalSource == LightspeedCalendarCountdownEngine.SOURCE_CALENDAR)
-    drawTopPill(countdownSourceManualRect, "MANUAL", !isCalMode)
-    drawTopPill(countdownSourceCalRect, "CALENDAR", isCalMode)
-    drawTopPill(countdownScopeToggleRect, if (countdownModalUsePerWidget) "THIS WIDGET" else "ALL WIDGETS", countdownModalUsePerWidget)
+    drawSegmentedTab(countdownSourceManualRect, "MANUAL", !isCalMode)
+    drawSegmentedTab(countdownSourceCalRect, "CALENDAR", isCalMode)
+
+    // Distinct toggle chip with switch track & thumb for per-widget scope
+    val scopeOn = countdownModalUsePerWidget
+    paint.style = Paint.Style.FILL
+    paint.color = if (scopeOn) Color.argb(38, Color.red(accent), Color.green(accent), Color.blue(accent)) else Color.argb(20, 255, 255, 255)
+    canvas.drawRoundRect(countdownScopeToggleRect, 11f * dp, 11f * dp, paint)
+    paint.style = Paint.Style.STROKE
+    paint.strokeWidth = 0.8f * dp
+    paint.color = if (scopeOn) accent else Color.argb(65, 255, 255, 255)
+    canvas.drawRoundRect(countdownScopeToggleRect, 11f * dp, 11f * dp, paint)
+
+    val trackW = 20f * dp
+    val trackH = 11f * dp
+    val trackRight = countdownScopeToggleRect.right - 6f * dp
+    val trackLeft = trackRight - trackW
+    val trackCy = countdownScopeToggleRect.centerY()
+    countdownScratchRect.set(trackLeft, trackCy - trackH * 0.5f, trackRight, trackCy + trackH * 0.5f)
+    paint.style = Paint.Style.FILL
+    paint.color = if (scopeOn) accent else Color.argb(75, 255, 255, 255)
+    canvas.drawRoundRect(countdownScratchRect, trackH * 0.5f, trackH * 0.5f, paint)
+    val thumbR = 3.8f * dp
+    val thumbCx = if (scopeOn) trackRight - thumbR - 1.8f * dp else trackLeft + thumbR + 1.8f * dp
+    paint.color = if (scopeOn) Color.BLACK else Color.WHITE
+    canvas.drawCircle(thumbCx, trackCy, thumbR, paint)
+
+    paint.textAlign = Paint.Align.LEFT
+    paint.typeface = Typeface.DEFAULT_BOLD
+    paint.textSize = 7.0f * dp
+    paint.color = if (scopeOn) accent else Color.argb(215, 225, 235, 245)
+    val sFm = paint.fontMetrics
+    val scopeLabel = if (scopeOn) "THIS WIDGET" else "ALL WIDGETS"
+    val maxScopeLblW = (trackLeft - countdownScopeToggleRect.left - 9f * dp).coerceAtLeast(24f * dp)
+    canvas.drawText(
+        clipTextToWidth(scopeLabel, maxScopeLblW),
+        countdownScopeToggleRect.left + 7f * dp,
+        countdownScopeToggleRect.centerY() - ((sFm.descent + sFm.ascent) / 2f),
+        paint
+    )
 
     val now = System.currentTimeMillis()
     val previewTop = modeRowTop + modeRowH + 7f * dp
@@ -231,7 +278,7 @@ internal fun LightspeedCruiseOverlay.drawCountdownModal(canvas: Canvas, paint: P
             paint.typeface = Typeface.DEFAULT_BOLD
             paint.textSize = 10.5f * dp
             paint.color = accent
-            canvas.drawText("CALENDAR ACCESS (100% OFFLINE)", cardRect.centerX(), cardRect.top + 34f * dp, paint)
+            canvas.drawText("CALENDAR ACCESS (OFFLINE)", cardRect.centerX(), cardRect.top + 34f * dp, paint)
 
             paint.typeface = Typeface.DEFAULT
             paint.textSize = 8.6f * dp
@@ -267,8 +314,8 @@ internal fun LightspeedCruiseOverlay.drawCountdownModal(canvas: Canvas, paint: P
                 val evD = evDiff / 86_400_000L
                 val evH = (evDiff / 3_600_000L) % 24
                 val evM = (evDiff / 60_000L) % 60
-                countdownTempDate.time = nextEv.startMs
-                val evDate = countdownEventDateFormat.format(countdownTempDate)
+                val is24h = WheelPickerFormatters.is24Hour(context)
+                val evDate = WheelPickerFormatters.formatDateTime(nextEv.startMs, is24h, includeYear = false)
                 paint.typeface = Typeface.DEFAULT_BOLD
                 paint.textSize = 9.0f * dp
                 paint.color = accent
@@ -439,8 +486,8 @@ internal fun LightspeedCruiseOverlay.drawCountdownModal(canvas: Canvas, paint: P
     val diffDays = diffMs / 86_400_000L
     val diffHours = (diffMs / 3_600_000L) % 24
     val diffMins = (diffMs / 60_000L) % 60
-    countdownTempDate.time = countdownModalTargetMs
-    val dateStr = countdownTargetDateFormat.format(countdownTempDate)
+    val is24h = WheelPickerFormatters.is24Hour(context)
+    val dateStr = WheelPickerFormatters.formatDateTime(countdownModalTargetMs, is24h, includeYear = true)
 
     // Event title & Rename button in Preview Card
     paint.style = Paint.Style.FILL
@@ -539,18 +586,60 @@ internal fun LightspeedCruiseOverlay.drawCountdownModal(canvas: Canvas, paint: P
         canvas.drawText(label, pRect.centerX(), pRect.centerY() + 2.8f * dp, paint)
     }
 
-    // 3. Alarm-Clock Scroll Wheels (MONTHS | DAYS | HOURS | MINS)
-    val parts = decomposeCountdownTarget(countdownModalTargetMs, now)
-    val wheelsCaptionY = eventRow2Y + eventPillH + 10f * dp
+    // 3. Pill-Highlight Scroll Wheels: compact [ DURATION | DATE ] toggle + 4 drums
+    val wheelsHeaderY = eventRow2Y + eventPillH + 6f * dp
+    val modePillH = 16f * dp
+    val modePillW = 54f * dp
+    val modeGap = 4f * dp
+    val datePillRight = bounds.right - 14f * dp
+    val datePillLeft = datePillRight - modePillW
+    val durPillRight = datePillLeft - modeGap
+    val durPillLeft = durPillRight - modePillW
+    countdownDurationTabRect.set(durPillLeft, wheelsHeaderY, durPillRight, wheelsHeaderY + modePillH)
+    countdownDateTabRect.set(datePillLeft, wheelsHeaderY, datePillRight, wheelsHeaderY + modePillH)
+
     paint.style = Paint.Style.FILL
     paint.textAlign = Paint.Align.LEFT
     paint.typeface = Typeface.DEFAULT_BOLD
     paint.textSize = 7.4f * dp
     paint.color = Color.argb(165, 200, 220, 245)
-    canvas.drawText("SCROLL WHEELS TO SET TIME", bounds.left + 14f * dp, wheelsCaptionY, paint)
+    canvas.drawText(
+        if (countdownManualDateMode) "SET TARGET DATE" else "SET DURATION",
+        bounds.left + 14f * dp,
+        wheelsHeaderY + 11f * dp,
+        paint
+    )
 
-    val wheelsTop = wheelsCaptionY + 6f * dp
-    val wheelsBot = (actionY - 10f * dp).coerceAtLeast(wheelsTop + 86f * dp)
+    listOf(
+        Triple(countdownDurationTabRect, "DURATION", !countdownManualDateMode),
+        Triple(countdownDateTabRect, "DATE", countdownManualDateMode)
+    ).forEach { (r, lbl, active) ->
+        paint.style = Paint.Style.FILL
+        paint.color = if (active) Color.argb(54, Color.red(accent), Color.green(accent), Color.blue(accent)) else Color.argb(22, 255, 255, 255)
+        canvas.drawRoundRect(r, 5f * dp, 5f * dp, paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 0.7f * dp
+        paint.color = if (active) accent else Color.argb(65, 255, 255, 255)
+        canvas.drawRoundRect(r, 5f * dp, 5f * dp, paint)
+        paint.style = Paint.Style.FILL
+        paint.textAlign = Paint.Align.CENTER
+        paint.textSize = 6.8f * dp
+        paint.color = if (active) Color.WHITE else Color.argb(175, 200, 220, 245)
+        canvas.drawText(lbl, r.centerX(), r.centerY() + 2.4f * dp, paint)
+    }
+
+    val durParts = decomposeCountdownTarget(countdownModalTargetMs, now)
+    val targetCal = java.util.Calendar.getInstance().apply { timeInMillis = countdownModalTargetMs }
+    val dateMonth = targetCal.get(java.util.Calendar.MONTH) + 1
+    val dateDay = targetCal.get(java.util.Calendar.DAY_OF_MONTH)
+    val dateHour = targetCal.get(java.util.Calendar.HOUR_OF_DAY)
+    val dateMin = targetCal.get(java.util.Calendar.MINUTE)
+    val dateYear = targetCal.get(java.util.Calendar.YEAR)
+    val dateMaxDay = WheelPickerFormatters.daysInMonth(dateYear, dateMonth)
+    val dateParts = intArrayOf(dateMonth, dateDay.coerceIn(1, dateMaxDay), dateHour, dateMin)
+
+    val wheelsTop = wheelsHeaderY + modePillH + 5f * dp
+    val wheelsBot = (actionY - 10f * dp).coerceAtLeast(wheelsTop + 82f * dp)
     val wheelGap = 6f * dp
     val wheelW = (bounds.width() - 28f * dp - wheelGap * 3f) / 4f
 
@@ -563,11 +652,11 @@ internal fun LightspeedCruiseOverlay.drawCountdownModal(canvas: Canvas, paint: P
         // Drum body
         paint.style = Paint.Style.FILL
         paint.color = if (isActive) Color.argb(46, Color.red(accent), Color.green(accent), Color.blue(accent)) else Color.argb(26, 255, 255, 255)
-        canvas.drawRoundRect(wRect, 8f * dp, 8f * dp, paint)
+        canvas.drawRoundRect(wRect, 10f * dp, 10f * dp, paint)
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = if (isActive) 1.2f * dp else 0.8f * dp
+        paint.strokeWidth = if (isActive) 1.2f * dp else 0.7f * dp
         paint.color = if (isActive) accent else Color.argb(72, 255, 255, 255)
-        canvas.drawRoundRect(wRect, 8f * dp, 8f * dp, paint)
+        canvas.drawRoundRect(wRect, 10f * dp, 10f * dp, paint)
 
         // Column caption
         paint.style = Paint.Style.FILL
@@ -575,7 +664,8 @@ internal fun LightspeedCruiseOverlay.drawCountdownModal(canvas: Canvas, paint: P
         paint.typeface = Typeface.DEFAULT_BOLD
         paint.textSize = 7.2f * dp
         paint.color = if (isActive) accent else Color.argb(180, 200, 220, 245)
-        canvas.drawText(COUNTDOWN_WHEEL_LABELS[i], wRect.centerX(), wRect.top + 11f * dp, paint)
+        val colLabel = if (countdownManualDateMode) COUNTDOWN_DATE_WHEEL_LABELS[i] else COUNTDOWN_WHEEL_LABELS[i]
+        canvas.drawText(colLabel, wRect.centerX(), wRect.top + 11f * dp, paint)
 
         // Roller drum viewport
         val drumTop = wRect.top + 15f * dp
@@ -583,21 +673,18 @@ internal fun LightspeedCruiseOverlay.drawCountdownModal(canvas: Canvas, paint: P
         val drumCy = (drumTop + drumBot) * 0.5f
         val rowStep = ((drumBot - drumTop) / 3f).coerceAtLeast(20f * dp)
 
-        // Center selection band (classic alarm-clock paper window)
-        val bandTop = drumCy - rowStep * 0.48f
-        val bandBot = drumCy + rowStep * 0.48f
+        // Unified Pill-Highlight selection band (no divider lines)
+        val bandTop = drumCy - rowStep * 0.46f
+        val bandBot = drumCy + rowStep * 0.46f
         paint.style = Paint.Style.FILL
-        paint.color = Color.argb(38, Color.red(accent), Color.green(accent), Color.blue(accent))
+        paint.color = Color.argb(44, Color.red(accent), Color.green(accent), Color.blue(accent))
         countdownScratchRect.set(wRect.left + 3f * dp, bandTop, wRect.right - 3f * dp, bandBot)
-        canvas.drawRoundRect(countdownScratchRect, 5f * dp, 5f * dp, paint)
+        canvas.drawRoundRect(countdownScratchRect, 6f * dp, 6f * dp, paint)
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 0.8f * dp
-        paint.color = Color.argb(135, Color.red(accent), Color.green(accent), Color.blue(accent))
-        canvas.drawLine(wRect.left + 4f * dp, bandTop, wRect.right - 4f * dp, bandTop, paint)
-        canvas.drawLine(wRect.left + 4f * dp, bandBot, wRect.right - 4f * dp, bandBot, paint)
+        paint.strokeWidth = 0.7f * dp
+        paint.color = Color.argb(115, Color.red(accent), Color.green(accent), Color.blue(accent))
+        canvas.drawRoundRect(countdownScratchRect, 6f * dp, 6f * dp, paint)
 
-        val maxVal = COUNTDOWN_WHEEL_MAX[i]
-        val curVal = parts[i]
         val dragVisualOffset = if (isActive) (countdownWheelAccumDy * 0.55f).coerceIn(-rowStep * 0.45f, rowStep * 0.45f) else 0f
 
         canvas.save()
@@ -605,14 +692,24 @@ internal fun LightspeedCruiseOverlay.drawCountdownModal(canvas: Canvas, paint: P
         paint.style = Paint.Style.FILL
         paint.textAlign = Paint.Align.CENTER
         for (delta in -1..1) {
-            val shown = wrapWheelValue(curVal + delta, maxVal)
+            val formatted = if (countdownManualDateMode) {
+                when (i) {
+                    0 -> WheelPickerFormatters.formatShortMonth(WheelPickerFormatters.wrapRange(dateParts[0] + delta, 1, 12))
+                    1 -> WheelPickerFormatters.formatTwoDigitDay(WheelPickerFormatters.wrapRange(dateParts[1] + delta, 1, dateMaxDay))
+                    2 -> WheelPickerFormatters.formatCompactHour(WheelPickerFormatters.wrapRange(dateParts[2] + delta, 0, 23), is24h)
+                    else -> WheelPickerFormatters.formatTwoDigitNumber(WheelPickerFormatters.wrapRange(dateParts[3] + delta, 0, 59))
+                }
+            } else {
+                val shown = wrapWheelValue(durParts[i] + delta, COUNTDOWN_WHEEL_MAX[i])
+                WheelPickerFormatters.formatTwoDigitNumber(shown, Locale.US)
+            }
             val itemCy = drumCy + delta * rowStep + dragVisualOffset
             val isCenter = (delta == 0)
             paint.typeface = if (isCenter) countdownMonoBoldTypeface else Typeface.MONOSPACE
-            paint.textSize = if (isCenter) 16.5f * dp else 11.5f * dp
+            paint.textSize = if (isCenter) (if (countdownManualDateMode && (i == 0 || (i == 2 && !is24h))) 13.5f * dp else 16.0f * dp) else 11.0f * dp
             paint.color = if (isCenter) Color.WHITE else Color.argb(105, 200, 220, 245)
             val fm = paint.fontMetrics
-            canvas.drawText(String.format(Locale.US, "%02d", shown), wRect.centerX(), itemCy - ((fm.descent + fm.ascent) / 2f), paint)
+            canvas.drawText(formatted, wRect.centerX(), itemCy - ((fm.descent + fm.ascent) / 2f), paint)
         }
         canvas.restore()
     }
@@ -699,7 +796,7 @@ private fun drawCountdownProgressExplainerCard(
             "• Window Start: Uses your previous calendar event's end time if it finished within the last 24 hours.",
             "• Fallback Lead-In: If no recent event ended within 24h, starts from midnight (start of day) or 24h before the event.",
             "• Fill Formula: (now - windowStart) / (eventStart - windowStart), filling smoothly up to 100% as the event arrives.",
-            "• 100% Offline: Reads only local Android CalendarContract instances with zero network access."
+            "• Offline only: Reads only local Android CalendarContract instances with zero network access."
         )
     } else {
         listOf(

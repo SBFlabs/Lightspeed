@@ -102,25 +102,51 @@ fun SonicDeckSettingsSheet(
             }
             if (voiceIsolationEnabled) {
                 Spacer(Modifier.height(8.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Vocal Boost: ${(vocalBoost * 100).toInt()}%", fontSize = 11.sp, color = lsColors.accentOk)
-                }
-                Slider(
+                DeckSignatureSliderRow(
+                    title = "Vocal Boost",
+                    sliderKey = "sonic_vocal_boost",
                     value = vocalBoost,
+                    valueDisplayText = "${(vocalBoost * 100).toInt()}%",
+                    currentValueForDialog = "${(vocalBoost * 100).toInt()}",
+                    defaultValueDisplay = "50",
+                    valueRange = 0f..1f,
+                    steps = 19,
+                    precisionStep = 0.01f,
+                    accent = lsColors.accentOk,
                     onValueChange = {
                         vocalBoost = it
                         SonicVoiceIsolationEngine.setVocalBoost(context, it)
+                    },
+                    onParseTypedValue = { raw ->
+                        raw.filter { it.isDigit() || it == '.' }.toFloatOrNull()?.let { if (it > 1f) it / 100f else it }
+                    },
+                    onResetToDefault = {
+                        vocalBoost = 0.5f
+                        SonicVoiceIsolationEngine.setVocalBoost(context, 0.5f)
                     }
                 )
                 Spacer(Modifier.height(4.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Background Muffle: ${(bgMuffle * 100).toInt()}%", fontSize = 11.sp, color = lsColors.accentWarn)
-                }
-                Slider(
+                DeckSignatureSliderRow(
+                    title = "Background Muffle",
+                    sliderKey = "sonic_bg_muffle",
                     value = bgMuffle,
+                    valueDisplayText = "${(bgMuffle * 100).toInt()}%",
+                    currentValueForDialog = "${(bgMuffle * 100).toInt()}",
+                    defaultValueDisplay = "50",
+                    valueRange = 0f..1f,
+                    steps = 19,
+                    precisionStep = 0.01f,
+                    accent = lsColors.accentWarn,
                     onValueChange = {
                         bgMuffle = it
                         SonicVoiceIsolationEngine.setBackgroundMuffle(context, it)
+                    },
+                    onParseTypedValue = { raw ->
+                        raw.filter { it.isDigit() || it == '.' }.toFloatOrNull()?.let { if (it > 1f) it / 100f else it }
+                    },
+                    onResetToDefault = {
+                        bgMuffle = 0.5f
+                        SonicVoiceIsolationEngine.setBackgroundMuffle(context, 0.5f)
                     }
                 )
             }
@@ -172,12 +198,27 @@ fun SonicDeckSettingsSheet(
                                 )
                             }
                         }
-                        Slider(
+                        DeckSignatureSliderRow(
+                            title = "${pkg.substringAfterLast('.')} Gain",
+                            sliderKey = "sonic_app_gain_${pkg.replace('.', '_')}",
                             value = appVol,
+                            valueDisplayText = "${(appVol * 100).toInt()}%",
+                            currentValueForDialog = "${(appVol * 100).toInt()}",
+                            defaultValueDisplay = "100",
                             valueRange = 0.0f..2.0f,
+                            steps = 39,
+                            precisionStep = 0.05f,
+                            accent = lsColors.accentInfo,
                             onValueChange = {
                                 appVol = it
                                 SonicAppVolumeEngine.setAppVolume(context, pkg, it)
+                            },
+                            onParseTypedValue = { raw ->
+                                raw.filter { it.isDigit() || it == '.' }.toFloatOrNull()?.let { if (it > 2f) it / 100f else it }
+                            },
+                            onResetToDefault = {
+                                appVol = 1.0f
+                                SonicAppVolumeEngine.setAppVolume(context, pkg, 1.0f)
                             }
                         )
                     }

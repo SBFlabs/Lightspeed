@@ -9,6 +9,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.os.SystemClock
+import com.sbf.lightspeed.settings.resolveCanvasPalette
 import com.sbf.lightspeed.system.LightspeedPreferences
 import com.sbf.lightspeed.system.defaultPrefs
 import kotlin.concurrent.thread
@@ -21,15 +22,22 @@ private val vitalsStopTempRect = RectF()
 private val vitalsInfoBtnTempRect = RectF()
 private val vitalsMonoBoldTypeface: Typeface by lazy { Typeface.create(Typeface.MONOSPACE, Typeface.BOLD) }
 
+private val vitalsIconExecutor = java.util.concurrent.Executors.newFixedThreadPool(2)
+private val vitalsIsSystemPkgCache = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
 private val VITALS_TASK_TABS = listOf(
     "cpu" to "CPU",
-    "wakelocks" to "WAKELOCK",
+    "wakelocks" to "Wake",
     "ram" to "RAM",
-    "storage" to "STORAGE",
-    "network" to "NETWORK"
+    "storage" to "Storage",
+    "network" to "Net",
+    "privacy" to "Privacy",
+    "oldapps" to "Old"
 )
 
 internal var vitalsActiveTabKey: String = "cpu"
+internal var vitalsShowSystemApps: Boolean = false
+internal val vitalsSysFilterRect = RectF()
 internal val vitalsTabPillRects = mutableMapOf<String, RectF>()
 
 internal fun LightspeedCruiseOverlay.hasExternalStorageVolume(): Boolean {
@@ -46,6 +54,7 @@ internal fun LightspeedCruiseOverlay.openVitalsTaskManagerModal(
     vitalsStorageSortKey = prefs.getString(LightspeedPreferences.KEY_VITALS_STORAGE_SORT_KEY, "total") ?: "total"
     vitalsStorageSortReversed = prefs.getBoolean(LightspeedPreferences.KEY_VITALS_STORAGE_SORT_REVERSED, false)
     vitalsStorageShowSystemApps = prefs.getBoolean(LightspeedPreferences.KEY_VITALS_STORAGE_SHOW_SYSTEM, false)
+    vitalsShowSystemApps = prefs.getBoolean(LightspeedPreferences.KEY_VITALS_SHOW_SYSTEM, false)
     val requestedVolFilter = storageVolumeFilter
         ?: prefs.getString(LightspeedPreferences.KEY_VITALS_STORAGE_VOLUME_FILTER, "ALL")
         ?: "ALL"
@@ -65,13 +74,15 @@ internal fun LightspeedCruiseOverlay.openVitalsTaskManagerModal(
     }
 
     val snap = LightspeedCruiseHudPods.latestBatterySnapshot
-    LightspeedVitalsHistoryStore.recordSampleIfDue(
-        context = context,
-        tempC = snap.tempC,
-        ramUsedMb = (snap.usedRamGb * 1024.0).toInt(),
-        swapUsedMb = (snap.swapUsedBytes / (1024L * 1024L)).toInt(),
-        force = true
-    )
+    thread(name = "VitalsRecordSample", isDaemon = true) {
+        LightspeedVitalsHistoryStore.recordSampleIfDue(
+            context = context,
+            tempC = snap.tempC,
+            ramUsedMb = (snap.usedRamGb * 1024.0).toInt(),
+            swapUsedMb = (snap.swapUsedBytes / (1024L * 1024L)).toInt(),
+            force = true
+        )
+    }
     isVitalsModalOpen = true
     switchVitalsTaskTab(initialTab)
 }
@@ -82,12 +93,18 @@ internal fun LightspeedCruiseOverlay.switchVitalsTaskTab(tabKey: String, forceRe
     vitalsModalScrollOffset = 0f
     vitalsModalScroller.forceFinished(true)
     vitalsModalDraggingRail = false
+    vitalsModalDraggingList = false
     vitalsChartCache = null
+    vitalsSelectedBucketIndex = -1
     val scanToken = vitalsStorageScanToken.incrementAndGet()
     vitalsStorageScanning = false
     vitalsStorageNewlyResolvedMs.clear()
     vitalsStoragePrevSummarySum = -1L
     vitalsStorageDragY = -1f
+    if (tabKey == "privacy") {
+        loadVitalsPrivacyTabAsync(forceRefresh = forceRefresh)
+        return
+    }
     if (tabKey == "network") {
         if (!LightspeedNetworkUsageAnalyzer.hasCellularCapability(context) &&
             vitalsNetworkState.transportFilter == "CELL"
@@ -95,6 +112,10 @@ internal fun LightspeedCruiseOverlay.switchVitalsTaskTab(tabKey: String, forceRe
             vitalsNetworkState.transportFilter = "ALL"
         }
         loadVitalsNetworkTabAsync(forceRefresh = forceRefresh)
+        return
+    }
+    if (tabKey == "oldapps") {
+        loadVitalsOldAppsAsync(forceRefresh = forceRefresh)
         return
     }
     if (tabKey == "storage") {
@@ -251,11 +272,11 @@ internal fun LightspeedCruiseOverlay.closeVitalsTaskManagerModal() {
     vitalsVelocityTracker?.recycle()
     vitalsVelocityTracker = null
     vitalsChartCache = null
-    vitalsRowIconLruCache.evictAll()
     vitalsRowIconInFlight.clear()
     isVitalsModalOpen = false
     vitalsInfoOpen = false
     vitalsModalDraggingRail = false
+    vitalsModalDraggingList = false
     restorePinnedCategoryGridAfterModalClose()
     invalidate()
 }
@@ -321,7 +342,7 @@ internal fun LightspeedCruiseOverlay.getVitalsRowBitmap(packageName: String, siz
     vitalsRowIconLruCache.get(packageName)?.let { return it }
     if (vitalsRowIconInFlight.add(packageName)) {
         val activeTab = vitalsActiveTabKey
-        thread(name = "VitalsRowIconOne") {
+        vitalsIconExecutor.execute {
             try {
                 decodeVitalsBitmapIfNeeded(packageName, sizePx)
             } finally {
@@ -360,23 +381,30 @@ internal fun LightspeedCruiseOverlay.drawVitalsTaskManagerModal(
     val top = (screenH - modalH) * 0.5f
     vitalsModalRect.set(left, top, left + modalW, top + modalH)
 
+    // Solid theme-derived backdrop (opaque panel from active 12-Theme / M3 / Hybrid palette)
+    val hudColorMode = LightspeedPreferences.resolveHudColorMode(context.defaultPrefs())
+    val themePalette = com.sbf.lightspeed.settings.DeckThemeManager.snapshotFlow.value
+        .resolveCanvasPalette(context, hudColorMode)
+    val solidSurface = (themePalette.panelOuterArgb and 0x00FFFFFF) or (0xFA shl 24)
+    val resolvedAccent = themePalette.primaryAccentArgb or (0xFF shl 24)
+
     highlightPaint.style = Paint.Style.FILL
-    highlightPaint.color = Color.argb(248, 11, 15, 24)
+    highlightPaint.color = solidSurface
     canvas.drawRoundRect(vitalsModalRect, 14f * dp, 14f * dp, highlightPaint)
     highlightPaint.style = Paint.Style.STROKE
-    highlightPaint.strokeWidth = 1.4f * dp
-    highlightPaint.color = Color.argb(185, Color.red(accent), Color.green(accent), Color.blue(accent))
+    highlightPaint.strokeWidth = 1.2f * dp
+    highlightPaint.color = Color.argb(170, Color.red(resolvedAccent), Color.green(resolvedAccent), Color.blue(resolvedAccent))
     canvas.drawRoundRect(vitalsModalRect, 14f * dp, 14f * dp, highlightPaint)
 
     val padX = 12f * dp
     val fm = textPaint.fontMetrics
 
-    // Header + °C/°F pill + Close button
+    // Header + System filter pill + °C/°F pill + Close button
     textPaint.textAlign = Paint.Align.LEFT
     textPaint.typeface = Typeface.DEFAULT_BOLD
-    textPaint.textSize = 12.6f * dp
+    textPaint.textSize = 13.0f * dp
     textPaint.color = Color.WHITE
-    canvas.drawText("CULPRIT HUNTER", left + padX, top + 24f * dp, textPaint)
+    canvas.drawText("Culprit Hunter", left + padX, top + 24f * dp, textPaint)
 
     val closeSize = 26f * dp
     vitalsCloseRect.set(
@@ -408,23 +436,36 @@ internal fun LightspeedCruiseOverlay.drawVitalsTaskManagerModal(
     canvas.drawText(unitLabel, vitalsTempUnitToggleRect.centerX(), vitalsTempUnitToggleRect.centerY() - ((fm.descent + fm.ascent) / 2f), textPaint)
     textPaint.textAlign = Paint.Align.LEFT
 
-    // "!" explainer button (CPU & HEAT / WAKELOCK / RAM & SWAP); Storage has its own UI
-    if (vitalsActiveTabKey == "storage") {
-        vitalsInfoButtonRect.setEmpty()
-        vitalsInfoOpen = false
-    } else {
-        vitalsInfoBtnTempRect.set(
-            vitalsTempUnitToggleRect.left - 6f * dp - closeSize,
+    // System apps toggle pill (hidden by default on CPU/Wakelock/RAM)
+    vitalsInfoButtonRect.setEmpty()
+    vitalsInfoOpen = false
+    if (vitalsActiveTabKey == "cpu" || vitalsActiveTabKey == "wakelocks" || vitalsActiveTabKey == "ram") {
+        val sysW = 54f * dp
+        vitalsSysFilterRect.set(
+            vitalsTempUnitToggleRect.left - 6f * dp - sysW,
             vitalsTempUnitToggleRect.top,
             vitalsTempUnitToggleRect.left - 6f * dp,
             vitalsTempUnitToggleRect.bottom
         )
-        drawVitalsInfoButton(
-            canvas = canvas,
-            rect = vitalsInfoBtnTempRect,
-            accent = accent,
-            dp = dp
+        highlightPaint.style = Paint.Style.FILL
+        highlightPaint.color = if (vitalsShowSystemApps) {
+            Color.argb(185, Color.red(resolvedAccent), Color.green(resolvedAccent), Color.blue(resolvedAccent))
+        } else {
+            Color.argb(38, 255, 255, 255)
+        }
+        canvas.drawRoundRect(vitalsSysFilterRect, 6f * dp, 6f * dp, highlightPaint)
+        textPaint.textSize = 8.8f * dp
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.color = if (vitalsShowSystemApps) Color.BLACK else Color.WHITE
+        canvas.drawText(
+            if (vitalsShowSystemApps) "Sys: On" else "System",
+            vitalsSysFilterRect.centerX(),
+            vitalsSysFilterRect.centerY() - ((fm.descent + fm.ascent) / 2f),
+            textPaint
         )
+        textPaint.textAlign = Paint.Align.LEFT
+    } else {
+        vitalsSysFilterRect.setEmpty()
     }
 
     // 5-Mode Switcher Tabs right beneath Header: [ CPU ] [ WAKELOCK ] [ RAM ] [ STORAGE ] [ NETWORK ]
@@ -472,6 +513,34 @@ internal fun LightspeedCruiseOverlay.drawVitalsTaskManagerModal(
         return
     }
 
+    if (vitalsActiveTabKey == "privacy") {
+        vitalsSpanPillRects.clear()
+        vitalsLivePillRect.setEmpty()
+        vitalsSpanModePillRect.setEmpty()
+        drawVitalsPrivacyTabContent(
+            canvas = canvas,
+            startTop = tabTop + tabH + 4f * dp,
+            padX = padX,
+            modalW = modalW,
+            accent = resolvedAccent,
+            dp = dp
+        )
+        return
+    }
+
+    if (vitalsActiveTabKey == "oldapps") {
+        vitalsSpanPillRects.clear()
+        drawVitalsOldAppsTabContent(
+            canvas = canvas,
+            startTop = tabTop + tabH + 4f * dp,
+            padX = padX,
+            modalW = modalW,
+            accent = accent,
+            dp = dp
+        )
+        return
+    }
+
     if (vitalsActiveTabKey == "network") {
         vitalsSpanPillRects.clear()
         drawVitalsNetworkTabContent(
@@ -494,6 +563,7 @@ internal fun LightspeedCruiseOverlay.drawVitalsTaskManagerModal(
     vitalsStorageRefreshPillRect.setEmpty()
     vitalsStoragePermBannerRect.setEmpty()
     vitalsStorageChangeBannerRect.setEmpty()
+    vitalsStorageSdHealthInfoRect.setEmpty()
 
     val chartBottom = drawVitalsTelemetryHistorySection(
         canvas = canvas,
@@ -563,25 +633,40 @@ internal fun LightspeedCruiseOverlay.drawVitalsTaskManagerModal(
     canvas.clipRect(listLeft, listTop, listRight, listBottom)
     if (vitalsModalLoadingApps && vitalsCachedMemApps.isEmpty()) {
         val scanMsg = when (vitalsActiveTabKey) {
-            "cpu" -> "HUNTING ROGUE BACKGROUND CPU & HEAT..."
-            "wakelocks" -> "SCANNING ACTIVE PARTIAL WAKELOCKS..."
-            else -> "SCANNING PROCESS MEMORY..."
+            "cpu" -> "Loading CPU activity..."
+            "wakelocks" -> "Loading active wakelocks..."
+            else -> "Loading process memory..."
         }
         drawVitalsLoadingRadar(
             canvas = canvas,
             centerX = (listLeft + listRight) * 0.5f,
             centerY = listTop + (listBottom - listTop) * 0.42f,
-            accent = accent,
+            accent = resolvedAccent,
             scanMsg = scanMsg,
             textPaint = textPaint,
             highlightPaint = highlightPaint
         )
     } else {
+        val visibleTasks = if (vitalsShowSystemApps) {
+            vitalsCachedMemApps
+        } else {
+            val pm = context.packageManager
+            vitalsCachedMemApps.filter { entry ->
+                val isSys = vitalsIsSystemPkgCache.getOrPut(entry.packageName) {
+                    try {
+                        (pm.getApplicationInfo(entry.packageName, 0).flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+                    } catch (_: Exception) {
+                        false
+                    }
+                }
+                !isSys
+            }
+        }
         var curY = listTop - vitalsModalScrollOffset
         val rRect = vitalsRowTempRect
         val stopRect = vitalsStopTempRect
         val iconSizePx = (26f * dp).toInt().coerceIn(24, 96)
-        for (entry in vitalsCachedMemApps) {
+        for (entry in visibleTasks) {
             rRect.set(listLeft, curY, listRight, curY + rowH - 5f * dp)
             if (rRect.bottom >= listTop && rRect.top <= listBottom) {
                 highlightPaint.style = Paint.Style.FILL

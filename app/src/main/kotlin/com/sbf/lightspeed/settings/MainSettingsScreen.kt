@@ -121,10 +121,19 @@ fun MainSettingsScreen() {
         mutableStateOf(false)
     }
     var slideSettled by remember { mutableStateOf(false) }
+    val entrySlideFraction = remember { Animatable(1f) }
     LaunchedEffect(isVisible) {
-        if (isVisible && !slideSettled) {
-            delay(340L)
+        if (isVisible) {
+            entrySlideFraction.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+            )
             slideSettled = true
+        } else if (slideSettled) {
+            entrySlideFraction.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 180, easing = FastOutLinearInEasing)
+            )
         }
     }
     var supporterReminderBadge by rememberSaveable {
@@ -178,7 +187,7 @@ fun MainSettingsScreen() {
             .apply()
         safeReloadPreferences()
         scope.launch {
-            delay(300)
+            delay(200)
             (context as? Activity)?.finishAndRemoveTask()
         }
     }
@@ -224,26 +233,19 @@ fun MainSettingsScreen() {
                 .navigationBarsPadding(),
             contentAlignment = Alignment.Center
         ) {
-            AnimatedVisibility(
-                visible = isVisible,
-                enter = slideInVertically(
-                    initialOffsetY = { fullHeight -> fullHeight },
-                    animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)
-                ) + fadeIn(animationSpec = tween(durationMillis = 240)),
-                exit = slideOutVertically(
-                    targetOffsetY = { fullHeight -> fullHeight },
-                    animationSpec = tween(durationMillis = 260, easing = FastOutLinearInEasing)
-                ) + fadeOut(animationSpec = tween(durationMillis = 220))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.96f)
+                    .fillMaxHeight(0.94f)
+                    .graphicsLayer {
+                        translationY = size.height * entrySlideFraction.value
+                        alpha = if (!isVisible && isCapturingBackdrop) 0f else 1f
+                    }
+                    .onGloballyPositioned { coords ->
+                        typographyRootTopLeft = coords.positionInWindow()
+                    }
+                    .blockScrimPassthrough()
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.96f)
-                        .fillMaxHeight(0.94f)
-                        .onGloballyPositioned { coords ->
-                            typographyRootTopLeft = coords.positionInWindow()
-                        }
-                        .blockScrimPassthrough()
-                ) {
                     var refreshKey by remember { mutableStateOf(0) }
                     var toggleAllTrigger by remember { mutableStateOf(0) }
                     val hideMatrixDeck = showWhatsNewMorph || launchGatePhase != "READY"
@@ -253,18 +255,20 @@ fun MainSettingsScreen() {
                         label = "cc_morph_alpha"
                     )
 
-                    CompositionLocalProvider(
-                        LocalOpenFlightControlDeck provides { _ ->
-                            showCentralCommandDeck = true
-                        },
-                        LocalNavigateToTrackpadStyles provides {
-                            CentralCommandTabNavigator.triggerTrackpadShowcase()
-                        },
-                        LocalOpenWhatsNew provides {
+                    val openFlightControlDeckCallback = remember {
+                        { _: String? -> showCentralCommandDeck = true }
+                    }
+                    val navigateToTrackpadStylesCallback = remember {
+                        { CentralCommandTabNavigator.triggerTrackpadShowcase() }
+                    }
+                    val openWhatsNewCallback = remember {
+                        {
                             replayWelcomeFromGuidebook = false
                             showWhatsNewMorph = true
-                        },
-                        LocalTestCoreSetupGate provides if (com.sbf.lightspeed.system.NightlyFeatures.isCoreSetupGateTesterEnabled) {
+                        }
+                    }
+                    val testCoreSetupGateCallback = remember {
+                        if (com.sbf.lightspeed.system.NightlyFeatures.isCoreSetupGateTesterEnabled) {
                             {
                                 replayWelcomeFromGuidebook = false
                                 showWhatsNewMorph = false
@@ -274,8 +278,10 @@ fun MainSettingsScreen() {
                             }
                         } else {
                             null
-                        },
-                        LocalTestWarmupGate provides if (com.sbf.lightspeed.system.NightlyFeatures.isWarmupGateTesterEnabled) {
+                        }
+                    }
+                    val testWarmupGateCallback = remember {
+                        if (com.sbf.lightspeed.system.NightlyFeatures.isWarmupGateTesterEnabled) {
                             {
                                 initialGateType = CentralCommandLaunchGate.FRESH_INSTALL.name
                                 startWelcomeForInitialGate = true
@@ -287,6 +293,14 @@ fun MainSettingsScreen() {
                         } else {
                             null
                         }
+                    }
+
+                    CompositionLocalProvider(
+                        LocalOpenFlightControlDeck provides openFlightControlDeckCallback,
+                        LocalNavigateToTrackpadStyles provides navigateToTrackpadStylesCallback,
+                        LocalOpenWhatsNew provides openWhatsNewCallback,
+                        LocalTestCoreSetupGate provides testCoreSetupGateCallback,
+                        LocalTestWarmupGate provides testWarmupGateCallback
                     ) {
                         if (mountMatrixDeck) {
                             Box(
@@ -604,7 +618,6 @@ fun MainSettingsScreen() {
                     } // end CompositionLocalProvider
 
                 }
-            }
         }
     }
 }

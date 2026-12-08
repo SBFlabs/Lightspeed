@@ -39,6 +39,24 @@ import kotlin.math.roundToInt
  * are dedicated purely to gripping & maneuvering — morphing into sculpted rocket nozzles
  * and firing Newtonian exhaust plumes opposite to drag direction across all 4 HUD styles.
  */
+internal object TelemetryPackageMatcher {
+    fun isPackageAllowed(
+        candidatePkg: String?,
+        allowedPkgs: Set<String>,
+        selfPackageName: String
+    ): Boolean {
+        if (candidatePkg.isNullOrBlank() || allowedPkgs.isEmpty()) return false
+        if (candidatePkg in allowedPkgs) return true
+        val isSelfCandidate = candidatePkg == selfPackageName ||
+            candidatePkg == "com.sbf.lightspeed" ||
+            candidatePkg == "com.sbf.lightspeed.nightly"
+        val isSelfApp = selfPackageName == "com.sbf.lightspeed" ||
+            selfPackageName == "com.sbf.lightspeed.nightly"
+        if (!isSelfCandidate || !isSelfApp) return false
+        return "com.sbf.lightspeed" in allowedPkgs || "com.sbf.lightspeed.nightly" in allowedPkgs
+    }
+}
+
 object LightspeedTelemetryHudOverlay {
 
     private const val TAG = "TelemetryHudOverlay"
@@ -55,6 +73,38 @@ object LightspeedTelemetryHudOverlay {
 
     private var coreX: Int = 0
     private var coreY: Int = 0
+    private var lastIsLandscape: Boolean? = null
+
+    internal fun posKeysForOrientation(isLandscape: Boolean): Pair<String, String> =
+        LightspeedPreferences.telemetryHudPosKeys(isLandscape)
+
+    private fun isLandscape(context: Context): Boolean {
+        val orientation = context.resources.configuration.orientation
+        if (orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) return true
+        if (orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT) return false
+        val dm = context.resources.displayMetrics
+        return dm.widthPixels > dm.heightPixels
+    }
+
+    private fun loadPositionForCurrentOrientation(context: Context, spec: HudMeasureSpec) {
+        val prefs = context.defaultPrefs()
+        val dm = context.resources.displayMetrics
+        val landscape = isLandscape(context)
+        lastIsLandscape = landscape
+        val (posXKey, posYKey) = posKeysForOrientation(landscape)
+        val defaultSafeY = computeDefaultSafeTopYPx(context)
+        val savedX = prefs.getInt(posXKey, -1)
+        val rawSavedY = prefs.getInt(posYKey, -1)
+        val resolvedY = if (rawSavedY < 0 || (savedX == -1 && rawSavedY <= (18 * dm.density).roundToInt())) {
+            prefs.edit().putInt(posYKey, defaultSafeY).apply()
+            defaultSafeY
+        } else {
+            rawSavedY
+        }
+        coreX = if (savedX >= 0) savedX.coerceIn(0, (dm.widthPixels - spec.coreWidthPx).coerceAtLeast(0))
+        else ((dm.widthPixels - spec.coreWidthPx) / 2).coerceAtLeast(8)
+        coreY = resolvedY.coerceIn(0, (dm.heightPixels - spec.coreHeightPx).coerceAtLeast(0))
+    }
 
     private var pollJob: Job? = null
     @Volatile private var currentForegroundPkg: String? = null
@@ -72,18 +122,24 @@ object LightspeedTelemetryHudOverlay {
     }
 
     fun onForegroundPackageChanged(context: Context, pkg: String?, rawPkg: String? = pkg) {
-        if (!pkg.isNullOrBlank() && pkg != "com.android.systemui" && pkg != context.packageName) {
+        if (!pkg.isNullOrBlank() && pkg != "com.android.systemui") {
             currentForegroundPkg = pkg
         } else if (pkg == null) {
             currentForegroundPkg = null
         }
-        if (!rawPkg.isNullOrBlank() && rawPkg != "com.android.systemui" && !rawPkg.contains("systemui") && rawPkg != context.packageName) {
+        if (!rawPkg.isNullOrBlank() && rawPkg != "com.android.systemui" && !rawPkg.contains("systemui")) {
             currentRawForegroundPkg = rawPkg
         } else if (rawPkg == null) {
             currentRawForegroundPkg = null
         }
         mainHandler.post { evaluateVisibility(context) }
     }
+
+    internal fun isTelemetryPackageAllowed(
+        candidatePkg: String?,
+        allowedPkgs: Set<String>,
+        selfPackageName: String
+    ): Boolean = TelemetryPackageMatcher.isPackageAllowed(candidatePkg, allowedPkgs, selfPackageName)
 
     fun onScreenStateChanged(context: Context, isScreenOn: Boolean) {
         if (!isScreenOn) {
@@ -97,6 +153,7 @@ object LightspeedTelemetryHudOverlay {
         mainHandler.post {
             evaluateVisibility(context)
             visorView?.let { view ->
+                loadPositionForCurrentOrientation(context, view.currentSpec())
                 val metrics = collectMetrics(context)
                 view.updateMetrics(metrics)
                 syncHandleWindowsToVisor(context)
@@ -114,6 +171,13 @@ object LightspeedTelemetryHudOverlay {
     fun onConfigurationChanged(context: Context) {
         mainHandler.post {
             evaluateVisibility(context)
+            val view = visorView
+            if (view != null) {
+                val nowLandscape = isLandscape(context)
+                if (lastIsLandscape != nowLandscape) {
+                    loadPositionForCurrentOrientation(context, view.currentSpec())
+                }
+            }
             syncHandleWindowsToVisor(context)
         }
     }
@@ -145,9 +209,10 @@ object LightspeedTelemetryHudOverlay {
 
     fun resetPosition(context: Context) {
         val safeY = computeDefaultSafeTopYPx(context)
+        val (posXKey, posYKey) = posKeysForOrientation(isLandscape(context))
         context.defaultPrefs().edit()
-            .putInt(LightspeedPreferences.KEY_TELEMETRY_HUD_POS_X, -1)
-            .putInt(LightspeedPreferences.KEY_TELEMETRY_HUD_POS_Y, safeY)
+            .putInt(posXKey, -1)
+            .putInt(posYKey, safeY)
             .apply()
         mainHandler.post {
             val view = visorView
@@ -226,9 +291,9 @@ object LightspeedTelemetryHudOverlay {
                 return
             }
             val allowedPkgs = prefs.getStringSet(LightspeedPreferences.KEY_TELEMETRY_HUD_PACKAGES, emptySet()) ?: emptySet()
-            val rawCandidate = currentRawForegroundPkg?.takeIf { it in allowedPkgs }
+            val rawCandidate = currentRawForegroundPkg?.takeIf { isTelemetryPackageAllowed(it, allowedPkgs, service.packageName) }
             val activePkg = rawCandidate ?: currentForegroundPkg ?: LightspeedAccessibilityService.lastAppPackage
-            if (allowedPkgs.isEmpty() || activePkg.isNullOrBlank() || activePkg !in allowedPkgs) {
+            if (!isTelemetryPackageAllowed(activePkg, allowedPkgs, service.packageName)) {
                 detachOverlay()
                 return
             }
@@ -273,19 +338,7 @@ object LightspeedTelemetryHudOverlay {
         val initialMetrics = collectMetrics(service)
         view.updateMetrics(initialMetrics)
         val spec = view.currentSpec()
-
-        val defaultSafeY = computeDefaultSafeTopYPx(service)
-        val savedX = prefs.getInt(LightspeedPreferences.KEY_TELEMETRY_HUD_POS_X, -1)
-        val rawSavedY = prefs.getInt(LightspeedPreferences.KEY_TELEMETRY_HUD_POS_Y, -1)
-        val resolvedY = if (rawSavedY < 0 || (savedX == -1 && rawSavedY <= (18 * dm.density).roundToInt())) {
-            prefs.edit().putInt(LightspeedPreferences.KEY_TELEMETRY_HUD_POS_Y, defaultSafeY).apply()
-            defaultSafeY
-        } else {
-            rawSavedY
-        }
-        coreX = if (savedX >= 0) savedX.coerceIn(0, (dm.widthPixels - spec.coreWidthPx).coerceAtLeast(0))
-        else ((dm.widthPixels - spec.coreWidthPx) / 2).coerceAtLeast(8)
-        coreY = resolvedY.coerceIn(0, (dm.heightPixels - spec.coreHeightPx).coerceAtLeast(0))
+        loadPositionForCurrentOrientation(service, spec)
 
         val vParams = WindowManager.LayoutParams(
             spec.totalWidthPx,
@@ -710,9 +763,10 @@ object LightspeedTelemetryHudOverlay {
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     vView.onHandleRelease()
                     if (isDragging) {
+                        val (posXKey, posYKey) = posKeysForOrientation(isLandscape(context))
                         context.defaultPrefs().edit()
-                            .putInt(LightspeedPreferences.KEY_TELEMETRY_HUD_POS_X, coreX)
-                            .putInt(LightspeedPreferences.KEY_TELEMETRY_HUD_POS_Y, coreY)
+                            .putInt(posXKey, coreX)
+                            .putInt(posYKey, coreY)
                             .apply()
                         isDragging = false
                     }

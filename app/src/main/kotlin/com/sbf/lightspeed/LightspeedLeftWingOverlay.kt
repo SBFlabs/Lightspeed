@@ -244,6 +244,7 @@ class LightspeedLeftWingOverlay(
 
     private var activeScrubBrightness = -1
     private var activeScrubVolumePct = -1
+    private var activeScrubGravityStop = -1
     private var activeScrubAccumulator = 0f
     private var currentRawY = 0f
     private var activeScrubActionKey: String? = null
@@ -256,7 +257,7 @@ class LightspeedLeftWingOverlay(
             val (action, resolvedKey) = getEffectiveActionWithKey(activeZoneKey, gestureKey, true)
             if (action != "none") {
                 isHoldFired = true
-                if (action == "system:volume" || action == "system:brightness" || action == "system:screen_timeout" || action == "scrub:volume" || action == "scrub:brightness") {
+                if (action == "system:volume" || action == "system:brightness" || action == "system:screen_timeout" || action == "system:scrub_gravity" || action == "scrub:volume" || action == "scrub:brightness" || action == "scrub:gravity") {
                     isScrubbing = true
                     scrubStartX = lastTouchRawX
                     scrubType = action
@@ -331,6 +332,7 @@ class LightspeedLeftWingOverlay(
                 currentGesture = "NONE"
                 activeScrubBrightness = -1
                 activeScrubVolumePct = -1
+                activeScrubGravityStop = -1
                 activeScrubAccumulator = 0f
 
                 if (isLockscreenPillOnly && activeZoneKey != "LEFT_CENTER") {
@@ -548,6 +550,7 @@ class LightspeedLeftWingOverlay(
                 hudValue = ""
                 activeScrubBrightness = -1
                 activeScrubVolumePct = -1
+                activeScrubGravityStop = -1
                 activeScrubAccumulator = 0f
                 invalidate()
                 return true
@@ -574,6 +577,9 @@ class LightspeedLeftWingOverlay(
         val maxExcursion = maxOf(maxExcursionX, maxExcursionUp, maxExcursionDown)
 
         if (isScrubbing || currentGesture == "SCRUBBING") {
+            if (scrubType == "system:scrub_gravity" || scrubType == "scrub:gravity") {
+                CruiseScrubEngine.commitGravityScrub(context, activeScrubGravityStop)
+            }
             isScrubbing = false
             currentGesture = "NONE"
             activeScrubActionKey = null
@@ -581,6 +587,7 @@ class LightspeedLeftWingOverlay(
             hudValue = ""
             activeScrubBrightness = -1
             activeScrubVolumePct = -1
+            activeScrubGravityStop = -1
             activeScrubAccumulator = 0f
             LightspeedStatusBarOverlay.dismissActionHud(0L)
             invalidate()
@@ -673,6 +680,13 @@ class LightspeedLeftWingOverlay(
                 hudValue = res.value
                 dispatchScrubHud(res.title, res.value, res.stepIndex, res.totalSteps)
             }
+            "system:scrub_gravity", "scrub:gravity" -> {
+                val res = CruiseScrubEngine.executeGravityScrub(context, -1, 0, commit = false)
+                activeScrubGravityStop = res.currentValue
+                hudTitle = res.title
+                hudValue = res.value
+                dispatchScrubHud(res.title, res.value, res.stepIndex, res.totalSteps)
+            }
         }
     }
 
@@ -727,6 +741,16 @@ class LightspeedLeftWingOverlay(
                     val res = CruiseScrubEngine.executeTimeoutScrub(context, steps) {
                         triggerHaptic(22, 140)
                     }
+                    hudTitle = res.title
+                    hudValue = res.value
+                    dispatchScrubHud(res.title, res.value, res.stepIndex, res.totalSteps)
+                    invalidate()
+                }
+                "system:scrub_gravity", "scrub:gravity" -> {
+                    val res = CruiseScrubEngine.executeGravityScrub(context, activeScrubGravityStop, steps, commit = false) {
+                        triggerHaptic(22, 140)
+                    }
+                    activeScrubGravityStop = res.currentValue
                     hudTitle = res.title
                     hudValue = res.value
                     dispatchScrubHud(res.title, res.value, res.stepIndex, res.totalSteps)

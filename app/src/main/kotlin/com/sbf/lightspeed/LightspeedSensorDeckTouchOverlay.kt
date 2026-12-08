@@ -183,6 +183,7 @@ class LightspeedSensorDeckTouchOverlay(
             "system:volume", "ACTION_VOLUME", "volume", "scrub:volume",
             "system:brightness", "ACTION_BRIGHTNESS", "brightness", "scrub:brightness",
             "system:scroll_scrub", "ACTION_SCROLL_SCRUB", "scroll_scrub", "scrub:scroll",
+            "system:scrub_gravity", "ACTION_SCRUB_GRAVITY", "scrub_gravity", "scrub:gravity",
             "system:media_scrubber", "ACTION_MEDIA_SCRUBBER", "media_scrubber"
         )
     }
@@ -193,6 +194,7 @@ class LightspeedSensorDeckTouchOverlay(
             "system:volume", "ACTION_VOLUME", "volume", "scrub:volume" -> "system:volume"
             "system:brightness", "ACTION_BRIGHTNESS", "brightness", "scrub:brightness" -> "system:brightness"
             "system:scroll_scrub", "ACTION_SCROLL_SCRUB", "scroll_scrub", "scrub:scroll" -> "system:scroll_scrub"
+            "system:scrub_gravity", "ACTION_SCRUB_GRAVITY", "scrub_gravity", "scrub:gravity" -> "system:scrub_gravity"
             "system:media_scrubber", "ACTION_MEDIA_SCRUBBER", "media_scrubber" -> "system:media_scrubber"
             else -> action
         }
@@ -236,6 +238,13 @@ class LightspeedSensorDeckTouchOverlay(
             }
             "system:media_scrubber" -> {
                 val res = CruiseScrubEngine.executeMediaScrub(context, prefs, 0, fallbackKey)
+                scrubCurrentValue = res.currentValue
+                scrubHudTitle = res.title
+                scrubHudValue = res.value
+                CruiseScrubEngine.dispatchScrubHud(context, prefs, scrubType, fallbackKey, res.title, res.value, res.stepIndex, res.totalSteps)
+            }
+            "system:scrub_gravity" -> {
+                val res = CruiseScrubEngine.executeGravityScrub(context, -1, 0)
                 scrubCurrentValue = res.currentValue
                 scrubHudTitle = res.title
                 scrubHudValue = res.value
@@ -297,6 +306,14 @@ class LightspeedSensorDeckTouchOverlay(
                 "system:media_scrubber" -> {
                     val res = CruiseScrubEngine.executeMediaScrub(context, prefs, steps, fallbackKey) {
                         triggerHaptic(14, 90)
+                    }
+                    scrubCurrentValue = res.currentValue
+                    scrubHudValue = res.value
+                    CruiseScrubEngine.dispatchScrubHud(context, prefs, activeScrubType, fallbackKey, res.title, res.value, res.stepIndex, res.totalSteps)
+                }
+                "system:scrub_gravity" -> {
+                    val res = CruiseScrubEngine.executeGravityScrub(context, scrubCurrentValue, steps, commit = false) {
+                        triggerHaptic(22, 140)
                     }
                     scrubCurrentValue = res.currentValue
                     scrubHudValue = res.value
@@ -524,9 +541,13 @@ class LightspeedSensorDeckTouchOverlay(
                 uiHandler.removeCallbacks(holdRunnable)
                 isDownwardPullFired = false
                 if (isScrubbing) {
+                    if (activeScrubType == "system:scrub_gravity") {
+                        CruiseScrubEngine.commitGravityScrub(context, scrubCurrentValue)
+                    }
                     isScrubbing = false
                     activeScrubType = "none"
                     activeScrubActionKey = null
+                    scrubCurrentValue = -1
                     isHoldFired = false
                     isSecondTapInSequence = false
                     lastTapTime = 0L
@@ -583,9 +604,13 @@ class LightspeedSensorDeckTouchOverlay(
                 pendingHoldReleaseAction = null
                 isDownwardPullFired = false
                 if (isScrubbing) {
+                    if (activeScrubType == "system:scrub_gravity") {
+                        CruiseScrubEngine.commitGravityScrub(context, scrubCurrentValue)
+                    }
                     isScrubbing = false
                     activeScrubType = "none"
                     activeScrubActionKey = null
+                    scrubCurrentValue = -1
                     LightspeedStatusBarOverlay.dismissActionHud(0L)
                 }
                 isHoldFired = false

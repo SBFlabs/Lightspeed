@@ -282,6 +282,17 @@ internal fun LightspeedCruiseOverlay.handleHudTuneModalTouch(event: MotionEvent)
                 return true
             }
 
+            // Battery Cycle Source Pills (for System Vitals)
+            for ((srcKey, rect) in tuneCycleSourcePillRects) {
+                if (rect.contains(x, y)) {
+                    triggerHardwareHaptic(20, 90)
+                    LightspeedBatteryCycleStore.setSourceMode(context, srcKey)
+                    LightspeedCruiseHudTelemetryPoller.refreshTelemetryAsync(context, force = true)
+                    invalidate()
+                    return true
+                }
+            }
+
             // WK Progress Cycle Pills (for Screen Time Telemetry)
             for ((modeKey, rect) in tuneWeekCyclePillRects) {
                 if (rect.contains(x, y)) {

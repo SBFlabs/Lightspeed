@@ -55,45 +55,113 @@ internal fun computeHudCardControls(
     hasConfigure: Boolean
 ): HudCardControlGeometry {
     val isCompact = b.height() < 64f * dp
-    val ctlBtnSize = if (isCompact) 22f * dp else 24f * dp
+    val hasNext = index < totalCount - 1
+    val hasPrev = index > 0
+    val activeBtnCount = 2 + (if (hasConfigure) 1 else 0) + (if (hasNext) 1 else 0) + (if (hasPrev) 1 else 0)
+    val baseBtnSize = if (isCompact) 22f * dp else 24f * dp
+    val gap = 4f * dp
+    val edgePad = 6f * dp
+    val singleRowNeededW = activeBtnCount * baseBtnSize + (activeBtnCount - 1) * gap + edgePad * 2f
+
+    // Narrow 1x1 / 1x2 cards: wrap into 2 clean non-overlapping rows when card has vertical room
+    if (b.width() < singleRowNeededW && b.height() >= 52f * dp) {
+        val compactGap = 3.5f * dp
+        val rowPad = 5f * dp
+        val maxCols = if (hasConfigure && (hasPrev || hasNext)) 3 else 2
+        val maxPerRowW = ((b.width() - rowPad * 2f - compactGap * (maxCols - 1)) / maxCols)
+            .coerceIn(15f * dp, 21f * dp)
+        val btnH = maxPerRowW.coerceAtMost((b.height() - rowPad * 2f - compactGap) / 2f)
+        val row1Y = b.top + rowPad
+        val row2Y = row1Y + btnH + compactGap
+
+        // Row 1 (right-aligned): [pencil?] [tune] [X]
+        val ejectLeft = b.right - rowPad - maxPerRowW
+        val ejectRect = RectF(ejectLeft, row1Y, ejectLeft + maxPerRowW, row1Y + btnH)
+        val tuneLeft = (ejectLeft - maxPerRowW - compactGap).coerceAtLeast(b.left + rowPad)
+        val tuneRect = RectF(tuneLeft, row1Y, tuneLeft + maxPerRowW, row1Y + btnH)
+
+        var configRect: RectF? = null
+        val configOnRow1 = hasConfigure && (tuneLeft - maxPerRowW - compactGap >= b.left + rowPad)
+        if (configOnRow1) {
+            val cfgLeft = tuneLeft - maxPerRowW - compactGap
+            configRect = RectF(cfgLeft, row1Y, cfgLeft + maxPerRowW, row1Y + btnH)
+        }
+
+        // Row 2 (right-aligned): [◀] [▶] [pencil if not on row 1]
+        var row2Right = b.right - rowPad
+        if (hasConfigure && !configOnRow1) {
+            val cfgLeft = (row2Right - maxPerRowW).coerceAtLeast(b.left + rowPad)
+            configRect = RectF(cfgLeft, row2Y, cfgLeft + maxPerRowW, row2Y + btnH)
+            row2Right = cfgLeft - compactGap
+        }
+        var nextRect: RectF? = null
+        if (hasNext) {
+            val nextLeft = (row2Right - maxPerRowW).coerceAtLeast(b.left + rowPad)
+            nextRect = RectF(nextLeft, row2Y, nextLeft + maxPerRowW, row2Y + btnH)
+            row2Right = nextLeft - compactGap
+        }
+        var prevRect: RectF? = null
+        if (hasPrev) {
+            val prevLeft = (row2Right - maxPerRowW).coerceAtLeast(b.left + rowPad)
+            prevRect = RectF(prevLeft, row2Y, prevLeft + maxPerRowW, row2Y + btnH)
+        }
+
+        return HudCardControlGeometry(
+            isCompact = true,
+            tagRect = RectF(),
+            ejectRect = ejectRect,
+            tuneRect = tuneRect,
+            configRect = configRect,
+            nextRect = nextRect,
+            prevRect = prevRect
+        )
+    }
+
+    // Standard single-row layout (with adaptive shrinking if very short & narrow)
+    val rowGap = if (b.width() < singleRowNeededW) 2.5f * dp else gap
+    val ctlBtnSize = if (b.width() < singleRowNeededW) {
+        ((b.width() - edgePad * 2f - rowGap * (activeBtnCount - 1)) / activeBtnCount)
+            .coerceIn(14f * dp, baseBtnSize)
+    } else {
+        baseBtnSize
+    }
     val ctlH = if (isCompact) ctlBtnSize.coerceAtMost(b.height() - 6f * dp) else ctlBtnSize
     val ctlY = if (isCompact) b.centerY() - (ctlH / 2f) else b.top + 6f * dp
-    val gap = 4f * dp
 
     // 1. Far Right: Eject [✕]
-    val ejectLeft = b.right - 6f * dp - ctlBtnSize
+    val ejectLeft = b.right - edgePad - ctlBtnSize
     val ejectRect = RectF(ejectLeft, ctlY, ejectLeft + ctlBtnSize, ctlY + ctlH)
 
     // 2. Tune / Sliders
-    val tuneLeft = ejectLeft - ctlBtnSize - gap
+    val tuneLeft = ejectLeft - ctlBtnSize - rowGap
     val tuneRect = RectF(tuneLeft, ctlY, tuneLeft + ctlBtnSize, ctlY + ctlH)
     var leftBoundary = tuneLeft
 
     // 3. Native Widget Config (Pencil) when configure != null
     var configRect: RectF? = null
     if (hasConfigure) {
-        val cfgLeft = leftBoundary - ctlBtnSize - gap
+        val cfgLeft = leftBoundary - ctlBtnSize - rowGap
         configRect = RectF(cfgLeft, ctlY, cfgLeft + ctlBtnSize, ctlY + ctlH)
         leftBoundary = cfgLeft
     }
 
     // 4. Reorder buttons [◀] [▶]
     var nextRect: RectF? = null
-    if (index < totalCount - 1) {
-        val nextLeft = leftBoundary - ctlBtnSize - gap
+    if (hasNext) {
+        val nextLeft = leftBoundary - ctlBtnSize - rowGap
         nextRect = RectF(nextLeft, ctlY, nextLeft + ctlBtnSize, ctlY + ctlH)
         leftBoundary = nextLeft
     }
 
     var prevRect: RectF? = null
-    if (index > 0) {
-        val prevLeft = leftBoundary - ctlBtnSize - gap
+    if (hasPrev) {
+        val prevLeft = leftBoundary - ctlBtnSize - rowGap
         prevRect = RectF(prevLeft, ctlY, prevLeft + ctlBtnSize, ctlY + ctlH)
         leftBoundary = prevLeft
     }
 
-    val tagRightLimit = (leftBoundary - 6f * dp).coerceAtLeast(b.left + 6f * dp)
-    val tagRect = RectF(b.left + 6f * dp, ctlY, tagRightLimit, ctlY + ctlH)
+    val tagRightLimit = (leftBoundary - edgePad).coerceAtLeast(b.left + edgePad)
+    val tagRect = RectF(b.left + edgePad, ctlY, tagRightLimit, ctlY + ctlH)
 
     return HudCardControlGeometry(
         isCompact = isCompact,

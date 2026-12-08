@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import com.sbf.lightspeed.system.*
 import com.sbf.lightspeed.ui.theme.LightspeedStyle
 import com.sbf.lightspeed.ui.theme.LightspeedTokens
+import com.sbf.lightspeed.ui.theme.LocalDeckTheme
 
 @Composable
 fun HudSyntheticGravitySection(
@@ -415,7 +416,7 @@ fun HudSyntheticGravitySection(
                         },
                         text = {
                             Text(
-                                text = "• Native Android OS Feature (API 31+):\nManaged directly by Android's on-device Private Compute Core sensor subsystem.\n\n• Zero Camera Permissions:\nLightspeed does NOT request or hold camera permission (android.permission.CAMERA is not even declared in the app). Lightspeed only toggles the system setting (Settings.Secure.camera_autorotate).\n\n• 100% Offline & Private:\nZero photos, video feeds, or biometric data are ever accessed, captured, or transmitted. 100% offline.",
+                                text = "• Native Android OS Feature (API 31+):\nManaged directly by Android's on-device Private Compute Core sensor subsystem.\n\n• Zero Camera Permissions:\nLightspeed does NOT request or hold camera permission (android.permission.CAMERA is not even declared in the app). Lightspeed only toggles the system setting (Settings.Secure.camera_autorotate).\n\n• Offline & Private:\nZero photos, video feeds, or biometric data are ever accessed, captured, or transmitted — everything stays on-device.",
                                 fontSize = 12.5.sp,
                                 color = lsColors.textSecondary.copy(alpha = 0.9f),
                                 lineHeight = 18.sp,
@@ -499,6 +500,62 @@ fun HudSyntheticGravitySection(
                 prefs = prefs,
                 onRefreshNeeded = onRefreshNeeded
             )
+
+            // 4. Synthetic Gravity HUD Style (Signature HUD / Alpha Shader HUD / Canopy Drop-Pod)
+            val activeSnapshot = LocalDeckTheme.current
+            var gravityHudStyle by remember(prefs) {
+                mutableStateOf(LightspeedPreferences.resolveGravityHudStyle(prefs))
+            }
+            DeckCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = lsString(R.string.grav_hud_style_hdr),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = lsColors.textPrimary
+                    )
+                    Text(
+                        text = lsString(R.string.grav_hud_style_desc),
+                        fontSize = 11.sp,
+                        color = lsColors.textSecondary.copy(alpha = 0.8f),
+                        lineHeight = 14.sp
+                    )
+                    val styleOptions = listOf(
+                        LightspeedPreferences.GRAVITY_HUD_STYLE_SIGNATURE to lsString(R.string.grav_hud_style_signature),
+                        LightspeedPreferences.GRAVITY_HUD_STYLE_ALPHA_SHADE to lsString(R.string.grav_hud_style_alpha),
+                        LightspeedPreferences.GRAVITY_HUD_STYLE_CANOPY to lsString(R.string.grav_hud_style_canopy)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        styleOptions.forEach { (styleKey, label) ->
+                            DeckSubChip(
+                                text = label,
+                                isActive = gravityHudStyle == styleKey,
+                                snapshot = activeSnapshot,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    LightspeedHapticEngine.tick(context)
+                                    gravityHudStyle = styleKey
+                                    prefs.edit().putString(LightspeedPreferences.KEY_GRAVITY_HUD_STYLE, styleKey).apply()
+                                    safeReloadPreferences()
+                                    onRefreshNeeded()
+                                }
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

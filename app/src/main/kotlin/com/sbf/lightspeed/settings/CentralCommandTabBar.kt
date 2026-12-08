@@ -6,20 +6,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -69,10 +63,6 @@ fun CentralCommandTabBar(
     val scope = rememberCoroutineScope()
     val localeState = LightspeedLocaleEngine.state
 
-    val selectedPage by remember(pagerState) {
-        derivedStateOf { pagerState.currentPage }
-    }
-
     var lastTapTab by remember { mutableIntStateOf(-1) }
     var lastTapTimeMs by remember { mutableLongStateOf(0L) }
 
@@ -98,11 +88,21 @@ fun CentralCommandTabBar(
                 val effectiveIndex = if (isRtl) 2f - rawPos else rawPos
                 val pillX = effectiveIndex * (tabWidth + gapPx)
                 val radiusPx = 12.dp.toPx()
+                val indicatorW = 14.dp.toPx()
+                val indicatorH = 2.dp.toPx()
+                val indicatorX = pillX + (tabWidth - indicatorW) / 2f
+                val indicatorY = (size.height - 6.dp.toPx()).coerceAtLeast(0f)
                 drawRoundRect(
                     color = primaryColor,
                     topLeft = Offset(pillX, 0f),
                     size = Size(tabWidth, size.height),
                     cornerRadius = CornerRadius(radiusPx, radiusPx)
+                )
+                drawRoundRect(
+                    color = onPrimaryColor.copy(alpha = 0.75f),
+                    topLeft = Offset(indicatorX, indicatorY),
+                    size = Size(indicatorW, indicatorH),
+                    cornerRadius = CornerRadius(indicatorH / 2f, indicatorH / 2f)
                 )
             },
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -110,14 +110,6 @@ fun CentralCommandTabBar(
     ) {
         val unselectedTextColor = lsColors.textPrimary.copy(alpha = 0.75f)
         tabTitles.forEachIndexed { index, tabTitle ->
-            val isSelected = selectedPage == index
-            val selectionFraction by remember(pagerState, index) {
-                derivedStateOf {
-                    val rawPos = (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 2f)
-                    (1f - kotlin.math.abs(rawPos - index)).coerceIn(0f, 1f)
-                }
-            }
-            val tabTextColor = androidx.compose.ui.graphics.lerp(unselectedTextColor, onPrimaryColor, selectionFraction)
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -128,7 +120,7 @@ fun CentralCommandTabBar(
                             val isRapidDoubleTap = (lastTapTab == index && now - lastTapTimeMs <= 420L)
                             lastTapTab = index
                             lastTapTimeMs = now
-                            if (isSelected || isRapidDoubleTap) {
+                            if (pagerState.currentPage == index || isRapidDoubleTap) {
                                 LightspeedHapticEngine.heavyClick(context)
                                 onOpenPopover(index)
                             } else {
@@ -140,31 +132,40 @@ fun CentralCommandTabBar(
                             onOpenPopover(index)
                         }
                     )
-                    .padding(vertical = 7.dp, horizontal = 4.dp),
+                    .padding(top = 6.dp, bottom = 9.dp, start = 4.dp, end = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
+                Box(contentAlignment = Alignment.Center) {
                     Text(
                         text = tabTitle,
                         style = MaterialTheme.typography.labelSmall,
                         fontSize = 11.sp,
                         lineHeight = 15.sp,
                         fontWeight = FontWeight.Bold,
-                        color = tabTextColor,
+                        color = unselectedTextColor,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.graphicsLayer {
+                            val rawPos = (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 2f)
+                            val sel = (1f - kotlin.math.abs(rawPos - index)).coerceIn(0f, 1f)
+                            alpha = 1f - sel
+                        }
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Box(
-                        modifier = Modifier
-                            .size(width = 14.dp, height = 2.dp)
-                            .graphicsLayer { alpha = 0.75f * selectionFraction }
-                            .clip(CircleShape)
-                            .background(onPrimaryColor)
+                    Text(
+                        text = tabTitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = onPrimaryColor,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.graphicsLayer {
+                            val rawPos = (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 2f)
+                            alpha = (1f - kotlin.math.abs(rawPos - index)).coerceIn(0f, 1f)
+                        }
                     )
                 }
             }

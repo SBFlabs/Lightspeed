@@ -23,6 +23,7 @@ interface LightspeedPreferencesAccessorsContract {
     fun isGestureUnified(context: Context, isLeft: Boolean, gestureKey: String): Boolean
     fun setGestureUnified(context: Context, isLeft: Boolean, gestureKey: String, unified: Boolean)
     fun resolveHudStyle(prefs: SharedPreferences, gestureActionKey: String?, actionToken: String? = null): String
+    fun resolveGravityHudStyle(prefs: SharedPreferences): String
     fun saveHudStyle(prefs: SharedPreferences, gestureActionKey: String?, actionToken: String?, style: String)
     fun getEffectiveCutoutOffsetX(prefs: SharedPreferences): Int
     fun getEffectiveCutoutOffsetY(prefs: SharedPreferences): Int

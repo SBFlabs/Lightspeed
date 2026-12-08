@@ -143,8 +143,8 @@ fun DeckDialog(
                 )
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(0.92f)
-                        .widthIn(max = 480.dp)
+                        .fillMaxWidth(0.86f)
+                        .widthIn(max = 440.dp)
                         .padding(vertical = 16.dp)
                         .blockScrimPassthrough(),
                     contentAlignment = Alignment.Center

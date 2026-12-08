@@ -8,14 +8,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import com.sbf.lightspeed.R
 import kotlin.math.roundToInt
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -88,14 +80,18 @@ fun FloatingOverlayContainer(
 
     val thresholdPx = with(density) { 90.dp.toPx() }
     val dragOffsetY = remember { Animatable(0f) }
-    val fluidDragOffsetY by animateFloatAsState(
+    val fluidDragOffsetYState = animateFloatAsState(
         targetValue = dragOffsetY.value,
         animationSpec = spring(dampingRatio = 0.50f, stiffness = 380f),
         label = "jelly_fluid_drag"
     )
+    val isJellyState = rememberUpdatedState(isJelly)
+    val dragOffsetProvider = remember(dragOffsetY, fluidDragOffsetYState) {
+        { if (isJellyState.value) fluidDragOffsetYState.value else dragOffsetY.value }
+    }
     var hasCrossedThreshold by remember { mutableStateOf(false) }
 
-    CompositionLocalProvider(LocalDeckCardDragOffsetY provides { if (isJelly) fluidDragOffsetY else dragOffsetY.value }) {
+    CompositionLocalProvider(LocalDeckCardDragOffsetY provides dragOffsetProvider) {
         DeckGlassCardSurface(
             modifier = Modifier
                 .fillMaxSize()
@@ -424,32 +420,12 @@ private fun AccordionAnimatedBody(
     verticalSpacing: Dp = 0.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val visibleState = remember { MutableTransitionState(isExpanded) }
-    visibleState.targetState = isExpanded
-    if (visibleState.currentState || visibleState.targetState || !visibleState.isIdle) {
-        val activeSnapshot = LocalDeckTheme.current
-        val isJelly = activeSnapshot.styleId == "jelly"
-        AnimatedVisibility(
-            visibleState = visibleState,
-            enter = if (isJelly) {
-                expandVertically(animationSpec = spring(dampingRatio = 0.62f, stiffness = 420f)) + fadeIn()
-            } else {
-                expandVertically(animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)) +
-                    fadeIn(animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing))
-            },
-            exit = if (isJelly) {
-                shrinkVertically(animationSpec = spring(dampingRatio = 0.75f, stiffness = 500f)) + fadeOut()
-            } else {
-                shrinkVertically(animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing)) +
-                    fadeOut(animationSpec = tween(durationMillis = 130, easing = FastOutSlowInEasing))
-            }
+    if (isExpanded) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(contentPadding),
+            verticalArrangement = if (verticalSpacing > 0.dp) Arrangement.spacedBy(verticalSpacing) else Arrangement.Top
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(contentPadding),
-                verticalArrangement = if (verticalSpacing > 0.dp) Arrangement.spacedBy(verticalSpacing) else Arrangement.Top
-            ) {
-                content()
-            }
+            content()
         }
     }
 }
@@ -621,6 +597,15 @@ fun HazardAccordionSection(
     val cautionAmber = lsColors.accentWarn
     val deepBlack = LightspeedTokens.TacticalDeepBlack
     val hazardShape = remember { RoundedCornerShape(18.dp) }
+    val hazardBorderBrush = remember(cautionAmber, deepBlack) {
+        Brush.horizontalGradient(
+            listOf(
+                cautionAmber.copy(alpha = 0.85f),
+                deepBlack,
+                cautionAmber.copy(alpha = 0.85f)
+            )
+        )
+    }
 
     Box(
         modifier = Modifier
@@ -632,13 +617,7 @@ fun HazardAccordionSection(
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
             .border(
                 1.5.dp,
-                Brush.horizontalGradient(
-                    listOf(
-                        cautionAmber.copy(alpha = 0.85f),
-                        deepBlack,
-                        cautionAmber.copy(alpha = 0.85f)
-                    )
-                ),
+                hazardBorderBrush,
                 hazardShape
             )
     ) {

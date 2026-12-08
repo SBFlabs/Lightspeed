@@ -54,7 +54,7 @@ fun LazyListScope.renderHudStripAdvancedSection(
 ) {
     when (sectionId) {
         "synthetic_gravity" -> {
-            item(key = "synthetic_gravity", contentType = "accordion") {
+            item(key = "synthetic_gravity", contentType = "synthetic_gravity") {
                 HudSyntheticGravitySection(
                     context = context,
                     prefs = prefs,
@@ -70,7 +70,7 @@ fun LazyListScope.renderHudStripAdvancedSection(
             }
         }
         "astrogation_airlock" -> {
-            item(key = "astrogation_airlock", contentType = "accordion") {
+            item(key = "astrogation_airlock", contentType = "astrogation_airlock") {
                 HudAstrogationAirlockSection(
                     context = context,
                     prefs = prefs,
@@ -85,7 +85,7 @@ fun LazyListScope.renderHudStripAdvancedSection(
             }
         }
         "sonic_deck" -> {
-            item(key = "sonic_deck", contentType = "accordion") {
+            item(key = "sonic_deck", contentType = "sonic_deck") {
                 HudSonicDeckSection(
                     context = context,
                     prefs = prefs,
@@ -101,7 +101,7 @@ fun LazyListScope.renderHudStripAdvancedSection(
             }
         }
         "vista_deck" -> {
-            item(key = "vista_deck", contentType = "accordion") {
+            item(key = "vista_deck", contentType = "vista_deck") {
                 HudVistaDeckSection(
                     context = context,
                     prefs = prefs,
@@ -117,7 +117,7 @@ fun LazyListScope.renderHudStripAdvancedSection(
             }
         }
         "refueling_bay" -> {
-            item(key = "refueling_bay", contentType = "accordion") {
+            item(key = "refueling_bay", contentType = "refueling_bay") {
                 HudRefuelingBaySection(
                     context = context,
                     prefs = prefs,
@@ -133,7 +133,7 @@ fun LazyListScope.renderHudStripAdvancedSection(
             }
         }
         "config_vault" -> {
-            item(key = "config_vault", contentType = "accordion") {
+            item(key = "config_vault", contentType = "config_vault") {
                 HudConfigVaultSection(
                     isExpanded = isConfigVaultExpanded,
                     onToggle = {
@@ -148,7 +148,7 @@ fun LazyListScope.renderHudStripAdvancedSection(
             }
         }
         "system_overrides" -> {
-            item(key = "system_overrides", contentType = "accordion") {
+            item(key = "system_overrides", contentType = "system_overrides") {
                 HudSystemOverridesSection(
                     context = context,
                     prefs = prefs,

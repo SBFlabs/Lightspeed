@@ -254,7 +254,8 @@ object LightspeedTelemetryHudRenderer {
         val style = normalizeStyleKey(styleKey)
         val scale = resolveHudScale(context)
         val snapshot = DeckThemeManager.getSnapshot(context)
-        val palette = snapshot.resolveCanvasPalette(context, LightspeedPreferences.COCKPIT_COLOR_MODE_THEME_12)
+        val hudColorMode = LightspeedPreferences.resolveHudColorMode(context.defaultPrefs())
+        val palette = snapshot.resolveCanvasPalette(context, hudColorMode)
         val accent = palette.primaryAccentArgb or Color.BLACK
         val secondaryAccent = palette.secondaryAccentArgb or Color.BLACK
         val isLightSurface = isLightPanelColor(palette.panelOuterArgb)

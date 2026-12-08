@@ -121,6 +121,21 @@ object ActionDispatcher {
                 }
                 try { context.startActivity(intent, LightspeedShortcutManager.createLaunchBundle(context)) } catch (e: Exception) { logSwallowed(TAG, "execute:85", e) }
             }
+            com.sbf.lightspeed.search.SearchHubTarget.isSearchHubToken(token) -> {
+                if (NightlyFeatures.isSearchHubEnabled) {
+                    val target = com.sbf.lightspeed.search.SearchHubTarget.fromActionToken(token)
+                    val apps = LightspeedAccessibilityService.instance?.overlayView?.dataBridge?.getAllApps()
+                        ?: com.sbf.lightspeed.LightspeedDataBridge(context).getAllApps()
+                    com.sbf.lightspeed.search.SearchHubSession.open(
+                        context = context,
+                        apps = apps,
+                        mode = target.mode,
+                        fromLeftFlank = false,
+                        initialTab = target.initialTab,
+                        openQuickNote = target.openQuickNote
+                    )
+                }
+            }
             token == "system:battery_exemption" -> {
                 val intent = Intent(context, LightspeedBatteryExemptionActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -172,6 +187,9 @@ object ActionDispatcher {
             }
             token == "system:gravity_override_sensor_portrait" || token == "system:orientation_sensor_portrait" -> {
                 LightspeedOrientationManager.overrideTransientSensorPortrait(context)
+            }
+            token == "system:scrub_gravity" -> {
+                LightspeedOrientationManager.cycleGravityScrub(context)
             }
             token == "system:home" -> {
                 if (service?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME) != true) {

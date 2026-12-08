@@ -3,8 +3,10 @@ package com.sbf.lightspeed.settings
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -12,11 +14,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sbf.lightspeed.R
 import com.sbf.lightspeed.system.LightspeedHapticEngine
+import com.sbf.lightspeed.system.LightspeedPreferences
 import com.sbf.lightspeed.system.lsString
 import com.sbf.lightspeed.ui.theme.LightspeedStyle
 import kotlin.math.roundToInt
@@ -25,6 +29,7 @@ import kotlin.math.roundToInt
  * Signature Lightspeed tactile slider row with predetermined snap stops horizontally
  * and fine percentage stepping when drifting finger vertically (up or down).
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HapticDomainSliderRow(
     context: Context,
@@ -98,6 +103,12 @@ fun HapticDomainSliderRow(
         }
     }
 
+    val sliderKey = remember(title) { "haptic_domain_${title.lowercase().replace(Regex("[^a-z0-9]+"), "_")}" }
+    var isFlyoutOpen by remember { mutableStateOf(false) }
+    var isTapToJumpEnabled by remember(sliderKey) {
+        mutableStateOf(prefs.getBoolean(LightspeedPreferences.keySliderTapToJump(sliderKey), false))
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -133,15 +144,24 @@ fun HapticDomainSliderRow(
                 shape = RoundedCornerShape(8.dp),
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
-                    val nextIdx = (currentIdx + 1) % options.size
-                    applyKey(options[nextIdx].first)
-                }
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .combinedClickable(
+                        onClick = {
+                            LightspeedHapticEngine.tick(context)
+                            isFlyoutOpen = true
+                        },
+                        onLongClick = {
+                            LightspeedHapticEngine.heavyClick(context)
+                            applyKey(defaultVal)
+                        }
+                    )
             ) {
                 Text(
                     text = activeLabel,
                     fontWeight = FontWeight.Bold,
                     fontSize = 11.5.sp,
+                    style = TextStyle(fontFeatureSettings = "tnum"),
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                 )
@@ -186,7 +206,7 @@ fun HapticDomainSliderRow(
             valueRange = 0f..maxOptionIdx.toFloat(),
             steps = (options.size - 2).coerceAtLeast(0),
             precisionStep = 0.05f, // Finger UP/DOWN allows 5% finer sub-step values
-            tapToJump = true,
+            tapToJump = isTapToJumpEnabled,
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -214,5 +234,52 @@ fun HapticDomainSliderRow(
                 )
             }
         }
+    }
+
+    if (isFlyoutOpen) {
+        val maxIdx = (options.size - 1).coerceAtLeast(1)
+        val currentPct = if (selectedKey.startsWith("custom_")) {
+            selectedKey.removePrefix("custom_")
+        } else {
+            val pct = (keyToSliderVal(selectedKey) / maxIdx.toFloat() * 100f).roundToInt().coerceIn(0, 100)
+            "$pct"
+        }
+        val defaultPct = (keyToSliderVal(defaultVal) / maxIdx.toFloat() * 100f).roundToInt().coerceIn(0, 100).toString()
+        SliderCalibrationFlyoutDialog(
+            title = title,
+            sliderKey = sliderKey,
+            currentValueStr = currentPct,
+            defaultValueStr = defaultPct,
+            onValueTyped = { raw ->
+                val trimmed = raw.trim().lowercase()
+                val matchedOption = options.firstOrNull { it.first.lowercase() == trimmed }
+                if (matchedOption != null) {
+                    applyKey(matchedOption.first)
+                } else {
+                    raw.filter { it.isDigit() }.toIntOrNull()?.let { pct ->
+                        applyKey("custom_${pct.coerceIn(0, 100)}")
+                    }
+                }
+            },
+            onResetToDefault = { applyKey(defaultVal) },
+            onSelectProfile = { profileStr ->
+                val matchedOption = options.firstOrNull { it.first.equals(profileStr.trim(), ignoreCase = true) }
+                if (matchedOption != null) {
+                    applyKey(matchedOption.first)
+                } else {
+                    profileStr.filter { it.isDigit() }.toIntOrNull()?.let { pct ->
+                        applyKey("custom_${pct.coerceIn(0, 100)}")
+                    }
+                }
+            },
+            onDismiss = { isFlyoutOpen = false },
+            prefs = prefs,
+            context = context,
+            isTapToJumpEnabled = isTapToJumpEnabled,
+            onTapToJumpChanged = { enabled ->
+                isTapToJumpEnabled = enabled
+                prefs.edit().putBoolean(LightspeedPreferences.keySliderTapToJump(sliderKey), enabled).apply()
+            }
+        )
     }
 }

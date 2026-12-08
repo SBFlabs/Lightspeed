@@ -110,6 +110,18 @@ internal fun categoryLaunchSparkOptions(): List<Pair<String, String>> = listOf(
     "clean_fade" to com.sbf.lightspeed.system.lsString(R.string.ed_spark_minimal)
 )
 
+internal fun LightspeedCruiseOverlay.categoryOverscrollSlotOptions(
+    current: com.sbf.lightspeed.search.OverscrollSlot
+): List<Pair<com.sbf.lightspeed.search.OverscrollSlot, String>> = buildList {
+    if (com.sbf.lightspeed.system.NightlyFeatures.isSearchHubEnabled) {
+        add(com.sbf.lightspeed.search.OverscrollSlot.SearchHub to com.sbf.lightspeed.system.lsString(R.string.search_slot_hub))
+    }
+    add(com.sbf.lightspeed.search.OverscrollSlot.CentralCommand to com.sbf.lightspeed.system.lsString(R.string.search_slot_cc))
+    if (current is com.sbf.lightspeed.search.OverscrollSlot.ExternalApp) {
+        add(current to overscrollSlotLabel(current))
+    }
+}
+
 internal fun LightspeedCruiseOverlay.categoryLaunchSparkStyle(): String =
     context.defaultPrefs().getString(
         LightspeedPreferences.KEY_CATEGORY_CRUISE_LAUNCH_SPARK_STYLE,
@@ -184,7 +196,7 @@ internal fun LightspeedCruiseOverlay.getUnsavedPromptBounds(): RectF {
 }
 
 internal fun LightspeedCruiseOverlay.getEditModeRowCount(): Int =
-    if (editModeTab == EditModeTab.HUD) 10 else (editModeCategories.size + 2)
+    if (editModeTab == EditModeTab.HUD) 12 else (editModeCategories.size + 2)
 
 internal fun LightspeedCruiseOverlay.getEditModePanelBounds(): RectF {
     val dp = resources.displayMetrics.density
@@ -217,10 +229,14 @@ internal data class HudStyleTabLayout(
     val radiusPills: List<Pair<Int, RectF>>,
     val radiusLabelY: Float,
     val sparkPills: List<Pair<String, RectF>>,
-    val sparkLabelY: Float
+    val sparkLabelY: Float,
+    val topOverscrollPills: List<Pair<com.sbf.lightspeed.search.OverscrollSlot, RectF>>,
+    val topOverscrollLabelY: Float,
+    val bottomOverscrollPills: List<Pair<com.sbf.lightspeed.search.OverscrollSlot, RectF>>,
+    val bottomOverscrollLabelY: Float
 )
 
-internal fun computeHudStyleTabLayout(
+internal fun LightspeedCruiseOverlay.computeHudStyleTabLayout(
     bounds: RectF,
     tabRowBottom: Float,
     btnRowTop: Float,
@@ -230,7 +246,7 @@ internal fun computeHudStyleTabLayout(
     val contentW = (bounds.width() - margin * 2f).coerceAtLeast(1f)
     val contentTop = tabRowBottom + 10f * dp
     val contentH = (btnRowTop - contentTop - 8f * dp).coerceAtLeast(180f * dp)
-    val scaleY = (contentH / 288f / dp).coerceIn(0.68f, 1.15f)
+    val scaleY = (contentH / 380f / dp).coerceIn(0.62f, 1.15f)
     val pillH = 23f * dp * scaleY
     val gap = 4f * dp
     val sectionGap = 9.5f * dp * scaleY
@@ -258,6 +274,10 @@ internal fun computeHudStyleTabLayout(
     val (feelLabelY, feelPills) = buildRow(categoryPhysicsOptions())
     val (radiusLabelY, radiusPills) = buildRow(categoryHudRadiusOptions())
     val (sparkLabelY, sparkPills) = buildRow(categoryLaunchSparkOptions())
+    val topSlot = com.sbf.lightspeed.search.SearchSlotConfig.top(context)
+    val bottomSlot = com.sbf.lightspeed.search.SearchSlotConfig.bottom(context)
+    val (topOverscrollLabelY, topOverscrollPills) = buildRow(categoryOverscrollSlotOptions(topSlot))
+    val (bottomOverscrollLabelY, bottomOverscrollPills) = buildRow(categoryOverscrollSlotOptions(bottomSlot))
 
     return HudStyleTabLayout(
         openInPlaceRect = openInPlaceRect,
@@ -270,7 +290,11 @@ internal fun computeHudStyleTabLayout(
         radiusPills = radiusPills,
         radiusLabelY = radiusLabelY,
         sparkPills = sparkPills,
-        sparkLabelY = sparkLabelY
+        sparkLabelY = sparkLabelY,
+        topOverscrollPills = topOverscrollPills,
+        topOverscrollLabelY = topOverscrollLabelY,
+        bottomOverscrollPills = bottomOverscrollPills,
+        bottomOverscrollLabelY = bottomOverscrollLabelY
     )
 }
 
@@ -609,6 +633,36 @@ private fun LightspeedCruiseOverlay.drawHudStyleTabBody(
         selectedValue = currentSparkStyle,
         tintColor = tintColor,
         textSizePx = 6.8f * dp * overlayTextScale(),
+        dp = dp
+    )
+
+    val currentTopSlot = com.sbf.lightspeed.search.SearchSlotConfig.top(context)
+    drawHudStyleOptionGroup(
+        canvas = canvas,
+        paint = paint,
+        title = com.sbf.lightspeed.system.lsString(R.string.search_slot_top),
+        titleX = bounds.left + 12f * dp,
+        titleY = layout.topOverscrollLabelY,
+        options = categoryOverscrollSlotOptions(currentTopSlot),
+        pills = layout.topOverscrollPills,
+        selectedValue = currentTopSlot,
+        tintColor = tintColor,
+        textSizePx = 7.4f * dp * overlayTextScale(),
+        dp = dp
+    )
+
+    val currentBottomSlot = com.sbf.lightspeed.search.SearchSlotConfig.bottom(context)
+    drawHudStyleOptionGroup(
+        canvas = canvas,
+        paint = paint,
+        title = com.sbf.lightspeed.system.lsString(R.string.search_slot_bottom),
+        titleX = bounds.left + 12f * dp,
+        titleY = layout.bottomOverscrollLabelY,
+        options = categoryOverscrollSlotOptions(currentBottomSlot),
+        pills = layout.bottomOverscrollPills,
+        selectedValue = currentBottomSlot,
+        tintColor = tintColor,
+        textSizePx = 7.4f * dp * overlayTextScale(),
         dp = dp
     )
 }

@@ -41,6 +41,7 @@ object CruiseScrubEngine {
         val isVolume = scrubType == "scrub:volume" || scrubType == "system:volume" || title == "MEDIA VOLUME"
         val isTimeout = scrubType == "system:screen_timeout" || title.contains("DARK", ignoreCase = true)
         val isScroll = scrubType == "system:scroll_scrub" || title.contains("SCROLL", ignoreCase = true)
+        val isGravity = scrubType == "system:scrub_gravity" || scrubType == "scrub:gravity" || title.contains("GRAVITY", ignoreCase = true)
 
         val showHud = when {
             isBrightness -> prefs.getBoolean(LightspeedPreferences.KEY_HUD_BRIGHTNESS_ENABLED, true)
@@ -66,6 +67,43 @@ object CruiseScrubEngine {
                 colorMode = hudColorMode
             )
         }
+    }
+
+    fun executeGravityScrub(
+        context: Context,
+        currentStopIndex: Int,
+        steps: Int,
+        commit: Boolean = false,
+        onHaptic: (() -> Unit)? = null
+    ): ScrubResult {
+        val stops = com.sbf.lightspeed.system.LightspeedOrientationManager.GravityScrubStop.entries
+        val startIdx = if (currentStopIndex < 0) {
+            com.sbf.lightspeed.system.LightspeedOrientationManager.getCurrentGravityScrubStop(context).index
+        } else {
+            currentStopIndex.coerceIn(0, stops.lastIndex)
+        }
+        val nextIdx = com.sbf.lightspeed.system.LightspeedOrientationManager.stepGravityScrubIndex(startIdx, steps)
+        val targetStop = stops[nextIdx]
+        if (nextIdx != startIdx) {
+            onHaptic?.invoke()
+            if (commit) {
+                com.sbf.lightspeed.system.LightspeedOrientationManager.applyGravityScrubStop(context, targetStop)
+            }
+        }
+        return ScrubResult(
+            title = "SYNTHETIC GRAVITY",
+            value = targetStop.hudLabel,
+            currentValue = nextIdx,
+            stepIndex = nextIdx,
+            totalSteps = stops.size
+        )
+    }
+
+    fun commitGravityScrub(context: Context, pendingStopIndex: Int): Boolean {
+        if (pendingStopIndex < 0) return false
+        val stops = com.sbf.lightspeed.system.LightspeedOrientationManager.GravityScrubStop.entries
+        val targetStop = stops[pendingStopIndex.coerceIn(0, stops.lastIndex)]
+        return com.sbf.lightspeed.system.LightspeedOrientationManager.applyGravityScrubStop(context, targetStop)
     }
 
     fun executeVolumeScrub(
@@ -452,6 +490,18 @@ internal fun LightspeedCruiseOverlay.executeLinearScrubTrack(zone: TouchZone, pi
                 scrubHudValue = res.value
                 dispatchScrubHud(res.title, res.value, res.stepIndex, res.totalSteps)
                 invalidate()
+            }
+            "system:scrub_gravity", "scrub:gravity" -> {
+                val res = CruiseScrubEngine.executeGravityScrub(context, activeScrubGravityStop, steps, commit = false) {
+                    LightspeedHapticEngine.scrubTick(context)
+                }
+                activeScrubGravityStop = res.currentValue
+                if (scrubHudValue != res.value) {
+                    scrubHudTitle = res.title
+                    scrubHudValue = res.value
+                    dispatchScrubHud(res.title, res.value, res.stepIndex, res.totalSteps)
+                    invalidate()
+                }
             }
         }
     }

@@ -135,20 +135,41 @@ object LightspeedPreferencesAccessors : LightspeedPreferencesAccessorsContract {
             val styleForGesture = prefs.getString(baseHudKey, null)
             if (!styleForGesture.isNullOrBlank()) return styleForGesture
         }
+        if (!actionToken.isNullOrBlank()) {
+            val cleanToken = actionToken.replace(":", "_")
+            val tokenOverride = prefs.getString("pref_action_hud_style_$cleanToken", null)
+            if (!tokenOverride.isNullOrBlank()) return tokenOverride
+        }
+        val tokenLower = actionToken.orEmpty().lowercase()
+        if (tokenLower.contains("gravity") || tokenLower.contains("rotate")) {
+            return resolveGravityHudStyle(prefs)
+        }
         val globalDefault = prefs.getString(LightspeedPreferences.KEY_HUD_STYLE_DEFAULT, LightspeedPreferences.DEFAULT_HUD_STYLE)
             ?: LightspeedPreferences.DEFAULT_HUD_STYLE
         if (globalDefault == "signature_auto") {
-            val token = actionToken.orEmpty().lowercase()
             return when {
-                token.contains("media") -> "prism_timeline"
-                token.contains("brightness") -> "signature_solar_lux"
-                token.contains("timeout") -> "signature_chrono_dial"
-                token.contains("scroll") -> "signature_kinetic_thruster"
-                token.contains("volume") -> "signature_sonic_eq"
+                tokenLower.contains("media") -> "prism_timeline"
+                tokenLower.contains("brightness") -> "signature_solar_lux"
+                tokenLower.contains("timeout") -> "signature_chrono_dial"
+                tokenLower.contains("scroll") -> "signature_kinetic_thruster"
+                tokenLower.contains("volume") -> "signature_sonic_eq"
                 else -> LightspeedPreferences.DEFAULT_HUD_STYLE
             }
         }
         return globalDefault
+    }
+
+    override fun resolveGravityHudStyle(prefs: SharedPreferences): String {
+        val raw = prefs.getString(
+            LightspeedPreferences.KEY_GRAVITY_HUD_STYLE,
+            LightspeedPreferences.DEFAULT_GRAVITY_HUD_STYLE
+        )
+        return when (raw) {
+            LightspeedPreferences.GRAVITY_HUD_STYLE_CANOPY,
+            LightspeedPreferences.GRAVITY_HUD_STYLE_SIGNATURE,
+            LightspeedPreferences.GRAVITY_HUD_STYLE_ALPHA_SHADE -> raw
+            else -> LightspeedPreferences.DEFAULT_GRAVITY_HUD_STYLE
+        }
     }
 
     override fun saveHudStyle(prefs: SharedPreferences, gestureActionKey: String?, actionToken: String?, style: String) {
@@ -159,6 +180,7 @@ object LightspeedPreferencesAccessors : LightspeedPreferencesAccessorsContract {
             if (!actionToken.isNullOrBlank()) {
                 val cleanToken = actionToken.replace(":", "_")
                 editor.putString("${baseHudKey}_$cleanToken", style)
+                editor.putString("pref_action_hud_style_$cleanToken", style)
             }
         } else {
             editor.putString(LightspeedPreferences.KEY_HUD_STYLE_DEFAULT, style)

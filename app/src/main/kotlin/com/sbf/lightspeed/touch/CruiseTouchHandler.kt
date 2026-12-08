@@ -66,6 +66,10 @@ internal fun LightspeedCruiseOverlay.handleCruiseTouch(
             currentDetectedGesture = MacroGesture.NONE
             overScrollBoundaryAccumulator = 0f
             settingsCategoryAppended = false
+            isSearchHubTabScrubbing = false
+            activeSearchHubTabIndex = 0
+            searchHubScrubStartFlankDist = 0f
+            refreshOverscrollSlots()
             settingsRevealHapticFired = false
             categoryFilteredAnchorY = rawY
             overScrollAnchorRawY = -1f
@@ -227,8 +231,14 @@ private fun LightspeedCruiseOverlay.finishCruiseTouchSequence(
         } else if (currentLayer == CruiseLayer.STICKY_PIN) {
             isStickyPinned = true; currentLayer = CruiseLayer.GRID
             updateMetricsDimensions(); invalidate(); postInvalidateOnAnimation()
+        } else if (currentLayer == CruiseLayer.CATEGORY && isSearchHubTabScrubbing) {
+            val chosenTab = activeSearchHubTabIndex
+            isSearchHubTabScrubbing = false
+            launchOverscrollSlot(overscrollBottomSlot.takeIf { it == com.sbf.lightspeed.search.OverscrollSlot.SearchHub } ?: overscrollTopSlot, com.sbf.lightspeed.search.SearchHubMode.DASHBOARD, initialTab = chosenTab)
         } else if (currentLayer == CruiseLayer.CATEGORY && activeCatIndex in cachedCategories.indices && cachedCategories[activeCatIndex].id == "launcher_settings_virtual_id") {
-            launchLauncherSettings()
+            launchOverscrollSlot(overscrollBottomSlot, com.sbf.lightspeed.search.SearchHubMode.SEARCH)
+        } else if (currentLayer == CruiseLayer.CATEGORY && topSlotArmed) {
+            launchOverscrollSlot(overscrollTopSlot, com.sbf.lightspeed.search.SearchHubMode.SEARCH)
         } else if (currentLayer == CruiseLayer.NEUTRAL) {
             val duration = System.currentTimeMillis() - touchDownTime
             val dist = hypot((rawX - touchDownRawX).toDouble(), (rawY - touchDownRawY).toDouble()).toFloat()
@@ -282,10 +292,14 @@ private fun LightspeedCruiseOverlay.finishCruiseTouchSequence(
     if (currentDetectedGesture == MacroGesture.SCRUBBING) {
         LightspeedStatusBarOverlay.dismissActionHud(0L)
     }
+    if (!isCancel && activeScrubGravityStop >= 0) {
+        CruiseScrubEngine.commitGravityScrub(context, activeScrubGravityStop)
+    }
     activeHoldScrubAction = null
     activeHoldScrubActionKey = null
     activeScrubVolumePct = -1
     activeScrubBrightness = -1
+    activeScrubGravityStop = -1
     scrubHudTitle = ""
     scrubHudValue = ""
     invalidate()

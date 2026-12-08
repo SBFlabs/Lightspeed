@@ -110,7 +110,7 @@ internal fun LightspeedCruiseOverlay.resolveAndDispatchHoldGesture(zone: TouchZo
             return
         }
 
-        if (actionValue == "system:volume" || actionValue == "system:brightness" || actionValue == "system:screen_timeout" || actionValue == "scrub:volume" || actionValue == "scrub:brightness" || actionValue == "system:media_scrubber" || actionValue == "system:scroll_scrub" || actionValue == "scrub:scroll") {
+        if (actionValue == "system:volume" || actionValue == "system:brightness" || actionValue == "system:screen_timeout" || actionValue == "scrub:volume" || actionValue == "scrub:brightness" || actionValue == "system:media_scrubber" || actionValue == "system:scroll_scrub" || actionValue == "scrub:scroll" || actionValue == "system:scrub_gravity" || actionValue == "scrub:gravity") {
             isHoldFired = true
             currentDetectedGesture = MacroGesture.SCRUBBING
             activeHoldScrubAction = actionValue
@@ -154,6 +154,13 @@ internal fun LightspeedCruiseOverlay.resolveAndDispatchHoldGesture(zone: TouchZo
                     scrubHudTitle = "SCROLL SCRUB"
                     scrubHudValue = "ACTIVE"
                     dispatchScrubHud(scrubHudTitle, scrubHudValue, 1, 1)
+                }
+                "system:scrub_gravity", "scrub:gravity" -> {
+                    val res = CruiseScrubEngine.executeGravityScrub(context, -1, 0, commit = false)
+                    activeScrubGravityStop = res.currentValue
+                    scrubHudTitle = res.title
+                    scrubHudValue = res.value
+                    dispatchScrubHud(res.title, res.value, res.stepIndex, res.totalSteps)
                 }
             }
             invalidate()

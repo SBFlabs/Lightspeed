@@ -166,43 +166,34 @@ internal fun BackdropBlurModeSelector(
 @Composable
 internal fun ThemeSliderRow(
     title: String,
+    sliderKey: String,
     valueLabel: String,
+    currentValueForDialog: String,
+    defaultValueDisplay: String,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
+    steps: Int = 0,
+    precisionStep: Float? = null,
+    onParseTypedValue: (String) -> Float? = { raw ->
+        raw.filter { it.isDigit() || it == '.' || it == '-' }.toFloatOrNull()
+    },
+    onResetToDefault: () -> Unit,
     onValueChange: (Float) -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = title,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = LightspeedStyle.colors.textPrimary
-            )
-            Text(
-                text = valueLabel,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
-                color = MaterialTheme.colorScheme.primary
-            )
-        }
-        Slider(
-            value = value,
-            onValueChange = onValueChange,
-            valueRange = range,
-            colors = SliderDefaults.colors(
-                thumbColor = MaterialTheme.colorScheme.primary,
-                activeTrackColor = MaterialTheme.colorScheme.primary,
-                inactiveTrackColor = LightspeedStyle.colors.textPrimary.copy(alpha = 0.15f)
-            ),
-            modifier = Modifier.height(28.dp)
-        )
-    }
+    DeckSignatureSliderRow(
+        title = title,
+        sliderKey = sliderKey,
+        value = value,
+        valueDisplayText = valueLabel,
+        currentValueForDialog = currentValueForDialog,
+        defaultValueDisplay = defaultValueDisplay,
+        valueRange = range,
+        steps = steps,
+        precisionStep = precisionStep,
+        onValueChange = onValueChange,
+        onParseTypedValue = onParseTypedValue,
+        onResetToDefault = onResetToDefault
+    )
 }
 
 /**
@@ -237,63 +228,113 @@ internal fun ThemeOpticalSlidersSection(
         // Surface Opacity Slider
         ThemeSliderRow(
             title = lsString(R.string.lg_surface_opacity),
+            sliderKey = "lg_surface_opacity",
             valueLabel = "${(opacity * 100).roundToInt()}%",
+            currentValueForDialog = "${(opacity * 100).roundToInt()}",
+            defaultValueDisplay = "78",
             value = opacity,
             range = 0.0f..1.0f,
+            precisionStep = 0.01f,
+            onParseTypedValue = { raw ->
+                raw.filter { it.isDigit() || it == '.' }.toFloatOrNull()?.let { if (it > 1f) it / 100f else it }
+            },
+            onResetToDefault = { onOpacityChange(0.78f) },
             onValueChange = onOpacityChange
         )
 
         // Backdrop Opacity Slider
         ThemeSliderRow(
             title = lsString(R.string.lg_backdrop_opacity),
+            sliderKey = "lg_backdrop_opacity",
             valueLabel = "${(backdropOpacity * 100).roundToInt()}%",
+            currentValueForDialog = "${(backdropOpacity * 100).roundToInt()}",
+            defaultValueDisplay = "45",
             value = backdropOpacity,
             range = 0.0f..1.0f,
+            precisionStep = 0.01f,
+            onParseTypedValue = { raw ->
+                raw.filter { it.isDigit() || it == '.' }.toFloatOrNull()?.let { if (it > 1f) it / 100f else it }
+            },
+            onResetToDefault = { onBackdropOpacityChange(0.45f) },
             onValueChange = onBackdropOpacityChange
         )
 
         // Blur Radius Slider
         ThemeSliderRow(
             title = lsString(R.string.lg_blur_radius),
+            sliderKey = "lg_blur_radius",
             valueLabel = "${blurRadius}px",
+            currentValueForDialog = "$blurRadius",
+            defaultValueDisplay = "32",
             value = blurRadius.toFloat(),
             range = 0f..80f,
+            steps = 79,
+            precisionStep = 1f,
+            onResetToDefault = { onBlurRadiusChange(32) },
             onValueChange = { onBlurRadiusChange(it.roundToInt()) }
         )
 
         // Corner Radius Slider
         ThemeSliderRow(
             title = lsString(R.string.lg_corner_radius),
+            sliderKey = "lg_corner_radius",
             valueLabel = "${cornerRadius.roundToInt()}dp",
+            currentValueForDialog = "${cornerRadius.roundToInt()}",
+            defaultValueDisplay = "24",
             value = cornerRadius,
             range = 0f..48f,
+            steps = 47,
+            precisionStep = 1f,
+            onResetToDefault = { onCornerRadiusChange(24f) },
             onValueChange = onCornerRadiusChange
         )
 
         // Border Width Slider
         ThemeSliderRow(
             title = lsString(R.string.lg_rim_stroke),
+            sliderKey = "lg_rim_stroke",
             valueLabel = String.format(Locale.US, "%.1fdp", borderWidth),
+            currentValueForDialog = String.format(Locale.US, "%.1f", borderWidth),
+            defaultValueDisplay = "1.0",
             value = borderWidth,
             range = 0f..4f,
+            steps = 39,
+            precisionStep = 0.1f,
+            onResetToDefault = { onBorderWidthChange(1.0f) },
             onValueChange = onBorderWidthChange
         )
 
         // Bloom / Glow Strength Slider
         ThemeSliderRow(
             title = lsString(R.string.lg_bloom_halo),
+            sliderKey = "lg_bloom_halo",
             valueLabel = "${(glowStrength * 100).roundToInt()}%",
+            currentValueForDialog = "${(glowStrength * 100).roundToInt()}",
+            defaultValueDisplay = "35",
             value = glowStrength,
             range = 0f..1f,
+            precisionStep = 0.01f,
+            onParseTypedValue = { raw ->
+                raw.filter { it.isDigit() || it == '.' }.toFloatOrNull()?.let { if (it > 1f) it / 100f else it }
+            },
+            onResetToDefault = { onGlowStrengthChange(0.35f) },
             onValueChange = onGlowStrengthChange
         )
 
         // Specular Gleam / Highlight Slider
         ThemeSliderRow(
             title = lsString(R.string.lg_spec_gloss),
+            sliderKey = "lg_spec_gloss",
             valueLabel = "${(highlightStrength * 100).roundToInt()}%",
+            currentValueForDialog = "${(highlightStrength * 100).roundToInt()}",
+            defaultValueDisplay = "25",
             value = highlightStrength,
             range = 0f..1f,
+            precisionStep = 0.01f,
+            onParseTypedValue = { raw ->
+                raw.filter { it.isDigit() || it == '.' }.toFloatOrNull()?.let { if (it > 1f) it / 100f else it }
+            },
+            onResetToDefault = { onHighlightStrengthChange(0.25f) },
             onValueChange = onHighlightStrengthChange
         )
     }

@@ -107,6 +107,7 @@ class LightspeedCruiseOverlay @JvmOverloads constructor(
     internal val categoryCruiseTipHitRect: android.graphics.RectF = android.graphics.RectF()
     internal var isTouchingHangarTip: Boolean = false
     internal val screenTimeIgnoreBtnRects: MutableMap<Int, android.graphics.RectF> = HashMap()
+    internal val screenTimeDeviceFilterRects: MutableMap<Int, android.graphics.RectF> = HashMap()
     internal val screenTimeWkBarRects: MutableMap<Int, android.graphics.RectF> = HashMap()
     internal val screenTimeWellbeingBtnRects: MutableMap<Int, android.graphics.RectF> = HashMap()
     internal var isPrivacyScoreInfoBubbleOpen: Boolean = false
@@ -151,6 +152,7 @@ class LightspeedCruiseOverlay @JvmOverloads constructor(
     internal var firewallModalDraggingRail: Boolean = false
     internal var firewallModalRect: android.graphics.RectF = android.graphics.RectF()
     internal var firewallCloseRect: android.graphics.RectF = android.graphics.RectF()
+    internal var firewallRestoreAllRect: android.graphics.RectF = android.graphics.RectF()
     internal var firewallFastRailRect: android.graphics.RectF = android.graphics.RectF()
     internal val firewallAccordionHeaderRects = mutableMapOf<String, android.graphics.RectF>()
     internal var firewallAppRowRects = mutableMapOf<String, android.graphics.RectF>()
@@ -160,6 +162,7 @@ class LightspeedCruiseOverlay @JvmOverloads constructor(
     internal var vitalsModalScrollOffset: Float = 0f
     internal var vitalsModalMaxScroll: Float = 0f
     internal var vitalsModalDraggingRail: Boolean = false
+    internal var vitalsModalDraggingList: Boolean = false
     internal var vitalsModalLoadingApps: Boolean = false
     internal var vitalsModalRect: android.graphics.RectF = android.graphics.RectF()
     internal var vitalsCloseRect: android.graphics.RectF = android.graphics.RectF()
@@ -190,6 +193,8 @@ class LightspeedCruiseOverlay @JvmOverloads constructor(
     internal var vitalsStorageSystemPillRect: android.graphics.RectF = android.graphics.RectF()
     internal var vitalsStoragePermBannerRect: android.graphics.RectF = android.graphics.RectF()
     internal var vitalsStorageChangeBannerRect: android.graphics.RectF = android.graphics.RectF()
+    internal var vitalsStorageSdHealthInfoRect: android.graphics.RectF = android.graphics.RectF()
+    internal var showVitalsSdHealthInfo: Boolean = false
     internal val vitalsStorageAppInfoRects = mutableMapOf<String, android.graphics.RectF>()
     internal var vitalsStorageScanDone: Int = 0
     internal var vitalsStorageScanTotal: Int = 0
@@ -234,6 +239,7 @@ class LightspeedCruiseOverlay @JvmOverloads constructor(
     internal var tuneFontDropdownTracking: Boolean = false
     internal var tuneTempUnitPillRect: android.graphics.RectF = android.graphics.RectF()
     internal val tuneWeekCyclePillRects = mutableMapOf<String, android.graphics.RectF>()
+    internal val tuneCycleSourcePillRects = mutableMapOf<String, android.graphics.RectF>()
     internal var pinnedEdgeSwitcherRect: android.graphics.RectF = android.graphics.RectF()
     internal var isDraggingEdgeCategorySwitcher: Boolean = false
 
@@ -366,6 +372,18 @@ class LightspeedCruiseOverlay @JvmOverloads constructor(
     internal var lastPermissionToastTime = 0L
     internal var overScrollBoundaryAccumulator = 0f
     internal var settingsCategoryAppended = false
+    internal var topSlotArmed = false
+    internal var topSlotHapticFired = false
+    internal var topOverScrollAccumulator = 0f
+    internal var topSlotGlide = 0f
+    internal val topOverscrollLatch = OverscrollEdgeLatch()
+    internal val bottomOverscrollLatch = OverscrollEdgeLatch()
+    internal var isSearchHubTabScrubbing = false
+    internal var activeSearchHubTabIndex = 0
+    internal var searchHubScrubStartFlankDist = 0f
+    internal var overscrollTopSlot: com.sbf.lightspeed.search.OverscrollSlot = com.sbf.lightspeed.search.OverscrollSlot.SearchHub
+    internal var overscrollBottomSlot: com.sbf.lightspeed.search.OverscrollSlot = com.sbf.lightspeed.search.OverscrollSlot.CentralCommand
+    internal val overscrollAppLabelCache = HashMap<String, String>()
     internal var settingsRevealHapticFired = false
     internal var categoryFilteredAnchorY = -1f
     internal var overScrollAnchorRawY = -1f
@@ -391,6 +409,7 @@ class LightspeedCruiseOverlay @JvmOverloads constructor(
     internal var activeHoldScrubActionKey: String? = null
     internal var activeScrubVolumePct: Int = -1
     internal var activeScrubBrightness: Int = -1
+    internal var activeScrubGravityStop: Int = -1
     internal var scrubHudTitle = ""
     internal var scrubHudValue = ""
     internal var isHoldFired = false
@@ -514,15 +533,7 @@ class LightspeedCruiseOverlay @JvmOverloads constructor(
     }
 
     internal fun triggerGearCogHaptic() {
-        val prefs = prefs()
-        val strength = prefs.getString(LightspeedPreferences.KEY_COCKPIT_HAPTICS, "")?.takeIf { it.isNotEmpty() }
-            ?: (prefs.getString(LightspeedPreferences.KEY_GEAR_HAPTIC_STRENGTH, "tactical") ?: "tactical")
-        when (strength) {
-            "subtle", "soft", "soft_low_freq" -> triggerHardwareHaptic(10, 50)
-            "heavy" -> triggerHardwareHaptic(30, 220)
-            "off" -> {}
-            else -> triggerHardwareHaptic(18, 130)
-        }
+        LightspeedHapticEngine.cockpitTick(context)
     }
 
     internal fun triggerCruiseHaptic(isJump: Boolean, durationMs: Long = 20L, amplitude: Int = 100) {
@@ -775,7 +786,7 @@ class LightspeedCruiseOverlay @JvmOverloads constructor(
         if (activeCatIndex !in cachedCategories.indices) return
         val targetId = cachedCategories[activeCatIndex].id
         if (targetId == "launcher_settings_virtual_id") {
-            launchLauncherSettings()
+            launchOverscrollSlot(overscrollBottomSlot, com.sbf.lightspeed.search.SearchHubMode.DASHBOARD)
             return
         }
         if (targetId != lastLoadedCategoryId) {

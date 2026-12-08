@@ -458,10 +458,16 @@ object LightspeedIconManager {
 
         // Native System Actions Vector Resolution
         if (tokenOrPkg.startsWith("system:")) {
-            val resId = when (tokenOrPkg) {
+            val normalizedSysToken = if (com.sbf.lightspeed.search.SearchHubTarget.isSearchHubToken(tokenOrPkg)) {
+                "system:search_hub"
+            } else {
+                tokenOrPkg
+            }
+            val resId = when (normalizedSysToken) {
                 "system:perimeter_watchdog" -> com.sbf.lightspeed.R.drawable.ic_qs_deflectors_active
                 "system:core_watchdog" -> com.sbf.lightspeed.R.drawable.ic_qs_flight_armed
                 "system:central_command" -> com.sbf.lightspeed.R.drawable.ic_qs_flight_armed
+                "system:search_hub" -> com.sbf.lightspeed.R.drawable.ic_search_hub
                 "system:flashlight" -> com.sbf.lightspeed.R.drawable.ic_flashlight
                 "system:direct_call" -> com.sbf.lightspeed.R.drawable.ic_direct_call
                 "system:screenshot" -> com.sbf.lightspeed.R.drawable.ic_screenshot
@@ -477,6 +483,7 @@ object LightspeedIconManager {
                 "system:native_bluetooth_settings" -> com.sbf.lightspeed.R.drawable.ic_native_bluetooth
                 "system:native_battery_settings" -> com.sbf.lightspeed.R.drawable.ic_native_battery
                 "system:native_digital_wellbeing" -> com.sbf.lightspeed.R.drawable.ic_native_wellbeing
+                "system:scrub_gravity" -> com.sbf.lightspeed.R.drawable.ic_gravity_scrub
                 else -> null
             }
             if (resId != null) {

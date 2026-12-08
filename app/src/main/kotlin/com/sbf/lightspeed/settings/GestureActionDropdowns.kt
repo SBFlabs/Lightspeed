@@ -34,6 +34,76 @@ import com.sbf.lightspeed.system.*
 import com.sbf.lightspeed.ui.theme.LightspeedStyle
 
 /**
+ * Landing-view target picker for `system:search_hub` (`Search`, `Agenda`, `Tasks`, `Notes`, `Quick Note`).
+ */
+@Composable
+fun GestureSearchHubTargetControl(
+    context: Context,
+    prefs: SharedPreferences,
+    key: String,
+    currentRawValue: String,
+    onActionSelected: (String) -> Unit,
+    activeSnapshot: DeckThemeSnapshot
+) {
+    val currentTarget = remember(currentRawValue) {
+        com.sbf.lightspeed.search.SearchHubTarget.fromActionToken(currentRawValue)
+    }
+    var showTargetMenu by remember { mutableStateOf(false) }
+
+    fun targetLabel(t: com.sbf.lightspeed.search.SearchHubTarget): String = when (t) {
+        com.sbf.lightspeed.search.SearchHubTarget.SEARCH -> lsString(R.string.search_target_search)
+        com.sbf.lightspeed.search.SearchHubTarget.AGENDA -> lsString(R.string.search_tab_agenda)
+        com.sbf.lightspeed.search.SearchHubTarget.TASKS -> lsString(R.string.search_tab_tasks)
+        com.sbf.lightspeed.search.SearchHubTarget.NOTES -> lsString(R.string.search_tab_notes)
+        com.sbf.lightspeed.search.SearchHubTarget.QUICK_NOTE -> lsString(R.string.search_target_quick_note)
+    }
+
+    Box {
+        DeckSubChip(
+            text = lsString(R.string.search_target_chip, targetLabel(currentTarget)),
+            icon = Icons.Default.Search,
+            isActive = true,
+            snapshot = activeSnapshot,
+            onClick = { showTargetMenu = true }
+        )
+
+        DeckThemedDropdownMenu(
+            expanded = showTargetMenu,
+            onDismissRequest = { showTargetMenu = false },
+            snapshotOverride = activeSnapshot
+        ) {
+            com.sbf.lightspeed.search.SearchHubTarget.entries.forEach { target ->
+                val isSelected = target == currentTarget
+                val label = targetLabel(target)
+                DropdownMenuItem(
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    text = {
+                        Text(
+                            text = if (isSelected) "✓ $label" else label,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                            color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Unspecified
+                        )
+                    },
+                    onClick = {
+                        val nextToken = target.toActionToken()
+                        prefs.edit().putString(key, nextToken).apply()
+                        LightspeedActionRegistry.labelCache[nextToken] = resolveDynamicTokenLabel(context, nextToken)
+                        onActionSelected(nextToken)
+                        LightspeedHapticEngine.tick(context)
+                        try {
+                            LightspeedAccessibilityService.instance?.reloadPreferences()
+                        } catch (e: Exception) {
+                            logSwallowed("GestureActionDropdowns", "SearchHubTarget", e)
+                        }
+                        showTargetMenu = false
+                    }
+                )
+            }
+        }
+    }
+}
+
+/**
  * Tactical dropdown controls for Orientation mode, Synthetic gravity app assignments,
  * Tools quick-access, and Scrub action menus.
  */
@@ -264,6 +334,7 @@ fun GestureScrubActionMenu(
                     "system:volume" -> lsString(R.string.act_volume_menu)
                     "system:brightness" -> lsString(R.string.act_brightness_menu)
                     "system:scroll_scrub" -> lsString(R.string.act_scroll_scrub)
+                    "system:scrub_gravity" -> lsString(R.string.act_scrub_gravity)
                     "system:media_scrubber" -> lsString(R.string.act_media_scrubber)
                     "system:scroll_to_top" -> lsString(R.string.act_scroll_to_top)
                     "system:scroll_to_bottom" -> lsString(R.string.act_scroll_to_bottom)

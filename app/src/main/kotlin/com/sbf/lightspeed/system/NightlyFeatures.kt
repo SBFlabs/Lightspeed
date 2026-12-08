@@ -79,6 +79,15 @@ object NightlyFeatures {
         get() = !IS_EYE_REST_TIMER_TAGGED_NIGHTLY || BuildConfig.DEBUG
 
     /**
+     * Search Hub (configurable top/bottom Category Cruise overscroll slots, Split-Edge Curtain dashboard,
+     * thumb wheel, offline engine catalog). Graduated to Public Stable in v1.6.0.
+     */
+    const val IS_SEARCH_HUB_TAGGED_NIGHTLY = false
+
+    val isSearchHubEnabled: Boolean
+        get() = !IS_SEARCH_HUB_TAGGED_NIGHTLY || BuildConfig.DEBUG
+
+    /**
      * Returns an inventory of all experimental features and their active gating status.
      * Used for pre-release audits and compliance verification.
      */
@@ -132,6 +141,13 @@ object NightlyFeatures {
                 isNightlyOnly = IS_EYE_REST_TIMER_TAGGED_NIGHTLY,
                 isEnabledInCurrentBuild = isEyeRestTimerEnabled,
                 badge = if (IS_EYE_REST_TIMER_TAGGED_NIGHTLY) (if (BuildConfig.DEBUG) BADGE_SUFFIX.trim() else "HIDDEN_IN_STABLE") else "STABLE"
+            ),
+            NightlyFeatureItem(
+                name = "Search Hub",
+                description = "Configurable overscroll slots, Split-Edge Curtain dashboard, thumb wheel, offline engine catalog (SearchHubActivity)",
+                isNightlyOnly = IS_SEARCH_HUB_TAGGED_NIGHTLY,
+                isEnabledInCurrentBuild = isSearchHubEnabled,
+                badge = if (IS_SEARCH_HUB_TAGGED_NIGHTLY) (if (BuildConfig.DEBUG) BADGE_SUFFIX.trim() else "HIDDEN_IN_STABLE") else "STABLE"
             )
         )
     }

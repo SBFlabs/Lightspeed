@@ -195,7 +195,8 @@ internal fun LightspeedCruiseOverlay.drawBatterySystemHudWidget(
             )
 
             val healthCycleStr = if (snap.cycleCount > 0) {
-                "${snap.healthLabel} · ${LightspeedCruiseHudPods.flipDigitsIfActive("${snap.cycleCount}", seedOffset = 4)} CYC"
+                val srcSuffix = if (snap.cycleSourceTag.isNotEmpty()) " (${snap.cycleSourceTag})" else ""
+                "${snap.healthLabel} · ${LightspeedCruiseHudPods.flipDigitsIfActive("${snap.cycleCount}", seedOffset = 4)} CYC$srcSuffix"
             } else {
                 lsString(R.string.hud_health_prefix, if (snap.healthLabel.equals("GOOD", ignoreCase = true)) lsString(R.string.hud_health_good) else snap.healthLabel)
             }

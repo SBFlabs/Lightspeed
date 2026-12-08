@@ -29,10 +29,37 @@ internal fun LightspeedCruiseOverlay.handleCountdownModalTouch(event: MotionEven
     fun stepWheel(wheelIdx: Int, deltaSteps: Int) {
         if (deltaSteps == 0) return
         val now = System.currentTimeMillis()
-        val parts = decomposeCountdownTarget(countdownModalTargetMs, now)
-        val maxVal = COUNTDOWN_WHEEL_MAX[wheelIdx]
-        parts[wheelIdx] = wrapWheelValue(parts[wheelIdx] + deltaSteps, maxVal)
-        countdownModalTargetMs = composeCountdownTarget(now, parts[0], parts[1], parts[2], parts[3])
+        if (countdownManualDateMode) {
+            val cal = java.util.Calendar.getInstance().apply { timeInMillis = countdownModalTargetMs }
+            var year = cal.get(java.util.Calendar.YEAR)
+            var month = cal.get(java.util.Calendar.MONTH) + 1
+            var day = cal.get(java.util.Calendar.DAY_OF_MONTH)
+            var hour = cal.get(java.util.Calendar.HOUR_OF_DAY)
+            var min = cal.get(java.util.Calendar.MINUTE)
+            when (wheelIdx) {
+                0 -> month = WheelPickerFormatters.wrapRange(month + deltaSteps, 1, 12)
+                1 -> {
+                    val maxD = WheelPickerFormatters.daysInMonth(year, month)
+                    day = WheelPickerFormatters.wrapRange(day + deltaSteps, 1, maxD)
+                }
+                2 -> hour = WheelPickerFormatters.wrapRange(hour + deltaSteps, 0, 23)
+                3 -> min = WheelPickerFormatters.wrapRange(min + deltaSteps, 0, 59)
+            }
+            val clampedDay = day.coerceIn(1, WheelPickerFormatters.daysInMonth(year, month))
+            cal.set(year, month - 1, clampedDay, hour, min, 0)
+            cal.set(java.util.Calendar.MILLISECOND, 0)
+            if (cal.timeInMillis <= now) {
+                year += 1
+                val nextDay = clampedDay.coerceIn(1, WheelPickerFormatters.daysInMonth(year, month))
+                cal.set(year, month - 1, nextDay, hour, min, 0)
+            }
+            countdownModalTargetMs = cal.timeInMillis
+        } else {
+            val parts = decomposeCountdownTarget(countdownModalTargetMs, now)
+            val maxVal = COUNTDOWN_WHEEL_MAX[wheelIdx]
+            parts[wheelIdx] = wrapWheelValue(parts[wheelIdx] + deltaSteps, maxVal)
+            countdownModalTargetMs = composeCountdownTarget(now, parts[0], parts[1], parts[2], parts[3])
+        }
         triggerHardwareHaptic(11, 60)
         invalidate()
     }
@@ -267,6 +294,24 @@ internal fun LightspeedCruiseOverlay.handleCountdownModalTouch(event: MotionEven
     }
 
     if (isCalMode) return true
+
+    // Manual Mode: [ DURATION | DATE ] toggle pills
+    if (countdownDurationTabRect.contains(x, y)) {
+        if (countdownManualDateMode) {
+            countdownManualDateMode = false
+            triggerHardwareHaptic(14, 70)
+            invalidate()
+        }
+        return true
+    }
+    if (countdownDateTabRect.contains(x, y)) {
+        if (!countdownManualDateMode) {
+            countdownManualDateMode = true
+            triggerHardwareHaptic(14, 70)
+            invalidate()
+        }
+        return true
+    }
 
     // Rename Button or Preview Card Top Title Area (Manual Mode)
     val previewTop = bounds.top + 60f * dp

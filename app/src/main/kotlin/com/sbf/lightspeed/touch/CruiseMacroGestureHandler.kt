@@ -90,6 +90,13 @@ internal fun LightspeedCruiseOverlay.processMacroGestureMove(rawX: Float, rawY: 
                         scrubHudValue = res.value
                         dispatchScrubHud(res.title, res.value, res.stepIndex, res.totalSteps)
                     }
+                    "system:scrub_gravity", "scrub:gravity" -> {
+                        val res = CruiseScrubEngine.executeGravityScrub(context, -1, 0, commit = false)
+                        activeScrubGravityStop = res.currentValue
+                        scrubHudTitle = res.title
+                        scrubHudValue = res.value
+                        dispatchScrubHud(res.title, res.value, res.stepIndex, res.totalSteps)
+                    }
                 }
                 invalidate()
             } else if (deltaY < (-25f * density)) {

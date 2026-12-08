@@ -48,9 +48,9 @@ fun HudTacticalHardwareSection(
     onToggleSubHaptics: (() -> Unit)? = null,
     currentThreshold: Float,
     onThresholdChange: (Float) -> Unit,
-    currentZImpulse: Float,
+    currentZImpulseProvider: () -> Float,
     onZImpulseChange: (Float) -> Unit,
-    thresholdCrossedFlash: Boolean,
+    thresholdCrossedFlashProvider: () -> Boolean,
     onThresholdCrossedFlashChange: (Boolean) -> Unit,
     dynamicActionTokens: List<String>,
     tokenLabelCache: Map<String, String>,
@@ -404,95 +404,11 @@ fun HudTacticalHardwareSection(
                 }
 
                 // Live Impulse Calibration Meter (Active strictly when this section is expanded)
-                val impulseBorder = if (thresholdCrossedFlash) {
-                    Modifier.border(1.2.dp, LightspeedStyle.colors.accentOk, RoundedCornerShape(14.dp))
-                } else {
-                    Modifier.border(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
-                }
-                DeckCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp)
-                        .then(impulseBorder),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    Icons.Default.Speed,
-                                    contentDescription = null,
-                                    tint = if (thresholdCrossedFlash) LightspeedStyle.colors.accentOk else MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    "LIVE IMPULSE METER",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (thresholdCrossedFlash) LightspeedStyle.colors.accentOk else MaterialTheme.colorScheme.primary,
-                                    letterSpacing = 1.sp
-                                )
-                            }
-                            Text(
-                                text = String.format(Locale.US, "%.1f m/s²", currentZImpulse),
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (thresholdCrossedFlash) LightspeedStyle.colors.accentOk else LightspeedStyle.colors.textPrimary
-                            )
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(18.dp)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(Color.Black.copy(alpha = 0.5f))
-                        ) {
-                            val impulseFraction = (currentZImpulse / 20.0f).coerceIn(0f, 1f)
-                            val threshFraction = (currentThreshold / 20.0f).coerceIn(0f, 1f)
-
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxHeight()
-                                    .fillMaxWidth(impulseFraction)
-                                    .background(if (thresholdCrossedFlash) LightspeedStyle.colors.accentOk else MaterialTheme.colorScheme.primary)
-                            )
-
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxHeight()
-                                    .fillMaxWidth(threshFraction)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.CenterEnd)
-                                        .width(2.5.dp)
-                                        .fillMaxHeight()
-                                        .background(LightspeedStyle.colors.textPrimary)
-                                )
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("0.0", fontSize = 10.sp, color = LightspeedStyle.colors.textPrimary.copy(alpha = 0.5f))
-                            Text(
-                                if (thresholdCrossedFlash) "✓ THRESHOLD BREACHED" else String.format(Locale.US, "Threshold: %.1f m/s²", currentThreshold),
-                                fontSize = 10.5.sp,
-                                fontWeight = if (thresholdCrossedFlash) FontWeight.Bold else FontWeight.Normal,
-                                color = if (thresholdCrossedFlash) LightspeedStyle.colors.accentOk else MaterialTheme.colorScheme.primary
-                            )
-                            Text("20.0 m/s²", fontSize = 10.sp, color = LightspeedStyle.colors.textPrimary.copy(alpha = 0.5f))
-                        }
-                    }
-                }
+                HullTapLiveImpulseMeter(
+                    currentThreshold = currentThreshold,
+                    currentZImpulseProvider = currentZImpulseProvider,
+                    thresholdCrossedFlashProvider = thresholdCrossedFlashProvider
+                )
 
                 PrefFloatDottedSliderRow(
                     context = context,
@@ -547,6 +463,107 @@ fun HudTacticalHardwareSection(
                 onToggle = effectiveToggleSubHaptics,
                 onRefreshNeeded = onRefreshNeeded
             )
+        }
+    }
+}
+
+@Composable
+private fun HullTapLiveImpulseMeter(
+    currentThreshold: Float,
+    currentZImpulseProvider: () -> Float,
+    thresholdCrossedFlashProvider: () -> Boolean
+) {
+    val currentZImpulse = currentZImpulseProvider()
+    val thresholdCrossedFlash = thresholdCrossedFlashProvider()
+    val accent = if (thresholdCrossedFlash) LightspeedStyle.colors.accentOk else MaterialTheme.colorScheme.primary
+    val impulseBorder = if (thresholdCrossedFlash) {
+        Modifier.border(1.2.dp, LightspeedStyle.colors.accentOk, RoundedCornerShape(14.dp))
+    } else {
+        Modifier.border(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+    }
+
+    DeckCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .then(impulseBorder),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Default.Speed,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        "LIVE IMPULSE METER",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = accent,
+                        letterSpacing = 1.sp
+                    )
+                }
+                Text(
+                    text = String.format(Locale.US, "%.1f m/s²", currentZImpulse),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (thresholdCrossedFlash) LightspeedStyle.colors.accentOk else LightspeedStyle.colors.textPrimary
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(18.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(Color.Black.copy(alpha = 0.5f))
+            ) {
+                val impulseFraction = (currentZImpulse / 20.0f).coerceIn(0f, 1f)
+                val threshFraction = (currentThreshold / 20.0f).coerceIn(0f, 1f)
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(impulseFraction)
+                        .background(accent)
+                )
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(threshFraction)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .width(2.5.dp)
+                            .fillMaxHeight()
+                            .background(LightspeedStyle.colors.textPrimary)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("0.0", fontSize = 10.sp, color = LightspeedStyle.colors.textPrimary.copy(alpha = 0.5f))
+                Text(
+                    if (thresholdCrossedFlash) "✓ THRESHOLD BREACHED" else String.format(Locale.US, "Threshold: %.1f m/s²", currentThreshold),
+                    fontSize = 10.5.sp,
+                    fontWeight = if (thresholdCrossedFlash) FontWeight.Bold else FontWeight.Normal,
+                    color = accent
+                )
+                Text("20.0 m/s²", fontSize = 10.sp, color = LightspeedStyle.colors.textPrimary.copy(alpha = 0.5f))
+            }
         }
     }
 }

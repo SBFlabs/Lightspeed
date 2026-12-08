@@ -158,8 +158,15 @@ object LightspeedForegroundTracker {
         if (!currentPkg.isNullOrEmpty() &&
             (currentPkg == service.packageName || currentPkg == "android" || isInputMethodPackage(service, currentPkg))
         ) {
-            if (currentPkg == service.packageName && event.isFullScreen && className.endsWith("Activity")) {
-                LightspeedOrientationManager.evaluateContextGuardrails(service, false, currentPkg)
+            if (currentPkg == service.packageName && className.endsWith("Activity")) {
+                if (event.isFullScreen) {
+                    LightspeedOrientationManager.evaluateContextGuardrails(service, false, currentPkg)
+                }
+                LightspeedTelemetryHudOverlay.onForegroundPackageChanged(
+                    service,
+                    LightspeedAccessibilityService.lastAppPackage,
+                    rawPkg = currentPkg
+                )
             }
             if (com.sbf.lightspeed.system.bot.LightspeedBotRecorderOverlay.isShowing) {
                 com.sbf.lightspeed.system.bot.LightspeedBotRecorderOverlay.onWindowStateChanged(service)

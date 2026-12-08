@@ -44,6 +44,48 @@ private fun resolveInspectorTypeface(context: Context, fontFamily: Int, fontKey:
     return DeviceFontScanner.resolveGlobalOverlayTypeface(context, isBold)
 }
 
+/** Draws compact Culprit Hunter badges right-aligned on a single line; returns total width consumed. */
+internal fun drawFocusedCulpritBadgesRight(
+    canvas: Canvas,
+    badges: List<Pair<String, Int>>,
+    rightEdge: Float,
+    baselineY: Float,
+    maxTotalW: Float,
+    alpha: Float,
+    density: Float,
+    textPaint: Paint,
+    boxPaint: Paint
+): Float {
+    if (badges.isEmpty() || maxTotalW <= 20f * density) return 0f
+    val chipH = 11.5f * density
+    val chipTop = baselineY - chipH + 2f * density
+    val padH = 4f * density
+    val gap = 3f * density
+    textPaint.typeface = Typeface.DEFAULT_BOLD
+    textPaint.textSize = 6.6f * density
+    textPaint.textAlign = Paint.Align.CENTER
+    val fm = textPaint.fontMetrics
+    var curRight = rightEdge
+    var used = 0f
+    for ((label, color) in badges) {
+        val w = textPaint.measureText(label) + padH * 2f
+        if (used + w + gap > maxTotalW) break
+        val rect = RectF(curRight - w, chipTop, curRight, chipTop + chipH)
+        boxPaint.style = Paint.Style.FILL
+        boxPaint.color = Color.argb((42 * alpha).toInt().coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color))
+        canvas.drawRoundRect(rect, 3.5f * density, 3.5f * density, boxPaint)
+        boxPaint.style = Paint.Style.STROKE
+        boxPaint.strokeWidth = 0.7f * density
+        boxPaint.color = Color.argb((160 * alpha).toInt().coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color))
+        canvas.drawRoundRect(rect, 3.5f * density, 3.5f * density, boxPaint)
+        textPaint.color = Color.argb((240 * alpha).toInt().coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color))
+        canvas.drawText(label, rect.centerX(), rect.centerY() - ((fm.descent + fm.ascent) / 2f), textPaint)
+        curRight -= (w + gap)
+        used += (w + gap)
+    }
+    return used
+}
+
 /** Cruise HUD widget renderers: Unified Focused App Inspector, Android widget placeholder, and chip header. */
 internal fun LightspeedCruiseOverlay.drawFocusedAppInspectorWidget(
     canvas: Canvas,
@@ -109,10 +151,26 @@ internal fun LightspeedCruiseOverlay.drawFocusedAppInspectorWidget(
             )
         }
 
+        val snapshot = com.sbf.lightspeed.system.LightspeedAppHygiene.focusedSnapshot(
+            context = context,
+            packageName = focused.packageName,
+            onAsyncLoaded = { postInvalidate() }
+        )
+
         val textLeft = iconRect.right + 10f * density
         val maxTextW = (bounds.right - padX - textLeft).coerceAtLeast(40f * density)
         val titleSizePx = (if (titleFontSizeSp > 0) titleFontSizeSp.toFloat() else 18.0f) * density
         val subSizePx = (if (subtitleFontSizeSp > 0) subtitleFontSizeSp.toFloat() else 12.0f) * density
+
+        // True Storage Size chip on top-right of Title row ("--" when unavailable; zero APK fallback)
+        textPaint.clearShadowLayer()
+        textPaint.typeface = Typeface.MONOSPACE
+        textPaint.textSize = 8.4f * density
+        val sizeW = textPaint.measureText(snapshot.sizeLabel) + 8f * density
+        val titleY = iconTop + titleSizePx + 1f * density
+        textPaint.textAlign = Paint.Align.RIGHT
+        textPaint.color = Color.argb((220 * alpha).toInt(), 215, 228, 248)
+        canvas.drawText(snapshot.sizeLabel, bounds.right - padX, iconTop + 11f * density, textPaint)
 
         // App Name
         textPaint.setShadowLayer(4f * density, 0f, 1.5f * density, shadowColor)
@@ -121,17 +179,31 @@ internal fun LightspeedCruiseOverlay.drawFocusedAppInspectorWidget(
         textPaint.textSize = titleSizePx
         textPaint.color = Color.WHITE
         textPaint.alpha = (255 * alpha).toInt().coerceIn(0, 255)
-        val titleStr = ellipsizeText(focused.label.uppercase(), textPaint, maxTextW)
-        val titleY = iconTop + titleSizePx + 1f * density
+        val titleStr = ellipsizeText(focused.label.uppercase(), textPaint, (maxTextW - sizeW).coerceAtLeast(36f * density))
         canvas.drawText(titleStr, textLeft, titleY, textPaint)
 
-        // Package Name underneath
+        // Culprit Badges right-aligned on Package row + Package Name underneath
+        textPaint.clearShadowLayer()
+        val subY = titleY + subSizePx + 3.5f * density
+        val badgeUsedW = drawFocusedCulpritBadgesRight(
+            canvas = canvas,
+            badges = snapshot.badges,
+            rightEdge = bounds.right - padX,
+            baselineY = subY,
+            maxTotalW = (maxTextW * 0.56f).coerceAtLeast(0f),
+            alpha = alpha,
+            density = density,
+            textPaint = textPaint,
+            boxPaint = highlightPaint
+        )
+
+        textPaint.setShadowLayer(4f * density, 0f, 1.5f * density, shadowColor)
+        textPaint.textAlign = Paint.Align.LEFT
         textPaint.typeface = subTypeface
         textPaint.textSize = subSizePx
         textPaint.color = accent
         textPaint.alpha = (225 * alpha).toInt().coerceIn(0, 255)
-        val pkgStr = ellipsizeText(focused.packageName, textPaint, maxTextW)
-        val subY = titleY + subSizePx + 3.5f * density
+        val pkgStr = ellipsizeText(focused.packageName, textPaint, (maxTextW - badgeUsedW).coerceAtLeast(32f * density))
         canvas.drawText(pkgStr, textLeft, subY, textPaint)
         textPaint.clearShadowLayer()
 
@@ -213,33 +285,37 @@ internal fun LightspeedCruiseOverlay.drawFocusedAppInspectorWidget(
             alertRect.left - 4f * density
         }
 
-        // Network pill (NET / OFFLINE / BLOCKED)
-        val netKind = when {
-            telemetry.firewallBlocked -> "BLOCKED"
-            telemetry.profile.hasInternet -> "NET"
-            else -> "OFFLINE"
+        // Network pill (NET / OFFLINE / BLOCKED) — interactive on Android 12+ (API 31+)
+        if (LightspeedCruiseHudPods.isNetFirewallSupported()) {
+            val netKind = when {
+                telemetry.firewallBlocked -> "BLOCKED"
+                telemetry.profile.hasInternet -> "NET"
+                else -> "OFFLINE"
+            }
+            val netColor = when (netKind) {
+                "BLOCKED" -> Color.rgb(239, 68, 68)
+                "OFFLINE" -> Color.rgb(34, 197, 94)
+                else -> accent
+            }
+            val netRect = LightspeedHudVectorIcons.drawVectorPill(
+                canvas = canvas,
+                left = curX,
+                top = pillY,
+                height = pillH,
+                label = netKind,
+                iconKind = netKind,
+                pillColor = netColor,
+                bgAlpha = (42 * alpha).toInt(),
+                borderAlpha = (110 * alpha).toInt(),
+                textAlpha = alphaInt,
+                density = density,
+                textPaint = textPaint
+            )
+            hudFirewallPillRect.set(netRect)
+            curX = netRect.right + pillGap
+        } else {
+            hudFirewallPillRect.setEmpty()
         }
-        val netColor = when (netKind) {
-            "BLOCKED" -> Color.rgb(239, 68, 68)
-            "OFFLINE" -> Color.rgb(34, 197, 94)
-            else -> accent
-        }
-        val netRect = LightspeedHudVectorIcons.drawVectorPill(
-            canvas = canvas,
-            left = curX,
-            top = pillY,
-            height = pillH,
-            label = netKind,
-            iconKind = netKind,
-            pillColor = netColor,
-            bgAlpha = (42 * alpha).toInt(),
-            borderAlpha = (110 * alpha).toInt(),
-            textAlpha = alphaInt,
-            density = density,
-            textPaint = textPaint
-        )
-        hudFirewallPillRect.set(netRect)
-        curX = netRect.right + pillGap
 
         // Permission pills (CAM, MIC, LOC, CNT, STRG) fitting within pillsRightLimit
         for (flag in telemetry.profile.flags) {
@@ -513,6 +589,8 @@ internal fun LightspeedCruiseOverlay.drawWidgetChipHeader(
     widgetTitle: String,
     primaryChip: String,
     secondaryChip: String? = null,
+    tertiaryChip: String? = null,
+    tertiaryRectOut: RectF? = null,
     accent: Int,
     density: Float,
     alpha: Float,
@@ -530,7 +608,9 @@ internal fun LightspeedCruiseOverlay.drawWidgetChipHeader(
         color = Color.WHITE
     }
     val titleLeft = bounds.left + 14f * density
-    val isCompactCard = bounds.width() < 275f * density
+    val hasTertiary = !tertiaryChip.isNullOrBlank()
+    val isCompactCard = bounds.width() < (if (hasTertiary) 345f else 275f) * density
+    val chipGap = (if (hasTertiary && isCompactCard) 4.5f else 5f) * density
     val primaryLabel = if (isCompactCard && primaryChip.contains(": ")) {
         primaryChip.substringAfter(": ")
     } else {
@@ -561,7 +641,7 @@ internal fun LightspeedCruiseOverlay.drawWidgetChipHeader(
         canvas.drawText("!", infoRect.centerX(), infoRect.centerY() + 3.2f * density, labelPaint)
         labelPaint.color = Color.WHITE
 
-        nextRight -= (infoW + 5f * density)
+        nextRight -= (infoW + chipGap)
     } else if (slotIndex > 0) {
         vitalsRectForSlot(hudChipInfoRects, slotIndex).setEmpty()
     }
@@ -574,13 +654,20 @@ internal fun LightspeedCruiseOverlay.drawWidgetChipHeader(
             sz -= 0.35f * density
             labelPaint.textSize = sz
         }
+        val fitted = if (labelPaint.measureText(text) > maxW && text.length > 2) {
+            val count = labelPaint.breakText(text, true, (maxW - labelPaint.measureText("…")).coerceAtLeast(4f), null)
+            if (count in 1 until text.length) text.substring(0, count).trimEnd() + "…" else text.take(count.coerceAtLeast(1))
+        } else {
+            text
+        }
         val fm = labelPaint.fontMetrics
-        canvas.drawText(text, rect.centerX(), rect.centerY() - ((fm.descent + fm.ascent) / 2f), labelPaint)
+        canvas.drawText(fitted, rect.centerX(), rect.centerY() - ((fm.descent + fm.ascent) / 2f), labelPaint)
         labelPaint.textSize = 9.0f * density
     }
 
-    val chipPad = 12f * density
-    val primaryChipW = (labelPaint.measureText(primaryLabel) + chipPad).coerceIn(48f * density, 90f * density)
+    val chipPad = (if (hasTertiary && isCompactCard) 10f else 12f) * density
+    val minPrimaryW = (if (hasTertiary && isCompactCard) 44f else 48f) * density
+    val primaryChipW = (labelPaint.measureText(primaryLabel) + chipPad).coerceIn(minPrimaryW, 90f * density)
     val primaryRect = hudChipScratchRect.apply { set(nextRight - primaryChipW, chipY, nextRight, chipY + chipH) }
     if (slotIndex > 0) vitalsRectForSlot(hudChipPrimaryRects, slotIndex).set(primaryRect)
     chipPaint.style = Paint.Style.FILL
@@ -592,14 +679,16 @@ internal fun LightspeedCruiseOverlay.drawWidgetChipHeader(
     canvas.drawRoundRect(primaryRect, 5f * density, 5f * density, chipPaint)
     drawFittedChipLabel(primaryLabel, primaryRect)
 
-    nextRight = primaryRect.left - 5f * density
+    nextRight = primaryRect.left - chipGap
 
     var drewSecondary = false
     if (!secondaryLabel.isNullOrBlank()) {
-        val desiredSecondaryW = (labelPaint.measureText(secondaryLabel) + chipPad).coerceIn(44f * density, 98f * density)
-        val maxAvailForSecondary = nextRight - titleLeft - 48f * density
+        val minSecondaryW = (if (hasTertiary && isCompactCard) 36f else 44f) * density
+        val desiredSecondaryW = (labelPaint.measureText(secondaryLabel) + chipPad).coerceIn(minSecondaryW, 98f * density)
+        val reservedForTitleAndTertiary = if (hasTertiary) 98f * density else 48f * density
+        val maxAvailForSecondary = nextRight - titleLeft - reservedForTitleAndTertiary
         val secondaryChipW = desiredSecondaryW.coerceAtMost(maxAvailForSecondary)
-        if (secondaryChipW >= 44f * density) {
+        if (secondaryChipW >= minSecondaryW) {
             val secondaryRect = hudChipScratchRect.apply { set(nextRight - secondaryChipW, chipY, nextRight, chipY + chipH) }
             if (slotIndex > 0) vitalsRectForSlot(hudChipSecondaryRects, slotIndex).set(secondaryRect)
             chipPaint.style = Paint.Style.FILL
@@ -610,12 +699,49 @@ internal fun LightspeedCruiseOverlay.drawWidgetChipHeader(
             chipPaint.color = Color.argb((70 * alpha).toInt(), 255, 255, 255)
             canvas.drawRoundRect(secondaryRect, 5f * density, 5f * density, chipPaint)
             drawFittedChipLabel(secondaryLabel, secondaryRect)
-            nextRight = secondaryRect.left - 6f * density
+            nextRight = secondaryRect.left - (if (hasTertiary && isCompactCard) 4.5f else 6f) * density
             drewSecondary = true
         }
     }
     if (!drewSecondary && slotIndex > 0) {
         vitalsRectForSlot(hudChipSecondaryRects, slotIndex).setEmpty()
+    }
+
+    var drewTertiary = false
+    if (hasTertiary && tertiaryChip != null) {
+        val minTitleReserve = (if (bounds.width() < 275f * density) 54f else 66f) * density
+        val maxAvailForTertiary = nextRight - titleLeft - minTitleReserve
+        val resolvedTertiaryLabel = if (maxAvailForTertiary < 64f * density) {
+            when (tertiaryChip) {
+                "THIS DEVICE" -> "THIS"
+                "ALL DEVICES" -> "ALL"
+                else -> tertiaryChip
+            }
+        } else {
+            tertiaryChip
+        }
+        val minTertiaryW = 36f * density
+        val desiredTertiaryW = (labelPaint.measureText(resolvedTertiaryLabel) + chipPad)
+            .coerceIn(minTertiaryW, 96f * density)
+        val tertiaryChipW = desiredTertiaryW.coerceAtMost(maxAvailForTertiary)
+        if (tertiaryChipW >= minTertiaryW) {
+            val tertiaryRect = hudChipScratchRect.apply { set(nextRight - tertiaryChipW, chipY, nextRight, chipY + chipH) }
+            tertiaryRectOut?.set(tertiaryRect)
+            chipPaint.style = Paint.Style.FILL
+            chipPaint.color = Color.argb((32 * alpha).toInt(), Color.red(accent), Color.green(accent), Color.blue(accent))
+            canvas.drawRoundRect(tertiaryRect, 5f * density, 5f * density, chipPaint)
+            chipPaint.style = Paint.Style.STROKE
+            chipPaint.strokeWidth = 0.8f * density
+            chipPaint.color = Color.argb((95 * alpha).toInt(), Color.red(accent), Color.green(accent), Color.blue(accent))
+            canvas.drawRoundRect(tertiaryRect, 5f * density, 5f * density, chipPaint)
+            labelPaint.color = Color.WHITE
+            drawFittedChipLabel(resolvedTertiaryLabel, tertiaryRect)
+            nextRight = tertiaryRect.left - 6f * density
+            drewTertiary = true
+        }
+    }
+    if (!drewTertiary) {
+        tertiaryRectOut?.setEmpty()
     }
 
     val titlePaint = hudHeaderTitleTextPaint.apply {

@@ -66,6 +66,7 @@ internal fun LightspeedAccessibilityService.initializeServiceSession() {
 
     windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
     com.sbf.lightspeed.settings.DeckThemeManager.refresh(this)
+    com.sbf.lightspeed.search.SearchWeatherEngine.register(this)
     com.sbf.lightspeed.settings.BackdropBlurModeManager.init(this)
     com.sbf.lightspeed.settings.CentralCommandActivity.updateCrossWindowBlurState(
         com.sbf.lightspeed.settings.BackdropBlurModeManager.shouldUseNativeBlur(
@@ -95,6 +96,25 @@ internal fun LightspeedAccessibilityService.initializeServiceSession() {
     } catch (e: Exception) {
         Log.w("AccessibilityService", "Failed registering rotationContentObserver", e)
     }
+
+    notificationAccessObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean, uri: Uri?) {
+            super.onChange(selfChange, uri)
+            LightspeedMediaManager.ensureSessionMonitorRegistered(this@initializeServiceSession)
+            LightspeedNotificationListener.requestRebindIfNeeded(this@initializeServiceSession, force = true)
+        }
+    }
+    try {
+        contentResolver.registerContentObserver(
+            Settings.Secure.getUriFor("enabled_notification_listeners"),
+            false,
+            notificationAccessObserver!!
+        )
+    } catch (e: Exception) {
+        Log.w("AccessibilityService", "Failed registering notificationAccessObserver", e)
+    }
+    LightspeedMediaManager.ensureSessionMonitorRegistered(this)
+    LightspeedNotificationListener.requestRebindIfNeeded(this)
 
     // 1. Initialize Right Sidebar Overlay Window
     @Suppress("DEPRECATION")

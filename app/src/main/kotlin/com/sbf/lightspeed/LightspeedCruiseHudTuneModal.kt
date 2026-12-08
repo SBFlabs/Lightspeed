@@ -137,7 +137,7 @@ internal fun LightspeedCruiseOverlay.drawHudTuneModal(
     val headerH = 34f * dp
     val extraRowH = when {
         isInspector -> 40f * dp
-        isVitals -> 32f * dp
+        isVitals -> 76f * dp
         isScreenTime -> 46f * dp
         else -> 0f
     }
@@ -366,6 +366,7 @@ internal fun LightspeedCruiseOverlay.drawHudTuneModal(
     tuneFontPillRects.clear()
     tuneTempUnitPillRect.setEmpty()
     tuneWeekCyclePillRects.clear()
+    tuneCycleSourcePillRects.clear()
     if (!isInspector) {
         tuneFontDropdownRect.setEmpty()
         tuneFontDropdownListRect.setEmpty()
@@ -451,7 +452,57 @@ internal fun LightspeedCruiseOverlay.drawHudTuneModal(
         }
         val tFm = textPaint.fontMetrics
         canvas.drawText(tempTxt, tuneTempUnitPillRect.centerX(), tuneTempUnitPillRect.centerY() - ((tFm.descent + tFm.ascent) / 2f), textPaint)
-        curY += extraRowH
+        curY += 32f * dp
+
+        // Battery Cycle Source Selector (Auto vs. OS Hardware vs. Lightspeed Tracked)
+        val activeCycleSrc = LightspeedBatteryCycleStore.getSourceMode(context)
+        val vitSnap = LightspeedCruiseHudPods.latestBatterySnapshot
+        val osStr = if (vitSnap.systemCycleCount > 0) "${vitSnap.systemCycleCount}" else "--"
+        val lsStr = "${LightspeedBatteryCycleStore.readTrackedCycles(context)}"
+        val cLblY = curY + 11f * dp
+        val cLeft = left + 14f * dp
+        val cRight = left + modalW - 14f * dp
+        textPaint.textAlign = Paint.Align.RIGHT
+        textPaint.typeface = overlayTypeface(isBold = true)
+        textPaint.textSize = 8.8f * dp * ts
+        textPaint.color = themeAccent
+        canvas.drawText("OS: $osStr · LS: $lsStr", cRight, cLblY, textPaint)
+
+        textPaint.textAlign = Paint.Align.LEFT
+        textPaint.textSize = 9.6f * dp * ts
+        textPaint.color = colors.textMuted
+        canvas.drawText("CYCLE SOURCE", cLeft, cLblY, textPaint)
+
+        val cPillY = cLblY + 5f * dp
+        val cPillH = 21f * dp
+        val cGap = 5f * dp
+        val srcOpts = listOf(
+            LightspeedBatteryCycleStore.SOURCE_AUTO to "AUTO",
+            LightspeedBatteryCycleStore.SOURCE_SYSTEM to "OS HW",
+            LightspeedBatteryCycleStore.SOURCE_LIGHTSPEED to "LS TRACK"
+        )
+        val cPillW = ((cRight - cLeft) - (cGap * (srcOpts.size - 1))) / srcOpts.size
+        for ((idx, pair) in srcOpts.withIndex()) {
+            val (srcKey, srcLabel) = pair
+            val isSel = (srcKey == activeCycleSrc)
+            val pLeft = cLeft + idx * (cPillW + cGap)
+            val pRect = tuneCycleSourcePillRects.getOrPut(srcKey) { RectF() }
+            pRect.set(pLeft, cPillY, pLeft + cPillW, cPillY + cPillH)
+            highlightPaint.style = Paint.Style.FILL
+            highlightPaint.color = if (isSel) themeAccent else colors.pillBg
+            canvas.drawRoundRect(pRect, 6f * dp, 6f * dp, highlightPaint)
+            highlightPaint.style = Paint.Style.STROKE
+            highlightPaint.strokeWidth = 0.9f * dp
+            highlightPaint.color = if (isSel) themeAccent else colors.pillBorder
+            canvas.drawRoundRect(pRect, 6f * dp, 6f * dp, highlightPaint)
+            textPaint.textAlign = Paint.Align.CENTER
+            textPaint.typeface = overlayTypeface(isBold = isSel)
+            textPaint.textSize = 9.0f * dp * ts
+            textPaint.color = if (isSel) colors.onAccentColor else colors.textPrimary
+            val cFm = textPaint.fontMetrics
+            canvas.drawText(srcLabel, pRect.centerX(), pRect.centerY() - ((cFm.descent + cFm.ascent) / 2f), textPaint)
+        }
+        curY += 44f * dp
     } else if (isScreenTime) {
         val activeWkMode = LightspeedCruiseHudPods.getWeekCycleMode(context)
         val lblY = curY + 11f * dp

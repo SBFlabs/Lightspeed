@@ -56,7 +56,8 @@ object LightspeedActionRegistry {
         "system:popup_window",
         "system:circle_to_search",
         "system:assistant",
-        "system:tactical_flyout",
+        "system:tactical_flyout"
+    ) + (if (com.sbf.lightspeed.system.NightlyFeatures.isSearchHubEnabled) listOf("system:search_hub") else emptyList()) + listOf(
 
         // 2. Hardware & System Controls
         "system:flashlight",
@@ -80,6 +81,7 @@ object LightspeedActionRegistry {
         "system:volume",
         "system:brightness",
         "system:scroll_scrub",
+        "system:scrub_gravity",
 
         // 4. Media & Playback Actions
         "system:media_play_pause",

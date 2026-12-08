@@ -46,6 +46,17 @@ object LightspeedHudModernRenderer {
     private val iconPathA = Path()
     private val iconPathB = Path()
 
+    private var capsuleGlassKey: Long = Long.MIN_VALUE
+    private var capsuleGlassShader: LinearGradient? = null
+    private var capsuleSheenKey: Long = Long.MIN_VALUE
+    private var capsuleSheenShader: LinearGradient? = null
+    private var capsuleRimKey: Long = Long.MIN_VALUE
+    private var capsuleRimShader: LinearGradient? = null
+
+    private fun gradKey4f(x0: Float, y0: Float, x1: Float, y1: Float, color: Int): Long =
+        (x0.toBits().toLong() xor (x1.toBits().toLong() shl 16)) xor
+            (y0.toBits().toLong() xor (y1.toBits().toLong() shl 16)) xor color.toLong()
+
     /**
      * Style 6: Modern Symbol Pill (`modern_symbol_pill`)
      * Sleek stadium capsule with left tinted circular symbol badge, fluid pill progress bar,
@@ -395,27 +406,57 @@ object LightspeedHudModernRenderer {
             (spec.panelAlpha * 255).toInt().coerceIn(210, 245)
         }
 
-        fillPaint.shader = LinearGradient(
-            rect.left, rect.top, rect.left, rect.bottom,
-            Color.argb(pA, (pR + tR * 0.12f).toInt().coerceIn(0, 255), (pG + tG * 0.12f).toInt().coerceIn(0, 255), (pB + tB * 0.12f).toInt().coerceIn(0, 255)),
-            Color.argb((pA * 1.05f).toInt().coerceIn(0, 255), pR, pG, pB),
-            Shader.TileMode.CLAMP
-        )
+        val glassKey = gradKey4f(rect.left, rect.top, rect.left, rect.bottom, spec.panelColor) xor spec.tintColor.toLong() xor pA.toLong()
+        if (glassKey != capsuleGlassKey) {
+            capsuleGlassShader = LinearGradient(
+                rect.left, rect.top, rect.left, rect.bottom,
+                Color.argb(pA, (pR + tR * 0.12f).toInt().coerceIn(0, 255), (pG + tG * 0.12f).toInt().coerceIn(0, 255), (pB + tB * 0.12f).toInt().coerceIn(0, 255)),
+                Color.argb((pA * 1.05f).toInt().coerceIn(0, 255), pR, pG, pB),
+                Shader.TileMode.CLAMP
+            )
+            capsuleGlassKey = glassKey
+        }
+        fillPaint.shader = capsuleGlassShader
         canvas.drawPath(cardPath, fillPaint)
         fillPaint.shader = null
 
+        // 1b. Subtle frosted luminance veil when backdrop blur is active so Signature & Modern glass separate cleanly over dark apps
+        if (spec.isCentralTheme && spec.blurRadiusPx > 0f) {
+            val sheenKey = gradKey4f(rect.left, rect.top, rect.left, rect.bottom, 0x00FFFFFF)
+            if (sheenKey != capsuleSheenKey) {
+                capsuleSheenShader = LinearGradient(
+                    rect.left, rect.top, rect.left, rect.bottom,
+                    intArrayOf(
+                        Color.argb(26, 255, 255, 255),
+                        Color.argb(8, 255, 255, 255)
+                    ),
+                    floatArrayOf(0f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                capsuleSheenKey = sheenKey
+            }
+            fillPaint.shader = capsuleSheenShader
+            canvas.drawPath(cardPath, fillPaint)
+            fillPaint.shader = null
+        }
+
         // 2. Refractive Capsule Border
-        rimPaint.shader = LinearGradient(
-            rect.left, rect.top, rect.right, rect.bottom,
-            intArrayOf(
-                Color.argb(175, 255, 255, 255),
-                spec.borderColor,
-                Color.argb(65, 255, 255, 255),
-                Color.argb(Color.alpha(spec.borderColor).coerceAtLeast(130), tR, tG, tB)
-            ),
-            floatArrayOf(0f, 0.35f, 0.7f, 1f),
-            Shader.TileMode.CLAMP
-        )
+        val rimKey = gradKey4f(rect.left, rect.top, rect.right, rect.bottom, spec.borderColor) xor spec.tintColor.toLong()
+        if (rimKey != capsuleRimKey) {
+            capsuleRimShader = LinearGradient(
+                rect.left, rect.top, rect.right, rect.bottom,
+                intArrayOf(
+                    Color.argb(175, 255, 255, 255),
+                    spec.borderColor,
+                    Color.argb(65, 255, 255, 255),
+                    Color.argb(Color.alpha(spec.borderColor).coerceAtLeast(130), tR, tG, tB)
+                ),
+                floatArrayOf(0f, 0.35f, 0.7f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            capsuleRimKey = rimKey
+        }
+        rimPaint.shader = capsuleRimShader
         rimPaint.strokeWidth = spec.borderWidthPx.coerceAtLeast(1.1f * d)
         canvas.drawPath(cardPath, rimPaint)
         rimPaint.shader = null
@@ -515,15 +556,24 @@ object LightspeedHudModernRenderer {
             }
 
             upper.contains("TIMEOUT") || upper.contains("DARK") || upper.contains("SLEEP") || upper.contains("AWAKE") -> {
-                // Chrono Watch Face + Hands + Top Crown
+                // Chrono Watch Face + Dynamic Sweeping Hand + Top Crown
+                val faceCy = cy + r * 0.06f
                 val faceR = r * 0.68f
                 iconStrokePaint.strokeWidth = 1.9f * d
-                canvas.drawCircle(cx, cy + r * 0.06f, faceR, iconStrokePaint)
+                canvas.drawCircle(cx, faceCy, faceR, iconStrokePaint)
                 // Top chrono button
                 canvas.drawLine(cx - r * 0.22f, cy - r * 0.82f, cx + r * 0.22f, cy - r * 0.82f, iconStrokePaint)
-                // Hands
-                canvas.drawLine(cx, cy + r * 0.06f, cx, cy - r * 0.32f, iconStrokePaint)
-                canvas.drawLine(cx, cy + r * 0.06f, cx + r * 0.28f, cy + r * 0.22f, iconStrokePaint)
+                // Fixed 12-o'clock reference stem + fraction-reactive sweeping minute hand
+                canvas.drawLine(cx, faceCy, cx, faceCy - faceR * 0.44f, iconStrokePaint)
+                val sweepAngleRad = Math.toRadians(-90.0 + fraction.coerceIn(0f, 1f) * 300.0)
+                val handLen = faceR * 0.64f
+                canvas.drawLine(
+                    cx,
+                    faceCy,
+                    cx + handLen * cos(sweepAngleRad).toFloat(),
+                    faceCy + handLen * sin(sweepAngleRad).toFloat(),
+                    iconStrokePaint
+                )
             }
 
             upper.contains("SCROLL") -> {
@@ -566,6 +616,20 @@ object LightspeedHudModernRenderer {
                 canvas.drawPath(iconPathA, iconFillPaint)
             }
 
+            upper.contains("GRAVITY") || upper.contains("ROTATE") || upper.contains("GYRO") -> {
+                // Sculpted 360° Orbital Gyro Ring + Fraction-Reactive Attitude Marker + Axis Core
+                val orbitR = r * 0.68f
+                iconStrokePaint.strokeWidth = 1.9f * d
+                val startDeg = -90f + fraction.coerceIn(0f, 1f) * 270f
+                arcRect.set(cx - orbitR, cy - orbitR, cx + orbitR, cy + orbitR)
+                canvas.drawArc(arcRect, startDeg, 250f, false, iconStrokePaint)
+                val arrowRad = Math.toRadians(startDeg.toDouble())
+                val ax = cx + orbitR * cos(arrowRad).toFloat()
+                val ay = cy + orbitR * sin(arrowRad).toFloat()
+                canvas.drawCircle(ax, ay, 2.2f * d, iconFillPaint)
+                canvas.drawCircle(cx, cy, r * 0.24f, iconFillPaint)
+            }
+
             else -> {
                 // Sculpted Isometric Stacked Layers (Gear Set / System Action)
                 val w = r * 0.72f
@@ -595,6 +659,7 @@ object LightspeedHudModernRenderer {
             u.contains("BRIGHT") -> "BRIGHTNESS"
             u.contains("DARK") || u.contains("TIMEOUT") -> "TIMEOUT"
             u.contains("SCROLL") -> "SCROLL"
+            u.contains("GRAVITY") || u.contains("ROTATE") -> "GRAVITY"
             u.contains("GEAR") -> "GEAR SET"
             else -> title
         }

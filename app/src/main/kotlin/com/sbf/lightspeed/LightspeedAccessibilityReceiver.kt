@@ -73,6 +73,7 @@ internal fun LightspeedAccessibilityService.registerSystemStateReceiver() {
                     com.sbf.lightspeed.system.LightspeedOrientationManager.onScreenOff(this@registerSystemStateReceiver)
                     com.sbf.lightspeed.system.LightspeedPowerKeyEngine.onScreenOff(this@registerSystemStateReceiver)
                     com.sbf.lightspeed.system.LightspeedTimeoutEngine.onScreenOff()
+                    com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.setScreenInteractive(this@registerSystemStateReceiver, false)
                     com.sbf.lightspeed.system.display.LightspeedDisplayWellnessResetEngine.onScreenOff(this@registerSystemStateReceiver)
                     if (LightspeedRefuelingActivity.shizukuPanelOff) {
                         // The panel was blanked by Shizuku without a real sleep, so this broadcast is the
@@ -110,9 +111,15 @@ internal fun LightspeedAccessibilityService.registerSystemStateReceiver() {
                     com.sbf.lightspeed.system.LightspeedPowerKeyEngine.onScreenOn(this@registerSystemStateReceiver)
                     val keyguardManager = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
                     val isLocked = keyguardManager?.isKeyguardLocked == true
+                    if (!isLocked) {
+                        com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.setScreenInteractive(this@registerSystemStateReceiver, true)
+                    }
 
                     updateOverlaysVisibility(isLocked, null)
+                    ensureOverlaysAttached()
                     resyncOverlayMetrics()
+                    com.sbf.lightspeed.system.LightspeedMediaManager.ensureSessionMonitorRegistered(this@registerSystemStateReceiver)
+                    com.sbf.lightspeed.system.LightspeedNotificationListener.requestRebindIfNeeded(this@registerSystemStateReceiver)
 
                     com.sbf.lightspeed.system.LightspeedOrientationManager.evaluateContextGuardrails(this@registerSystemStateReceiver, isLocked, null)
 
@@ -130,10 +137,15 @@ internal fun LightspeedAccessibilityService.registerSystemStateReceiver() {
                     val isLocked = keyguardManager?.isKeyguardLocked == true
 
                     updateOverlaysVisibility(isLocked, null)
+                    ensureOverlaysAttached()
                     resyncOverlayMetrics()
+                    com.sbf.lightspeed.system.LightspeedMediaManager.ensureSessionMonitorRegistered(this@registerSystemStateReceiver)
+                    com.sbf.lightspeed.system.LightspeedNotificationListener.requestRebindIfNeeded(this@registerSystemStateReceiver)
                     com.sbf.lightspeed.system.display.LightspeedTelemetryHudOverlay.refreshState(this@registerSystemStateReceiver)
 
                     com.sbf.lightspeed.system.LightspeedOrientationManager.onDeviceUnlocked(this@registerSystemStateReceiver)
+                    com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.setScreenInteractive(this@registerSystemStateReceiver, true)
+                    com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleAutoPull(this@registerSystemStateReceiver)
 
                     val activePkg = rootInActiveWindow?.packageName?.toString()
                         ?: com.sbf.lightspeed.system.LightspeedOrientationEngine.getDefaultLauncherPackage(this@registerSystemStateReceiver)
@@ -182,13 +194,15 @@ internal fun LightspeedAccessibilityService.registerSystemStateReceiver() {
                             }
                             val hudStyle = prefs.getString(LightspeedPreferences.KEY_HUD_STYLE_DEFAULT, LightspeedPreferences.DEFAULT_HUD_STYLE) ?: LightspeedPreferences.DEFAULT_HUD_STYLE
                             val pct = (volRatio * 100).toInt()
+                            val hudColorMode = LightspeedPreferences.resolveHudColorMode(prefs, actionToken = "system:volume")
                             LightspeedStatusBarOverlay.showActionHud(
                                 title = "MEDIA VOLUME",
                                 value = "$pct%",
                                 stepIndex = (volRatio * max).toInt(),
                                 totalSteps = max.toInt(),
                                 durationMs = 1800L,
-                                style = hudStyle
+                                style = hudStyle,
+                                colorMode = hudColorMode
                             )
                         }
                     }
@@ -236,6 +250,11 @@ internal fun LightspeedAccessibilityService.teardown() {
         try { contentResolver.unregisterContentObserver(it) } catch (e: Exception) { logSwallowed("LightspeedAccessibilityReceiver", "teardown:145", e) }
         rotationContentObserver = null
     }
+    notificationAccessObserver?.let {
+        try { contentResolver.unregisterContentObserver(it) } catch (e: Exception) { logSwallowed("LightspeedAccessibilityReceiver", "teardown:notifAccess", e) }
+        notificationAccessObserver = null
+    }
+    com.sbf.lightspeed.system.LightspeedMediaManager.onAccessibilityServiceDestroyed()
     systemStateReceiver?.let {
         try { unregisterReceiver(it) } catch (e: Exception) { logSwallowed("LightspeedAccessibilityReceiver", "teardown:149", e) }
         systemStateReceiver = null

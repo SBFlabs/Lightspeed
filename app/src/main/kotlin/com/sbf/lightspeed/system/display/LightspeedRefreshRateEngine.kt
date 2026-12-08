@@ -14,6 +14,9 @@ import com.sbf.lightspeed.system.logSwallowed
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -37,6 +40,14 @@ object LightspeedRefreshRateEngine {
 
     @Volatile
     private var listenerRegistered = false
+
+    private val _modeCacheVersion = MutableStateFlow(0)
+    val modeCacheVersion: StateFlow<Int> = _modeCacheVersion.asStateFlow()
+
+    private fun isTranssionDevice(): Boolean =
+        Build.MANUFACTURER.equals("INFINIX", ignoreCase = true) ||
+            Build.MANUFACTURER.equals("TECNO", ignoreCase = true) ||
+            Build.MANUFACTURER.equals("ITEL", ignoreCase = true)
 
     private fun ensureDisplayListener(context: Context) {
         if (listenerRegistered) return
@@ -67,6 +78,7 @@ object LightspeedRefreshRateEngine {
         ioScope.launch {
             try {
                 cachedNativeModes = queryNativeModes(appCtx)
+                _modeCacheVersion.value += 1
             } finally {
                 isCacheWarming = false
             }
@@ -91,11 +103,10 @@ object LightspeedRefreshRateEngine {
     private fun getNativeModesCached(context: Context): List<Display.Mode> {
         ensureDisplayListener(context)
         cachedNativeModes?.let { return it }
-        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
-            warmCacheAsync(context)
-            return emptyList()
+        return queryNativeModes(context).also {
+            cachedNativeModes = it
+            _modeCacheVersion.value += 1
         }
-        return queryNativeModes(context).also { cachedNativeModes = it }
     }
 
     /**
@@ -214,16 +225,15 @@ object LightspeedRefreshRateEngine {
         val isLocked = floorMode == LightspeedPreferences.OVERDRIVE_FLOOR_LOCKED
         val minHz = if (isLocked) targetHz.toFloat() else 0.0f
         val peakHz = targetHz.toFloat()
+        val isTranssion = isTranssionDevice()
+        // Pass explicit targetHz when >120Hz (e.g. 144Hz) so XOS Auto (10000) does not cap to 120Hz.
+        val tranModeVal = if (!isLocked && targetHz == 120) 10000 else targetHz
 
         if (Settings.System.canWrite(context)) {
             val cr = context.contentResolver
             try { Settings.System.putFloat(cr, "peak_refresh_rate", peakHz) } catch (e: Exception) { logSwallowed(TAG, "put:peak_refresh_rate", e) }
             try { Settings.System.putFloat(cr, "user_refresh_rate", peakHz) } catch (e: Exception) { logSwallowed(TAG, "put:user_refresh_rate", e) }
-            if (Build.MANUFACTURER.equals("INFINIX", ignoreCase = true) ||
-                Build.MANUFACTURER.equals("TECNO", ignoreCase = true) ||
-                Build.MANUFACTURER.equals("ITEL", ignoreCase = true)
-            ) {
-                val tranModeVal = if (!isLocked && targetHz >= 120) 10000 else targetHz
+            if (isTranssion) {
                 try { Settings.System.putInt(cr, "tran_refresh_mode", tranModeVal) } catch (e: Exception) { logSwallowed(TAG, "put:tran_refresh_mode", e) }
             }
             if (isLocked) {
@@ -254,6 +264,14 @@ object LightspeedRefreshRateEngine {
                     ShizukuExecHelper.execShizukuArgv(
                         "settings", "put", "system", "peak_refresh_rate", peakHz.toString()
                     )?.waitFor()
+                    ShizukuExecHelper.execShizukuArgv(
+                        "settings", "put", "system", "user_refresh_rate", peakHz.toString()
+                    )?.waitFor()
+                    if (isTranssion) {
+                        ShizukuExecHelper.execShizukuArgv(
+                            "settings", "put", "system", "tran_refresh_mode", tranModeVal.toString()
+                        )?.waitFor()
+                    }
                     if (isLocked) {
                         ShizukuExecHelper.execShizukuArgv(
                             "settings", "put", "system", "min_refresh_rate", minHz.toString()

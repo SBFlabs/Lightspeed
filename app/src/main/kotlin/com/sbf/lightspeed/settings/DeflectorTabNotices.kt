@@ -219,7 +219,8 @@ fun DeflectorOverridesDialog(
             )
         DeckGlassCardSurface(
             modifier = Modifier
-                .fillMaxWidth(0.96f)
+                .fillMaxWidth(0.86f)
+                .widthIn(max = 440.dp)
                 .fillMaxHeight(0.85f)
                 .blockScrimPassthrough()
         ) {

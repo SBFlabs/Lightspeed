@@ -142,6 +142,7 @@ object LightspeedHudShadeRenderer {
             "signature_chrono_shade" -> if (title.isBlank()) "CHRONO SLEEP" else title
             "signature_thruster_shade" -> if (title.isBlank()) "KINETIC VECTOR" else title
             "signature_media_shade" -> if (title.isBlank()) "MEDIA TIMELINE" else title
+            "signature_gravity_shade" -> if (title.isBlank()) "SYNTHETIC GRAVITY" else title
             else -> title
         }
         val shadowTint = Color.argb(230, 0, 0, 0)
@@ -188,6 +189,11 @@ object LightspeedHudShadeRenderer {
             "signature_media_shade" -> {
                 val cleanTitle = title.removePrefix("MEDIA · ").trim()
                 if (cleanTitle.isNotBlank() && !cleanTitle.equals("MEDIA TIMELINE", ignoreCase = true)) cleanTitle else "MEDIA TIMELINE"
+            }
+            "signature_gravity_shade" -> if (hasGauge) {
+                "GYRO AXIS · STEP ${stepIndex.coerceAtLeast(0) + 1}/${totalSteps.coerceAtLeast(1)}"
+            } else {
+                "GYRO AXIS · ATTITUDE"
             }
             else -> "THRUSTER · VELOCITY VECTOR"
         }
@@ -280,40 +286,45 @@ object LightspeedHudShadeRenderer {
                 }
             }
             "signature_chrono_shade" -> {
-                val steps = totalSteps.coerceIn(4, 10)
-                val lineY = (vizTop + vizBottom) * 0.5f
+                // Frameless Segmented Chrono-Scale / Vernier Tick Ruler
+                val tickCount = 21
                 val activeX = contentLeft + vizW * fraction
-                for (i in 0 until steps) {
-                    val tx = contentLeft + (vizW * i.toFloat() / (steps - 1).coerceAtLeast(1))
-                    val nodeR = if (i == stepIndex) 5.2f * d else 3.0f * d
-                    drawElementShadeCloud(canvas, tx, lineY, nodeR + 9.5f * d, nodeR + 9.5f * d)
-                }
+                val baseLineY = vizBottom - 2.5f * d
+                drawElementShadeCloud(canvas, contentLeft + vizW * 0.5f, (vizTop + vizBottom) * 0.5f, vizW * 0.55f + 12f * d, vizH * 0.65f + 8f * d)
+                // Baseline contour + fill
                 lineStrokePaint.strokeWidth = 4.2f * d
                 lineStrokePaint.color = Color.argb(230, 0, 0, 0)
-                canvas.drawLine(contentLeft, lineY, contentRight, lineY, lineStrokePaint)
+                canvas.drawLine(contentLeft, baseLineY, contentRight, baseLineY, lineStrokePaint)
                 lineStrokePaint.strokeWidth = 2.0f * d
                 lineStrokePaint.color = dimSilver
-                canvas.drawLine(contentLeft, lineY, contentRight, lineY, lineStrokePaint)
+                canvas.drawLine(contentLeft, baseLineY, contentRight, baseLineY, lineStrokePaint)
                 lineStrokePaint.strokeWidth = 2.4f * d
                 lineStrokePaint.color = litColor
-                canvas.drawLine(contentLeft, lineY, activeX, lineY, lineStrokePaint)
+                canvas.drawLine(contentLeft, baseLineY, activeX, baseLineY, lineStrokePaint)
 
-                stepContourPaint.strokeWidth = 2.0f * d
-                for (i in 0 until steps) {
-                    val tx = contentLeft + (vizW * i.toFloat() / (steps - 1).coerceAtLeast(1))
-                    val nodeR = if (i == stepIndex) 5.2f * d else 3.0f * d
-                    canvas.drawCircle(tx, lineY, nodeR, stepContourPaint)
+                // Vernier ticks (Pass 1: black contours, Pass 2: bright ticks)
+                for (i in 0 until tickCount) {
+                    val t = i.toFloat() / (tickCount - 1)
+                    val tx = contentLeft + vizW * t
+                    val isMajor = i % 4 == 0
+                    val tickH = if (isMajor) vizH * 0.72f else if (i % 2 == 0) vizH * 0.46f else vizH * 0.26f
+                    val topTickY = (baseLineY - 2f * d - tickH).coerceAtLeast(vizTop)
+                    lineStrokePaint.strokeWidth = if (isMajor) 3.8f * d else 3.0f * d
+                    lineStrokePaint.color = Color.argb(225, 0, 0, 0)
+                    canvas.drawLine(tx, baseLineY - 2f * d, tx, topTickY, lineStrokePaint)
+                    lineStrokePaint.strokeWidth = if (isMajor) 2.0f * d else 1.3f * d
+                    lineStrokePaint.color = if (tx <= activeX + 0.5f * d) litColor else dimSilver
+                    canvas.drawLine(tx, baseLineY - 2f * d, tx, topTickY, lineStrokePaint)
                 }
-                for (i in 0 until steps) {
-                    val tx = contentLeft + (vizW * i.toFloat() / (steps - 1).coerceAtLeast(1))
-                    val nodeR = if (i == stepIndex) 5.2f * d else 3.0f * d
-                    stepFillPaint.color = when {
-                        i == stepIndex -> Color.WHITE
-                        i < stepIndex -> litColor
-                        else -> dimSilver
-                    }
-                    canvas.drawCircle(tx, lineY, nodeR, stepFillPaint)
-                }
+                // Crisp active needle + cap
+                lineStrokePaint.strokeWidth = 4.6f * d
+                lineStrokePaint.color = Color.argb(240, 0, 0, 0)
+                canvas.drawLine(activeX, baseLineY + 1f * d, activeX, vizTop, lineStrokePaint)
+                lineStrokePaint.strokeWidth = 2.4f * d
+                lineStrokePaint.color = Color.WHITE
+                canvas.drawLine(activeX, baseLineY + 1f * d, activeX, vizTop, lineStrokePaint)
+                stepFillPaint.color = Color.WHITE
+                canvas.drawCircle(activeX, vizTop + 1.5f * d, 3.0f * d, stepFillPaint)
             }
             "signature_thruster_shade" -> {
                 val halfSteps = 5
@@ -345,31 +356,108 @@ object LightspeedHudShadeRenderer {
                     canvas.drawRoundRect(stepRect, barW * 0.5f, barW * 0.5f, stepFillPaint)
                 }
             }
-            else -> {
-                // signature_media_shade: stepped timeline capsules + floating playhead pip
-                val steps = 16
-                val gap = 3.0f * d
-                val segW = ((vizW - gap * (steps - 1)) / steps).coerceAtLeast(3f * d)
-                val cy = (vizTop + vizBottom) * 0.5f
-                val activeStep = (fraction * (steps - 1)).roundToInt().coerceIn(0, steps - 1)
-                stepContourPaint.strokeWidth = 1.8f * d
-                for (i in 0 until steps) {
-                    val sx = contentLeft + i * (segW + gap)
-                    val halfH = if (i == activeStep) 7.5f * d else 3.4f * d
-                    drawElementShadeCloud(canvas, sx + segW * 0.5f, cy, segW * 1.55f + 4.5f * d, halfH + 8.5f * d)
-                    stepRect.set(sx, cy - halfH, sx + segW, cy + halfH)
-                    canvas.drawRoundRect(stepRect, segW * 0.45f, segW * 0.45f, stepContourPaint)
+            "signature_gravity_shade" -> {
+                if (hasGauge) {
+                    // Frameless 4-Zone Attitude Horizon / Gimbal Strip
+                    val zones = totalSteps.coerceIn(2, 6)
+                    val gap = 5.0f * d
+                    val zoneW = ((vizW - gap * (zones - 1)) / zones).coerceAtLeast(18f * d)
+                    val zoneTop = vizTop + 2f * d
+                    val zoneBottom = vizBottom - 2f * d
+                    val zoneCy = (zoneTop + zoneBottom) * 0.5f
+                    val zoneRadius = 6f * d
+                    stepContourPaint.strokeWidth = 2.0f * d
+                    for (i in 0 until zones) {
+                        val zx = contentLeft + i * (zoneW + gap)
+                        drawElementShadeCloud(canvas, zx + zoneW * 0.5f, zoneCy, zoneW * 0.65f + 8f * d, (zoneBottom - zoneTop) * 0.6f + 8f * d)
+                        stepRect.set(zx, zoneTop, zx + zoneW, zoneBottom)
+                        canvas.drawRoundRect(stepRect, zoneRadius, zoneRadius, stepContourPaint)
+                    }
+                    for (i in 0 until zones) {
+                        val zx = contentLeft + i * (zoneW + gap)
+                        val zCx = zx + zoneW * 0.5f
+                        val isCurrent = i == stepIndex
+                        stepRect.set(zx, zoneTop, zx + zoneW, zoneBottom)
+                        stepFillPaint.color = if (isCurrent) litColor else Color.argb(95, 215, 226, 244)
+                        canvas.drawRoundRect(stepRect, zoneRadius, zoneRadius, stepFillPaint)
+                        val glyphColor = if (isCurrent) Color.WHITE else Color.argb(200, 20, 26, 36)
+                        lineStrokePaint.color = glyphColor
+                        lineStrokePaint.strokeWidth = 1.8f * d
+                        val gR = ((zoneBottom - zoneTop) * 0.27f).coerceAtLeast(3.5f * d)
+                        when (i) {
+                            0 -> {
+                                canvas.drawLine(zCx, zoneCy - gR, zCx, zoneCy + gR, lineStrokePaint)
+                                canvas.drawLine(zCx - gR * 0.65f, zoneCy + gR, zCx + gR * 0.65f, zoneCy + gR, lineStrokePaint)
+                            }
+                            1 -> {
+                                canvas.drawLine(zCx - gR * 1.1f, zoneCy, zCx + gR * 1.1f, zoneCy, lineStrokePaint)
+                                canvas.drawLine(zCx, zoneCy - gR * 0.7f, zCx, zoneCy + gR * 0.7f, lineStrokePaint)
+                            }
+                            2 -> {
+                                canvas.drawLine(zCx - gR * 0.55f, zoneCy - gR, zCx - gR * 0.55f, zoneCy + gR, lineStrokePaint)
+                                canvas.drawLine(zCx + gR * 0.55f, zoneCy - gR, zCx + gR * 0.55f, zoneCy + gR, lineStrokePaint)
+                            }
+                            else -> {
+                                canvas.drawCircle(zCx, zoneCy, gR * 0.9f, lineStrokePaint)
+                                stepFillPaint.color = glyphColor
+                                canvas.drawCircle(zCx, zoneCy, 1.8f * d, stepFillPaint)
+                            }
+                        }
+                    }
+                } else {
+                    // Distinct One-Way / Toggle Gravity HUD: Frameless Attitude Beacon Bar
+                    val isDisengaged = value.contains("DISENGAGED", ignoreCase = true) ||
+                        value.contains("RESTORED", ignoreCase = true) ||
+                        value.contains("OFF", ignoreCase = true) ||
+                        value.contains("DISABLED", ignoreCase = true)
+                    val barCy = (vizTop + vizBottom) * 0.5f
+                    drawElementShadeCloud(canvas, contentLeft + vizW * 0.5f, barCy, vizW * 0.52f + 12f * d, 12f * d)
+                    lineStrokePaint.strokeWidth = 5.6f * d
+                    lineStrokePaint.color = Color.argb(230, 0, 0, 0)
+                    canvas.drawLine(contentLeft, barCy, contentRight, barCy, lineStrokePaint)
+                    lineStrokePaint.strokeWidth = 2.4f * d
+                    lineStrokePaint.color = dimSilver
+                    canvas.drawLine(contentLeft, barCy, contentRight, barCy, lineStrokePaint)
+                    val beaconW = if (isDisengaged) vizW * 0.28f else vizW * 0.72f
+                    val beaconLeft = contentLeft + (vizW - beaconW) * 0.5f
+                    lineStrokePaint.strokeWidth = 3.6f * d
+                    lineStrokePaint.color = if (isDisengaged) dimSilver else litColor
+                    canvas.drawLine(beaconLeft, barCy, beaconLeft + beaconW, barCy, lineStrokePaint)
+                    stepContourPaint.strokeWidth = 2.0f * d
+                    canvas.drawCircle(contentLeft + vizW * 0.5f, barCy, 4.0f * d, stepContourPaint)
+                    stepFillPaint.color = Color.WHITE
+                    canvas.drawCircle(contentLeft + vizW * 0.5f, barCy, 4.0f * d, stepFillPaint)
                 }
-                for (i in 0 until steps) {
-                    val sx = contentLeft + i * (segW + gap)
-                    val halfH = if (i == activeStep) 7.5f * d else 3.4f * d
-                    stepRect.set(sx, cy - halfH, sx + segW, cy + halfH)
+            }
+            else -> {
+                // signature_media_shade: Sculpted Asymmetric Audio-Waveform Timeline + Playhead Needle
+                val bars = 20
+                val gap = 2.6f * d
+                val barW = ((vizW - gap * (bars - 1)) / bars).coerceAtLeast(2.4f * d)
+                val cy = (vizTop + vizBottom) * 0.5f
+                val maxHalfH = (vizH * 0.48f).coerceAtLeast(4f * d)
+                val activeStep = (fraction * (bars - 1)).roundToInt().coerceIn(0, bars - 1)
+                stepContourPaint.strokeWidth = 1.8f * d
+                for (i in 0 until bars) {
+                    val sx = contentLeft + i * (barW + gap)
+                    // Deterministic organic speech/music waveform envelope
+                    val env = 0.28f + 0.42f * abs(sin(i * 0.82 + 0.4)).toFloat() + 0.26f * abs(sin(i * 1.95 + 1.1)).toFloat()
+                    val halfH = if (i == activeStep) (maxHalfH * 1.08f) else (maxHalfH * env).coerceIn(2.6f * d, maxHalfH)
+                    drawElementShadeCloud(canvas, sx + barW * 0.5f, cy, barW * 1.7f + 4.5f * d, halfH + 8.5f * d)
+                    stepRect.set(sx, cy - halfH, sx + barW, cy + halfH)
+                    canvas.drawRoundRect(stepRect, barW * 0.5f, barW * 0.5f, stepContourPaint)
+                }
+                for (i in 0 until bars) {
+                    val sx = contentLeft + i * (barW + gap)
+                    val env = 0.28f + 0.42f * abs(sin(i * 0.82 + 0.4)).toFloat() + 0.26f * abs(sin(i * 1.95 + 1.1)).toFloat()
+                    val halfH = if (i == activeStep) (maxHalfH * 1.08f) else (maxHalfH * env).coerceIn(2.6f * d, maxHalfH)
+                    stepRect.set(sx, cy - halfH, sx + barW, cy + halfH)
                     stepFillPaint.color = when {
                         i == activeStep -> Color.WHITE
                         i < activeStep -> litColor
                         else -> dimSilver
                     }
-                    canvas.drawRoundRect(stepRect, segW * 0.45f, segW * 0.45f, stepFillPaint)
+                    canvas.drawRoundRect(stepRect, barW * 0.5f, barW * 0.5f, stepFillPaint)
                 }
             }
         }

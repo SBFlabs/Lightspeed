@@ -154,6 +154,7 @@ class LightspeedAccessibilityService : AccessibilityService() {
 
     internal var systemStateReceiver: BroadcastReceiver? = null
     internal var rotationContentObserver: ContentObserver? = null
+    internal var notificationAccessObserver: ContentObserver? = null
 
     internal val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) {}
@@ -164,7 +165,7 @@ class LightspeedAccessibilityService : AccessibilityService() {
     }
 
     internal val prefChangeListener = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
-        if (key != null && (key.startsWith("pref_statusbar_") || key.startsWith("pref_horizon_rail_") || key.startsWith("pref_sub_") || key.startsWith("pref_section_statusbar") || key.startsWith("pref_macro_action_STATUSBAR"))) {
+        if (key != null && (key.startsWith("pref_statusbar_") || key.startsWith("pref_horizon_rail_") || key.startsWith("pref_rail_") || key.startsWith("pref_sub_") || key.startsWith("pref_section_statusbar") || key.startsWith("pref_macro_action_STATUSBAR"))) {
             updateStatusBarOverlayFromPrefs(prefs)
             updateSensorTouchOverlayFromPrefs(prefs)
             statusBarOverlayView?.postInvalidate()
@@ -267,6 +268,7 @@ class LightspeedAccessibilityService : AccessibilityService() {
         LightspeedWatchdogEngine.initSentinel(this)
         LightspeedOrientationManager.evaluateGravityCascade(this)
         LightspeedAccessibilityFlagCoordinator.syncFlags(this)
+        ensureOverlaysAttached()
         updateOverlaysVisibility()
         LightspeedFlightNotificationManager.update(this)
         com.sbf.lightspeed.system.display.LightspeedTelemetryHudOverlay.refreshState(this)

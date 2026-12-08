@@ -34,6 +34,10 @@ internal fun LightspeedCruiseOverlay.performStartCruiseFromFlank(
     currentDetectedGesture = MacroGesture.NONE
     overScrollBoundaryAccumulator = 0f
     settingsCategoryAppended = false
+    isSearchHubTabScrubbing = false
+    activeSearchHubTabIndex = 0
+    searchHubScrubStartFlankDist = 0f
+    refreshOverscrollSlots()
     settingsRevealHapticFired = false
     categoryTipRotatedForSession = false
     categoryFilteredAnchorY = startRawY
@@ -219,8 +223,14 @@ private fun LightspeedCruiseOverlay.finishFlankTouchUp(rawX: Float, rawY: Float)
         } else if (currentLayer == CruiseLayer.STICKY_PIN) {
             isStickyPinned = true; currentLayer = CruiseLayer.GRID
             updateMetricsDimensions(); invalidate(); postInvalidateOnAnimation()
+        } else if (currentLayer == CruiseLayer.CATEGORY && isSearchHubTabScrubbing) {
+            val chosenTab = activeSearchHubTabIndex
+            isSearchHubTabScrubbing = false
+            launchOverscrollSlot(overscrollBottomSlot.takeIf { it == com.sbf.lightspeed.search.OverscrollSlot.SearchHub } ?: overscrollTopSlot, com.sbf.lightspeed.search.SearchHubMode.DASHBOARD, initialTab = chosenTab)
         } else if (currentLayer == CruiseLayer.CATEGORY && activeCatIndex in cachedCategories.indices && cachedCategories[activeCatIndex].id == "launcher_settings_virtual_id") {
-            launchLauncherSettings()
+            launchOverscrollSlot(overscrollBottomSlot, com.sbf.lightspeed.search.SearchHubMode.SEARCH)
+        } else if (currentLayer == CruiseLayer.CATEGORY && topSlotArmed) {
+            launchOverscrollSlot(overscrollTopSlot, com.sbf.lightspeed.search.SearchHubMode.SEARCH)
         } else if (currentLayer == CruiseLayer.NEUTRAL) {
             val duration = System.currentTimeMillis() - touchDownTime
             val dist = hypot((rawX - touchDownRawX).toDouble(), (rawY - touchDownRawY).toDouble()).toFloat()
@@ -325,17 +335,22 @@ internal fun LightspeedCruiseOverlay.processGyroscopeTouchPhysics(rawX: Float, r
             var minDiff = Float.MAX_VALUE
             val isFlankAware = prefs().getString(com.sbf.lightspeed.system.LightspeedPreferences.KEY_COCKPIT_RETICLE_ORIENTATION, com.sbf.lightspeed.system.LightspeedPreferences.RETICLE_ORIENTATION_CLASSIC_180) == com.sbf.lightspeed.system.LightspeedPreferences.RETICLE_ORIENTATION_MIRRORED_FLANK
             val targetFocusAngle = if (isFlankAware && isOpenedFromLeftFlank) 0f else 180f
+            val stepDeg = 360f / itemCount
+            val prevIdx = lastTargetedIndex[activeGearRing]
+            var prevDiff = Float.MAX_VALUE
             for (i in packages.indices) {
-                val itemAngle = (currentRot + i * (360f / itemCount)) % 360f
+                val itemAngle = (currentRot + i * stepDeg) % 360f
                 val norm = if (itemAngle < 0) itemAngle + 360f else itemAngle
                 val rawDiff = abs(norm - targetFocusAngle)
                 val diff = if (rawDiff > 180f) 360f - rawDiff else rawDiff
+                if (i == prevIdx) prevDiff = diff
                 if (diff < minDiff) {
                     minDiff = diff
                     closestIdx = i
                 }
             }
-            if (closestIdx != lastTargetedIndex[activeGearRing]) {
+            val hysteresisDeg = (stepDeg * 0.18f).coerceAtMost(8f)
+            if (closestIdx != prevIdx && (prevIdx !in packages.indices || (prevDiff - minDiff) > hysteresisDeg)) {
                 lastTargetedIndex[activeGearRing] = closestIdx
                 triggerGearCogHaptic()
             }

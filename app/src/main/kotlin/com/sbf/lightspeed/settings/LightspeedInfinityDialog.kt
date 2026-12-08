@@ -63,7 +63,10 @@ fun LightspeedInfinityDialog(
     }
 
     val unlockEpoch by LightspeedInfinityManager.unlockEpoch.collectAsState()
-    var isUnlocked by remember(unlockEpoch) { mutableStateOf(LightspeedInfinityManager.isUnlocked(context)) }
+    var isPermanentlyUnlocked by remember(unlockEpoch) { mutableStateOf(LightspeedInfinityManager.isPermanentlyUnlocked(context)) }
+    var trialStatus by remember(unlockEpoch) { mutableStateOf(LightspeedInfinityManager.getTrialStatus(context)) }
+    val canStartTrial = remember(unlockEpoch) { LightspeedInfinityManager.canStartTrial(context) }
+    val isUnlocked = isPermanentlyUnlocked || trialStatus.isActive
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -177,7 +180,7 @@ fun LightspeedInfinityDialog(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            if (isUnlocked) {
+            if (isPermanentlyUnlocked) {
                 // Already Unlocked State — mask active key by default to prevent accidental screen/camera leaks
                 val activeKey = LightspeedInfinityManager.getActiveCode(context) ?: "ACTIVE"
                 var revealKey by remember { mutableStateOf(false) }
@@ -264,6 +267,30 @@ fun LightspeedInfinityDialog(
                     }
                 }
             } else {
+                if (trialStatus.isActive) {
+                    Text(
+                        text = lsString(R.string.inf_trial_active_banner, trialStatus.remainingDaysCeil),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = lsColors.accentGold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(lsColors.accentGold.copy(alpha = 0.14f))
+                            .border(0.8.dp, lsColors.accentGold.copy(alpha = 0.42f), RoundedCornerShape(10.dp))
+                            .padding(vertical = 8.dp, horizontal = 10.dp)
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                } else if (trialStatus.isExpired) {
+                    Text(
+                        text = lsString(R.string.inf_trial_expired_note),
+                        fontSize = 10.5.sp,
+                        color = lsColors.textSecondary.copy(alpha = 0.8f),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                    )
+                }
                 // Locked State: Prominent 1-Tap Founder's License CTA + Collapsible Smart-Resume Key Drawer
                 Row(
                     modifier = Modifier
@@ -324,6 +351,35 @@ fun LightspeedInfinityDialog(
                         .fillMaxWidth()
                         .padding(horizontal = 4.dp)
                 )
+
+                if (canStartTrial) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(lsColors.accentGold.copy(alpha = 0.12f))
+                            .border(0.8.dp, lsColors.accentGold.copy(alpha = 0.38f), RoundedCornerShape(10.dp))
+                            .clickable {
+                                LightspeedHapticEngine.tick(context)
+                                if (LightspeedInfinityManager.startTrial(context)) {
+                                    trialStatus = LightspeedInfinityManager.getTrialStatus(context)
+                                    onUnlocked()
+                                    Toast.makeText(context, lsString(R.string.inf_trial_started_toast), Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                            .padding(vertical = 9.dp, horizontal = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = lsString(R.string.inf_trial_start_btn),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = lsColors.accentGold,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(10.dp))
 
@@ -419,7 +475,7 @@ fun LightspeedInfinityDialog(
                                     return@Button
                                 }
                                 if (LightspeedInfinityManager.validateAndUnlock(context, codeInput)) {
-                                    isUnlocked = true
+                                    isPermanentlyUnlocked = true
                                     onUnlocked()
                                     Toast.makeText(context, lsString(R.string.inf_toast_unlocked), Toast.LENGTH_SHORT).show()
                                 } else {

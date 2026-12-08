@@ -50,7 +50,8 @@ object LightspeedHudRenderer {
         "signature_solar_shade",
         "signature_chrono_shade",
         "signature_thruster_shade",
-        "signature_media_shade" -> true
+        "signature_media_shade",
+        "signature_gravity_shade" -> true
         else -> false
     }
 
@@ -328,14 +329,16 @@ object LightspeedHudRenderer {
             "signature_sonic_eq",
             "signature_solar_lux",
             "signature_chrono_dial",
-            "signature_kinetic_thruster" -> LightspeedHudSignatureRenderer.drawActionSignatureHud(
+            "signature_kinetic_thruster",
+            "signature_gravity_gyro" -> LightspeedHudSignatureRenderer.drawActionSignatureHud(
                 canvas, style, title, value, stepIndex, totalSteps, centerX, topY, primaryColor, density, useCentralTheme, colorMode
             )
             "signature_sonic_shade",
             "signature_solar_shade",
             "signature_chrono_shade",
             "signature_thruster_shade",
-            "signature_media_shade" -> LightspeedHudShadeRenderer.drawActionShadeSignatureHud(
+            "signature_media_shade",
+            "signature_gravity_shade" -> LightspeedHudShadeRenderer.drawActionShadeSignatureHud(
                 canvas, style, title, value, stepIndex, totalSteps, centerX, topY, primaryColor, density, useCentralTheme, colorMode
             )
             "cockpit_reticle" -> LightspeedHudReticleRenderer.drawCockpitReticle(

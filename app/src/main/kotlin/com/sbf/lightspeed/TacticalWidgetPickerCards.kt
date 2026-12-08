@@ -41,9 +41,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -98,9 +99,10 @@ internal fun TacticalWidgetAppHeaderRow(
     val optical = activeSnapshot.resolveOpticalColors()
     val cardCorner = activeSnapshot.cornerRadiusDp.coerceIn(8f, 16f).dp
     val borderW = activeSnapshot.borderWidthDp.coerceIn(0.75f, 1.5f).dp
-    val appIcon by produceState<Bitmap?>(initialValue = LightspeedIconManager.temporaryPickerCache[item.packageName], item.packageName) {
-        if (value == null) {
-            value = withContext(Dispatchers.IO) {
+    var appIcon by remember(item.packageName) { mutableStateOf<Bitmap?>(LightspeedIconManager.temporaryPickerCache[item.packageName]) }
+    LaunchedEffect(item.packageName) {
+        if (appIcon == null) {
+            appIcon = withContext(Dispatchers.IO) {
                 LightspeedIconManager.getIconBitmap(context, item.packageName)
             }
         }
@@ -258,13 +260,14 @@ internal fun TacticalWidgetItemCard(
     val cardCorner = activeSnapshot.cornerRadiusDp.coerceIn(8f, 16f).dp
     val innerCorner = (activeSnapshot.cornerRadiusDp * 0.65f).coerceIn(6f, 12f).dp
     val borderW = activeSnapshot.borderWidthDp.coerceIn(0.75f, 1.5f).dp
-    val previewState by produceState<Bitmap?>(initialValue = item.previewBitmap ?: TacticalWidgetPreviewCache.get(item.key), item.key) {
-        if (value == null) {
+    var previewState by remember(item.key) { mutableStateOf<Bitmap?>(item.previewBitmap ?: TacticalWidgetPreviewCache.get(item.key)) }
+    LaunchedEffect(item.key) {
+        if (previewState == null) {
             val loaded = withContext(Dispatchers.IO) {
                 TacticalWidgetPreviewCache.loadPreview(context, item.providerInfo)
             }
             if (loaded != null) {
-                value = loaded
+                previewState = loaded
             }
         }
     }

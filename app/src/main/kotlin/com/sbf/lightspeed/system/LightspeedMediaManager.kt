@@ -3,24 +3,30 @@ package com.sbf.lightspeed.system
 import com.sbf.lightspeed.showMediaScrubber
 import com.sbf.lightspeed.updateMediaScrubberProgress
 
+import android.content.ComponentName
 import android.content.Context
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
+import android.text.TextUtils
 import android.util.Log
 import android.view.KeyEvent
 import com.sbf.lightspeed.LightspeedAccessibilityService
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Tactical Media Playback & Interactive Timeline Scrubbing Engine for Lightspeed.
  *
  * Interfaces with active Android MediaSession/MediaController instances to query track
- * metadata (title, artist, position, duration) and execute seek/skip/scrub operations.
- * Provides zero-crash fallbacks via simulated fast-forward/rewind pulses and AudioManager
- * media key events when NotificationListenerService permission is ungranted.
+ * metadata (title, artist, position, duration), maintain an event-driven MediaSession
+ * observer independent of OEM NotificationListenerService process binding, and execute
+ * seek/skip/scrub operations with zero-crash fallbacks when Notification access is ungranted.
  */
 object LightspeedMediaManager {
 
@@ -38,10 +44,165 @@ object LightspeedMediaManager {
     )
 
     private var cachedEstimatedPositionMs = 0L
-    private var lastScrubTimestamp = 0L
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val monitorLock = Any()
+    @Volatile
+    private var appContext: Context? = null
+    @Volatile
+    private var registeredSessionManager: MediaSessionManager? = null
+    @Volatile
+    private var isMonitorRegistered = false
+    private val activeControllerCallbacks = ConcurrentHashMap<MediaController, MediaController.Callback>()
+
+    @Volatile
+    private var cachedArtKey: String? = null
+    @Volatile
+    private var cachedArtColor: Int? = null
+
+    private val sessionsChangedListener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
+        bindMediaControllers(controllers)
+    }
 
     fun onNotificationListenerConnected() {
         Log.i(TAG, "Notification listener connected — full MediaSession control active")
+    }
+
+    fun isNotificationListenerPermissionGranted(context: Context): Boolean {
+        if (LightspeedNotificationListener.instance != null) return true
+        return try {
+            val flat = Settings.Secure.getString(
+                context.contentResolver,
+                "enabled_notification_listeners"
+            ) ?: return false
+            val targetPkg = context.packageName
+            val targetCls = LightspeedNotificationListener::class.java.name
+            val splitter = TextUtils.SimpleStringSplitter(':')
+            splitter.setString(flat)
+            while (splitter.hasNext()) {
+                val cn = ComponentName.unflattenFromString(splitter.next().trim())
+                if (cn != null && cn.packageName == targetPkg && cn.className == targetCls) {
+                    return true
+                }
+            }
+            false
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /**
+     * Registers event-driven MediaSessionManager & MediaController.Callback observers directly
+     * inside the active process so media playback, seek, and track-change callbacks work even on
+     * OEM ROMs that block or snooze NotificationListenerService process binding.
+     */
+    fun ensureSessionMonitorRegistered(context: Context) {
+        val appCtx = context.applicationContext ?: context
+        appContext = appCtx
+
+        if (!isNotificationListenerPermissionGranted(appCtx)) {
+            unregisterSessionMonitor()
+            return
+        }
+
+        synchronized(monitorLock) {
+            if (isMonitorRegistered) {
+                if (!LightspeedNotificationListener.hasMediaTelemetrySnapshot) {
+                    refreshTelemetry(appCtx)
+                }
+                return
+            }
+
+            try {
+                val sessionManager = getMediaSessionManager(appCtx) ?: return
+                val component = LightspeedNotificationListener.getComponentName(appCtx)
+                sessionManager.addOnActiveSessionsChangedListener(sessionsChangedListener, component, mainHandler)
+                registeredSessionManager = sessionManager
+                isMonitorRegistered = true
+                val controllers = sessionManager.getActiveSessions(component)
+                bindMediaControllers(controllers)
+            } catch (_: SecurityException) {
+                isMonitorRegistered = false
+                registeredSessionManager = null
+            } catch (e: Exception) {
+                isMonitorRegistered = false
+                registeredSessionManager = null
+                Log.d(TAG, "Failed registering MediaSession monitor: ${e.message}")
+            }
+        }
+    }
+
+    fun onAccessibilityServiceDestroyed() {
+        if (LightspeedNotificationListener.instance == null) {
+            unregisterSessionMonitor()
+            HorizonMediaTelemetryEngine.clearAll()
+            LightspeedNotificationListener.updateMediaTelemetrySnapshot(null, hasSnapshot = false)
+        }
+    }
+
+    fun onNotificationListenerDisconnected() {
+        if (LightspeedAccessibilityService.instance == null) {
+            unregisterSessionMonitor()
+            HorizonMediaTelemetryEngine.clearAll()
+            LightspeedNotificationListener.updateMediaTelemetrySnapshot(null, hasSnapshot = false)
+        }
+    }
+
+    private fun unregisterSessionMonitor() {
+        synchronized(monitorLock) {
+            isMonitorRegistered = false
+            try {
+                registeredSessionManager?.removeOnActiveSessionsChangedListener(sessionsChangedListener)
+            } catch (e: Exception) {
+                logSwallowed(TAG, "unregisterSessionMonitor:removeListener", e)
+            }
+            registeredSessionManager = null
+            activeControllerCallbacks.forEach { (controller, callback) ->
+                try {
+                    controller.unregisterCallback(callback)
+                } catch (e: Exception) {
+                    logSwallowed(TAG, "unregisterSessionMonitor:unregisterCallback", e)
+                }
+            }
+            activeControllerCallbacks.clear()
+        }
+    }
+
+    private fun bindMediaControllers(controllers: List<MediaController>?) {
+        synchronized(monitorLock) {
+            activeControllerCallbacks.forEach { (controller, callback) ->
+                try {
+                    controller.unregisterCallback(callback)
+                } catch (e: Exception) {
+                    logSwallowed(TAG, "bindMediaControllers:unregisterCallback", e)
+                }
+            }
+            activeControllerCallbacks.clear()
+
+            controllers?.forEach { controller ->
+                val callback = object : MediaController.Callback() {
+                    override fun onMetadataChanged(metadata: MediaMetadata?) {
+                        appContext?.let { refreshTelemetry(it) }
+                    }
+
+                    override fun onPlaybackStateChanged(state: PlaybackState?) {
+                        appContext?.let { refreshTelemetry(it) }
+                    }
+
+                    override fun onSessionDestroyed() {
+                        appContext?.let { refreshTelemetry(it) }
+                    }
+                }
+                try {
+                    controller.registerCallback(callback, mainHandler)
+                    activeControllerCallbacks[controller] = callback
+                } catch (e: Exception) {
+                    logSwallowed(TAG, "bindMediaControllers:registerCallback", e)
+                }
+            }
+        }
+
+        appContext?.let { refreshTelemetry(it) }
     }
 
     private fun getMediaSessionManager(context: Context): MediaSessionManager? {
@@ -64,85 +225,175 @@ object LightspeedMediaManager {
 
     fun getPrimaryController(context: Context): MediaController? {
         val controllers = getActiveControllers(context)
-        return controllers.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
-            ?: controllers.firstOrNull()
+        if (controllers.isEmpty()) return null
+        val candidates = controllers.map { controller ->
+            HorizonMediaTelemetryEngine.ControllerCandidate(
+                state = controller.playbackState?.state,
+                hasMetadata = controller.metadata != null,
+                hasPlaybackState = controller.playbackState != null
+            )
+        }
+        val idx = HorizonMediaTelemetryEngine.selectPrimaryControllerIndex(candidates)
+        return if (idx in controllers.indices) controllers[idx] else controllers.firstOrNull()
+    }
+
+    private fun buildTrackAnchor(
+        context: Context,
+        controller: MediaController,
+        nowElapsedMs: Long,
+        includeIconColor: Boolean
+    ): HorizonMediaTelemetryEngine.MediaTrackAnchor {
+        val metadata = controller.metadata
+        val playbackState = controller.playbackState
+
+        val rawTitle = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
+            ?: metadata?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
+            ?: ""
+        val rawArtist = metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST)
+            ?: metadata?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
+            ?: metadata?.getString(MediaMetadata.METADATA_KEY_AUTHOR)
+            ?: ""
+        val album = metadata?.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: ""
+
+        val title = HorizonMediaTelemetryEngine.cleanMetadataLabel(rawTitle)
+        val artist = HorizonMediaTelemetryEngine.cleanMetadataLabel(rawArtist)
+        val rawDuration = metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
+        val rawPosition = playbackState?.position ?: 0L
+        val playbackStateCode = playbackState?.state
+        val isPlaying = playbackStateCode == PlaybackState.STATE_PLAYING
+        val playbackSpeed = playbackState?.playbackSpeed ?: 1.0f
+        val lastUpdateTime = playbackState?.lastPositionUpdateTime ?: 0L
+        val controllerKey = "${controller.packageName}|${controller.sessionToken.hashCode()}"
+        val observedAtElapsedMs = HorizonMediaTelemetryEngine.resolveFallbackObservedElapsedMs(
+            controllerKey = controllerKey,
+            state = playbackStateCode,
+            rawPositionMs = rawPosition,
+            rawLastUpdateElapsedMs = lastUpdateTime,
+            nowElapsedMs = nowElapsedMs
+        )
+
+        val artBitmap = try {
+            metadata?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+                ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+                ?: metadata?.description?.iconBitmap
+        } catch (_: Exception) {
+            null
+        }
+
+        val artKey = if (artBitmap != null) {
+            "${controller.packageName}|$title|$artist|$album|$rawDuration|${artBitmap.width}x${artBitmap.height}"
+        } else null
+        val coverArtColor = if (artBitmap != null && artKey != null) {
+            if (artKey == cachedArtKey && cachedArtColor != null) {
+                cachedArtColor
+            } else {
+                AppIconColorExtractor.extractBitmapColor(artBitmap).also { extracted ->
+                    cachedArtKey = artKey
+                    cachedArtColor = extracted
+                }
+            }
+        } else {
+            null
+        }
+
+        val iconColor = if (includeIconColor) {
+            AppIconColorExtractor.extractColor(context, controller.packageName, 0)
+        } else {
+            null
+        }
+
+        val prev = HorizonMediaTelemetryEngine.currentAnchor
+        val stateChanged = prev == null ||
+            prev.packageName != controller.packageName ||
+            prev.title != title ||
+            prev.artist != artist ||
+            prev.album != album ||
+            prev.isPlaying != isPlaying ||
+            prev.basePositionMs != rawPosition
+        val stateUpdatedWallMs = if (stateChanged) System.currentTimeMillis() else prev!!.stateUpdatedWallMs
+
+        return HorizonMediaTelemetryEngine.MediaTrackAnchor(
+            title = title,
+            artist = artist,
+            album = album,
+            packageName = controller.packageName,
+            isPlaying = isPlaying,
+            basePositionMs = rawPosition,
+            durationMs = rawDuration,
+            playbackSpeed = playbackSpeed,
+            lastPositionUpdateElapsedMs = lastUpdateTime,
+            observedAtElapsedMs = observedAtElapsedMs,
+            stateUpdatedWallMs = stateUpdatedWallMs,
+            iconColor = iconColor,
+            coverArtColor = coverArtColor
+        )
+    }
+
+    fun refreshTelemetry(context: Context) {
+        val appCtx = context.applicationContext ?: context
+        try {
+            val nowElapsedMs = SystemClock.elapsedRealtime()
+            val controller = getPrimaryController(appCtx)
+            if (controller != null) {
+                val anchor = buildTrackAnchor(appCtx, controller, nowElapsedMs, includeIconColor = true)
+                HorizonMediaTelemetryEngine.updateAnchor(anchor)
+                val livePositionMs = anchor.computeLivePositionMs(nowElapsedMs)
+                val normalizedDurationMs = anchor.computeNormalizedDurationMs(nowElapsedMs)
+                LightspeedNotificationListener.updateMediaTelemetrySnapshot(
+                    telemetry = LightspeedNotificationListener.MediaTelemetry(
+                        title = anchor.title,
+                        artist = anchor.artist,
+                        isPlaying = anchor.isPlaying,
+                        positionMs = livePositionMs,
+                        durationMs = normalizedDurationMs,
+                        packageName = anchor.packageName,
+                        iconColor = anchor.iconColor,
+                        coverArtColor = anchor.coverArtColor,
+                        album = anchor.album,
+                        basePositionMs = anchor.basePositionMs,
+                        rawDurationMs = anchor.durationMs,
+                        playbackSpeed = anchor.playbackSpeed,
+                        lastPositionUpdateElapsedMs = anchor.lastPositionUpdateElapsedMs,
+                        observedAtElapsedMs = anchor.observedAtElapsedMs,
+                        stateUpdatedWallMs = anchor.stateUpdatedWallMs
+                    ),
+                    hasSnapshot = true
+                )
+            } else {
+                HorizonMediaTelemetryEngine.updateAnchor(null)
+                LightspeedNotificationListener.updateMediaTelemetrySnapshot(
+                    telemetry = LightspeedNotificationListener.MediaTelemetry(
+                        title = "",
+                        artist = "",
+                        isPlaying = false,
+                        positionMs = cachedEstimatedPositionMs,
+                        durationMs = 0L,
+                        packageName = null
+                    ),
+                    hasSnapshot = true
+                )
+            }
+        } catch (e: Exception) {
+            logSwallowed(TAG, "refreshTelemetry", e)
+        }
     }
 
     fun getActiveTrackInfo(context: Context): MediaTrackInfo {
         val controller = getPrimaryController(context)
         if (controller != null) {
-            val metadata = controller.metadata
-            val playbackState = controller.playbackState
-
-            val rawTitle = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
-                ?: metadata?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
-                ?: ""
-            val rawArtist = metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST)
-                ?: metadata?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
-                ?: metadata?.getString(MediaMetadata.METADATA_KEY_AUTHOR)
-                ?: ""
-            val album = metadata?.getString(MediaMetadata.METADATA_KEY_ALBUM) ?: ""
-
-            fun cleanMeta(str: String): String {
-                val t = str.trim()
-                return if (t.equals("Now Playing", ignoreCase = true) ||
-                    t.equals("Unknown Artist", ignoreCase = true) ||
-                    t.equals("Unknown", ignoreCase = true) ||
-                    t.equals("null", ignoreCase = true) ||
-                    t.equals("Active Media Playback", ignoreCase = true)) "" else t
-            }
-
-            val title = cleanMeta(rawTitle)
-            val artist = cleanMeta(rawArtist)
-            var duration = metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
-            var position = playbackState?.position ?: 0L
-            val isPlaying = playbackState?.state == PlaybackState.STATE_PLAYING
-
-            // Dynamic position advancement based on elapsedRealtime
-            val lastUpdateTime = playbackState?.lastPositionUpdateTime ?: 0L
-            if (isPlaying && lastUpdateTime > 0L) {
-                val speed = playbackState?.playbackSpeed ?: 1.0f
-                val delta = SystemClock.elapsedRealtime() - lastUpdateTime
-                if (delta in 1..60_000L) {
-                    position += (delta * speed).toLong()
-                }
-            }
-
-            // YouTube / Morphe telemetry normalization:
-            // 1. Detect if duration was supplied in seconds while position is in ms (e.g. 300s vs 15000ms)
-            if (duration in 1..86400L && position > duration && (duration * 1000L) >= position) {
-                duration *= 1000L
-            }
-            // 2. Detect if position is in microseconds while duration is in ms (ExoPlayer internal timeline)
-            if (duration > 0L && position > duration * 500L && (position / 1000L) <= duration) {
-                position /= 1000L
-            }
-            // 3. Detect if position is a wall-clock Unix epoch (common in YouTube live streams / DVR windows)
-            if (position > 1_000_000_000_000L) {
-                position = 0L
-            }
-            // 4. Clamping
-            if (duration > 0L) {
-                position = position.coerceIn(0L, duration)
-            }
-
-            val artBitmap = try {
-                metadata?.getBitmap(MediaMetadata.METADATA_KEY_ART)
-                    ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
-                    ?: controller.metadata?.description?.iconBitmap
-            } catch (_: Exception) { null }
-
-            val coverArtColor = artBitmap?.let { AppIconColorExtractor.extractBitmapColor(it) }
-
+            val nowElapsedMs = SystemClock.elapsedRealtime()
+            val anchor = buildTrackAnchor(context, controller, nowElapsedMs, includeIconColor = false)
+            val livePos = anchor.computeLivePositionMs(nowElapsedMs)
+            val normDur = anchor.computeNormalizedDurationMs(nowElapsedMs)
             return MediaTrackInfo(
-                title = title,
-                artist = artist,
-                album = album,
-                positionMs = position.coerceAtLeast(0L),
-                durationMs = duration.coerceAtLeast(0L),
-                isPlaying = isPlaying,
-                packageName = controller.packageName,
-                coverArtColor = coverArtColor
+                title = anchor.title,
+                artist = anchor.artist,
+                album = anchor.album,
+                positionMs = livePos,
+                durationMs = normDur,
+                isPlaying = anchor.isPlaying,
+                packageName = anchor.packageName,
+                coverArtColor = anchor.coverArtColor
             )
         }
 

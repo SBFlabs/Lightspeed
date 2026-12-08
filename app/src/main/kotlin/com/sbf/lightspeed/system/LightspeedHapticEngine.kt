@@ -445,6 +445,79 @@ object LightspeedHapticEngine {
     }
 
     // ==========================================
+    // 4B. SEARCH HUB DOMAIN (KEY_SEARCH_HUB_HAPTICS_FOLLOW_CC / KEY_SEARCH_HUB_HAPTICS)
+    // ==========================================
+
+    private fun parseCustomPercent(profile: String): Int? =
+        if (profile.startsWith("custom_")) profile.removePrefix("custom_").toIntOrNull()?.coerceIn(0, 100) else null
+
+    internal fun resolveSearchHubProfile(prefs: android.content.SharedPreferences): String {
+        val followCc = prefs.getBoolean(LightspeedPreferences.KEY_SEARCH_HUB_HAPTICS_FOLLOW_CC, true)
+        if (followCc) {
+            val ccPref = prefs.getString(LightspeedPreferences.KEY_CENTRAL_COMMAND_HAPTICS, "") ?: ""
+            return if (ccPref.isNotEmpty()) ccPref else (prefs.getString(LightspeedPreferences.KEY_HAPTIC_PROFILE, "tactical") ?: "tactical")
+        }
+        val custom = prefs.getString(LightspeedPreferences.KEY_SEARCH_HUB_HAPTICS, "") ?: ""
+        return if (custom.isNotEmpty()) custom else (prefs.getString(LightspeedPreferences.KEY_HAPTIC_PROFILE, "tactical") ?: "tactical")
+    }
+
+    fun searchHubTick(context: Context) {
+        val prefs = context.defaultPrefs()
+        val effective = resolveSearchHubProfile(prefs)
+        if (effective == "off" || effective == "jumps_only") return
+        if (shouldThrottle(context)) return
+        val customPct = parseCustomPercent(effective)
+        val (durationMs, amplitude) = if (customPct != null) {
+            val f = customPct / 100f
+            (12L + (24f * f).toLong()) to (70 + (185f * f).toInt()).coerceIn(1, 255)
+        } else {
+            when (effective) {
+                "soft_low_freq", "soft" -> 18L to 145
+                "heavy" -> 32L to 255
+                else -> 24L to 205
+            }
+        }
+        vibrate(context, durationMs = durationMs, amplitude = amplitude)
+    }
+
+    fun searchHubHeavyClick(context: Context) {
+        val prefs = context.defaultPrefs()
+        val effective = resolveSearchHubProfile(prefs)
+        if (effective == "off") return
+        val customPct = parseCustomPercent(effective)
+        val (durationMs, amplitude) = if (customPct != null) {
+            val f = customPct / 100f
+            (18L + (28f * f).toLong()) to (95 + (160f * f).toInt()).coerceIn(1, 255)
+        } else {
+            when (effective) {
+                "soft_low_freq", "soft" -> 24L to 170
+                "heavy" -> 42L to 255
+                else -> 32L to 230
+            }
+        }
+        vibrate(context, durationMs = durationMs, amplitude = amplitude)
+    }
+
+    fun searchHubScrubTick(context: Context) {
+        val prefs = context.defaultPrefs()
+        val effective = resolveSearchHubProfile(prefs)
+        if (effective == "off" || effective == "jumps_only") return
+        if (shouldThrottle(context)) return
+        val customPct = parseCustomPercent(effective)
+        val (durationMs, amplitude) = if (customPct != null) {
+            val f = customPct / 100f
+            (10L + (18f * f).toLong()) to (55 + (175f * f).toInt()).coerceIn(1, 255)
+        } else {
+            when (effective) {
+                "soft_low_freq", "soft" -> 14L to 115
+                "heavy" -> 24L to 220
+                else -> 18L to 170
+            }
+        }
+        vibrate(context, durationMs = durationMs, amplitude = amplitude)
+    }
+
+    // ==========================================
     // 5. COCKPIT DOMAIN (KEY_GEAR_HAPTIC_STRENGTH / KEY_COCKPIT_HAPTICS)
     // ==========================================
 

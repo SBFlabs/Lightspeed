@@ -37,6 +37,7 @@ object ActionTokenResolver {
         "ACTION_NOTIFICATIONS", "notifications"                -> "system:notifications"
         "ACTION_QUICK_SETTINGS", "quick_settings"              -> "system:quick_settings"
         "ACTION_SCREEN_TIMEOUT", "screen_timeout"              -> "system:screen_timeout"
+        "ACTION_SCRUB_GRAVITY", "scrub_gravity", "scrub:gravity" -> "system:scrub_gravity"
         "ACTION_MEDIA_PLAY_PAUSE", "media_play_pause"          -> "system:media_play_pause"
         "ACTION_MEDIA_NEXT", "media_next"                      -> "system:media_next"
         "ACTION_MEDIA_PREV", "media_prev"                      -> "system:media_prev"
@@ -64,17 +65,22 @@ object ActionTokenResolver {
         "system:gravity_override_landscape"                    -> "system:gravity_override_landscape"
         "system:gravity_override_sensor_portrait", "system:orientation_sensor_portrait", "orientation_sensor_portrait" -> "system:gravity_override_sensor_portrait"
         "system:central_command", "central_command"             -> "system:central_command"
-        "system:shields_down" -> "system:shields_down"
-        "action:pass_through_touch", "pass_through_touch", "system:pass_through_touch" -> "system:pass_through_touch"
-        "system:native_wifi_settings", "native_wifi_settings" -> "system:native_wifi_settings"
-        "system:native_bluetooth_settings", "native_bluetooth_settings" -> "system:native_bluetooth_settings"
-        "system:native_battery_settings", "native_battery_settings" -> "system:native_battery_settings"
-        "system:native_digital_wellbeing", "native_digital_wellbeing" -> "system:native_digital_wellbeing"
-        "action:sonic_deck", "sonic_deck" -> "system:sonic_deck"
-        "action:vista_deck", "vista_deck" -> "system:vista_deck"
-        "action:circle_to_search", "circle_to_search", "system:circle_to_search" -> "system:circle_to_search"
-        "action:assistant", "assistant", "system:assistant", "ACTION_ASSISTANT" -> "system:assistant"
-        else -> raw ?: "none"
+        "system:search_hub", "search_hub"                       -> "system:search_hub"
+        else -> if (com.sbf.lightspeed.search.SearchHubTarget.isSearchHubToken(raw)) {
+            com.sbf.lightspeed.search.SearchHubTarget.canonicalizeToken(raw)
+        } else when (raw) {
+            "system:shields_down" -> "system:shields_down"
+            "action:pass_through_touch", "pass_through_touch", "system:pass_through_touch" -> "system:pass_through_touch"
+            "system:native_wifi_settings", "native_wifi_settings" -> "system:native_wifi_settings"
+            "system:native_bluetooth_settings", "native_bluetooth_settings" -> "system:native_bluetooth_settings"
+            "system:native_battery_settings", "native_battery_settings" -> "system:native_battery_settings"
+            "system:native_digital_wellbeing", "native_digital_wellbeing" -> "system:native_digital_wellbeing"
+            "action:sonic_deck", "sonic_deck" -> "system:sonic_deck"
+            "action:vista_deck", "vista_deck" -> "system:vista_deck"
+            "action:circle_to_search", "circle_to_search", "system:circle_to_search" -> "system:circle_to_search"
+            "action:assistant", "assistant", "system:assistant", "ACTION_ASSISTANT" -> "system:assistant"
+            else -> raw ?: "none"
+        }
     }
 
     /**
@@ -135,6 +141,7 @@ object ActionTokenResolver {
             token == "system:volume" -> lsString(R.string.act_volume)
             token == "system:brightness" -> lsString(R.string.act_brightness)
             token == "system:scroll_scrub" -> lsString(R.string.act_scroll_scrub)
+            token == "system:scrub_gravity" -> lsString(R.string.act_scrub_gravity)
 
             token == "system:media_play_pause" -> lsString(R.string.act_media_play_pause)
             token == "system:media_next" -> lsString(R.string.act_media_next)
@@ -159,6 +166,16 @@ object ActionTokenResolver {
             token == "system:native_battery_settings" -> lsString(R.string.act_native_battery)
             token == "system:native_digital_wellbeing" -> lsString(R.string.act_native_wellbeing)
             token == "system:central_command" -> lsString(R.string.act_central_command)
+            com.sbf.lightspeed.search.SearchHubTarget.isSearchHubToken(token) -> {
+                val base = lsString(R.string.search_slot_hub)
+                when (com.sbf.lightspeed.search.SearchHubTarget.fromActionToken(token)) {
+                    com.sbf.lightspeed.search.SearchHubTarget.SEARCH -> base
+                    com.sbf.lightspeed.search.SearchHubTarget.AGENDA -> "$base · ${lsString(R.string.search_tab_agenda)}"
+                    com.sbf.lightspeed.search.SearchHubTarget.TASKS -> "$base · ${lsString(R.string.search_tab_tasks)}"
+                    com.sbf.lightspeed.search.SearchHubTarget.NOTES -> "$base · ${lsString(R.string.search_tab_notes)}"
+                    com.sbf.lightspeed.search.SearchHubTarget.QUICK_NOTE -> "$base · ${lsString(R.string.search_target_quick_note)}"
+                }
+            }
             token == "system:omniscient_audio" || token == "system:audio_dock" || token == "system:sonic_deck" -> LightspeedLanguageEngine.resolve(LightspeedVocabulary.Key.SONIC_DECK)
             token == "system:vista_deck" || token == "system:display_dock" || token == "action:vista_deck" -> LightspeedLanguageEngine.resolve(LightspeedVocabulary.Key.VISTA_DECK)
             token == "system:tactical_flyout" || token == "action:tactical_flyout" -> lsString(R.string.act_tactical_flyout)

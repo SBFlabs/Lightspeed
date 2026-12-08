@@ -465,7 +465,7 @@ internal object LightspeedVitalsHistoryStore {
                 val exit = proc?.waitFor() ?: -1
                 if (exit == 0) {
                     mainHandler.post {
-                        Toast.makeText(context, "✦ Force-stopped $appLabel", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Force-stopped $appLabel", Toast.LENGTH_SHORT).show()
                     }
                     true
                 } else {

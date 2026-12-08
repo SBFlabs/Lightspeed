@@ -90,6 +90,7 @@ internal fun LightspeedCruiseOverlay.handleCockpitHangarAccordionTouch(
                 setsList[activeGearSetIndex - 1] = temp
                 activeGearSetIndex--
                 saveGearSetsOrder(isOpenedFromLeftFlank, setsList)
+                persistActiveGearSetIndex()
                 val targetOffset = (deckW / 2f) - ((activeGearSetIndex + 0.5f) * slotW)
                 hangarBayScrollOffset = targetOffset.coerceIn(-maxScroll, 0f)
                 com.sbf.lightspeed.system.LightspeedHapticEngine.cockpitGearJump(context)
@@ -102,6 +103,7 @@ internal fun LightspeedCruiseOverlay.handleCockpitHangarAccordionTouch(
                 setsList[activeGearSetIndex + 1] = temp
                 activeGearSetIndex++
                 saveGearSetsOrder(isOpenedFromLeftFlank, setsList)
+                persistActiveGearSetIndex()
                 val targetOffset = (deckW / 2f) - ((activeGearSetIndex + 0.5f) * slotW)
                 hangarBayScrollOffset = targetOffset.coerceIn(-maxScroll, 0f)
                 com.sbf.lightspeed.system.LightspeedHapticEngine.cockpitGearJump(context)
@@ -115,6 +117,7 @@ internal fun LightspeedCruiseOverlay.handleCockpitHangarAccordionTouch(
                         activeGearSetIndex = setsList.size - 1
                     }
                     saveGearSetsOrder(isOpenedFromLeftFlank, setsList)
+                    persistActiveGearSetIndex()
                     val targetOffset = (deckW / 2f) - ((activeGearSetIndex + 0.5f) * slotW)
                     hangarBayScrollOffset = targetOffset.coerceIn(-maxScroll, 0f)
                     triggerHardwareHaptic(45, 230)

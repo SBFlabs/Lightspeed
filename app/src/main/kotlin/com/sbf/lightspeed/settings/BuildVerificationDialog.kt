@@ -18,9 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Launch
 import androidx.compose.material.icons.filled.CheckCircle
@@ -29,6 +27,7 @@ import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -71,6 +70,7 @@ fun BuildVerificationDialog(
 
     DeckDialog(
         onDismissRequest = onDismiss,
+        scrollable = false,
         title = {
             Text(
                 text = lsString(R.string.about_verify_title),
@@ -84,8 +84,9 @@ fun BuildVerificationDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .verticalScrollWithEdgeFade(topFeatherDp = 20.dp, bottomFeatherDp = 22.dp)
+                    .padding(vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 SignatureStatusBanner(
                     verification = verification,
@@ -102,10 +103,7 @@ fun BuildVerificationDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(lsColors.textPrimary.copy(alpha = 0.05f))
-                        .border(0.7.dp, lsColors.borderSubtle, RoundedCornerShape(10.dp))
-                        .padding(horizontal = 11.dp, vertical = 8.dp),
+                        .padding(horizontal = 2.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -129,80 +127,80 @@ fun BuildVerificationDialog(
                 if (verification.signatureStatus == SignatureStatus.OFFICIAL_RELEASE &&
                     !verification.installOrigin.isOfficialClient
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(lsColors.accentInfo.copy(alpha = 0.10f))
-                            .border(0.7.dp, lsColors.accentInfo.copy(alpha = 0.30f), RoundedCornerShape(10.dp))
-                            .padding(horizontal = 10.dp, vertical = 8.dp)
-                    ) {
-                        Text(
-                            text = lsString(R.string.bver_genuine_note),
-                            fontSize = 11.5.sp,
-                            lineHeight = 15.5.sp,
-                            color = lsColors.textPrimary.copy(alpha = 0.88f)
-                        )
-                    }
+                    Text(
+                        text = lsString(R.string.bver_genuine_note),
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.sp,
+                        color = lsColors.textSecondary,
+                        modifier = Modifier.padding(horizontal = 2.dp)
+                    )
                 }
+
+                HorizontalDivider(
+                    color = lsColors.borderSubtle.copy(alpha = 0.55f),
+                    thickness = 0.6.dp
+                )
 
                 Text(
                     text = lsString(R.string.bver_channels),
-                    fontSize = 11.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 2.dp)
                 )
 
-                OfficialSourceRow(
-                    icon = Icons.Default.Code,
-                    title = lsString(R.string.bver_gh_title),
-                    subtitle = lsString(R.string.bver_gh_sub),
-                    onClick = {
-                        DistributionVerifier.openUriWithFallback(
-                            context = context,
-                            primaryUri = DistributionVerifier.GITHUB_RELEASES_URL
-                        )
-                    }
-                )
-
-                OfficialSourceRow(
-                    icon = Icons.Default.CloudDownload,
-                    title = "Obtainium",
-                    subtitle = lsString(R.string.bver_obt_sub),
-                    onClick = {
-                        DistributionVerifier.openUriWithFallback(
-                            context = context,
-                            primaryUri = DistributionVerifier.OBTAINIUM_DEEP_LINK,
-                            fallbackUri = DistributionVerifier.OBTAINIUM_WEB_URL,
-                            clipboardFallbackText = DistributionVerifier.GITHUB_REPO_URL
-                        )
-                    }
-                )
-
-                OfficialSourceRow(
-                    icon = Icons.Default.Shield,
-                    title = "ShizuStore",
-                    subtitle = lsString(R.string.bver_shizu_sub),
-                    onClick = {
-                        DistributionVerifier.openUriWithFallback(
-                            context = context,
-                            primaryUri = DistributionVerifier.SHIZUSTORE_DEEP_LINK,
-                            fallbackUri = DistributionVerifier.SHIZUSTORE_WEB_URL
-                        )
-                    }
-                )
-
-                OfficialSourceRow(
-                    icon = Icons.Default.CheckCircle,
-                    title = lsString(R.string.bver_orion_title),
-                    subtitle = lsString(R.string.bver_orion_sub),
-                    onClick = {
-                        DistributionVerifier.openUriWithFallback(
-                            context = context,
-                            primaryUri = DistributionVerifier.ORION_STORE_URL
-                        )
-                    }
-                )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    OfficialSourceRow(
+                        icon = Icons.Default.Code,
+                        title = lsString(R.string.bver_gh_title),
+                        subtitle = lsString(R.string.bver_gh_sub),
+                        onClick = {
+                            DistributionVerifier.openUriWithFallback(
+                                context = context,
+                                primaryUri = DistributionVerifier.GITHUB_RELEASES_URL
+                            )
+                        }
+                    )
+                    HorizontalDivider(color = lsColors.borderSubtle.copy(alpha = 0.45f), thickness = 0.5.dp)
+                    OfficialSourceRow(
+                        icon = Icons.Default.CloudDownload,
+                        title = "Obtainium",
+                        subtitle = lsString(R.string.bver_obt_sub),
+                        onClick = {
+                            DistributionVerifier.openUriWithFallback(
+                                context = context,
+                                primaryUri = DistributionVerifier.OBTAINIUM_DEEP_LINK,
+                                fallbackUri = DistributionVerifier.OBTAINIUM_WEB_URL,
+                                clipboardFallbackText = DistributionVerifier.GITHUB_REPO_URL
+                            )
+                        }
+                    )
+                    HorizontalDivider(color = lsColors.borderSubtle.copy(alpha = 0.45f), thickness = 0.5.dp)
+                    OfficialSourceRow(
+                        icon = Icons.Default.Shield,
+                        title = "ShizuStore",
+                        subtitle = lsString(R.string.bver_shizu_sub),
+                        onClick = {
+                            DistributionVerifier.openUriWithFallback(
+                                context = context,
+                                primaryUri = DistributionVerifier.SHIZUSTORE_DEEP_LINK,
+                                fallbackUri = DistributionVerifier.SHIZUSTORE_WEB_URL
+                            )
+                        }
+                    )
+                    HorizontalDivider(color = lsColors.borderSubtle.copy(alpha = 0.45f), thickness = 0.5.dp)
+                    OfficialSourceRow(
+                        icon = Icons.Default.CheckCircle,
+                        title = lsString(R.string.bver_orion_title),
+                        subtitle = lsString(R.string.bver_orion_sub),
+                        onClick = {
+                            DistributionVerifier.openUriWithFallback(
+                                context = context,
+                                primaryUri = DistributionVerifier.ORION_STORE_URL
+                            )
+                        }
+                    )
+                }
             }
         },
         confirmButton = {
@@ -310,17 +308,14 @@ private fun OfficialSourceRow(
     onClick: () -> Unit
 ) {
     val lsColors = LightspeedStyle.colors
-    val shape = RoundedCornerShape(10.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(lsColors.textPrimary.copy(alpha = 0.05f))
-            .border(0.7.dp, lsColors.borderSubtle, shape)
+            .heightIn(min = 46.dp)
             .clickable { onClick() }
-            .padding(horizontal = 11.dp, vertical = 9.dp),
+            .padding(horizontal = 4.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(9.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Icon(
             imageVector = icon,
@@ -331,21 +326,21 @@ private fun OfficialSourceRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                fontSize = 12.5.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = lsColors.textPrimary
             )
             Text(
                 text = subtitle,
-                fontSize = 11.sp,
-                lineHeight = 14.5.sp,
+                fontSize = 11.5.sp,
+                lineHeight = 15.sp,
                 color = lsColors.textSecondary
             )
         }
         Icon(
             imageVector = Icons.AutoMirrored.Filled.Launch,
             contentDescription = "Open $title",
-            tint = MaterialTheme.colorScheme.primary,
+            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
             modifier = Modifier.size(15.dp)
         )
     }

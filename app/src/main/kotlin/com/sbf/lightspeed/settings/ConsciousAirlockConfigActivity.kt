@@ -4,14 +4,24 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.sbf.lightspeed.R
 import com.sbf.lightspeed.system.defaultPrefs
 import com.sbf.lightspeed.system.lsString
@@ -83,13 +93,71 @@ class ConsciousAirlockConfigActivity : ComponentActivity() {
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             if (isScreenTimeIgnore) {
+                                var syncIgnoreAcrossDevices by remember { mutableStateOf(false) }
+                                val activeIgnorePrefKey = if (syncIgnoreAcrossDevices) {
+                                    com.sbf.lightspeed.system.LightspeedPreferences.KEY_SCREEN_TIME_IGNORED_PACKAGES
+                                } else {
+                                    com.sbf.lightspeed.system.LightspeedPreferences.KEY_SCREEN_TIME_LOCAL_IGNORED_PACKAGES
+                                }
+                                val prefs = remember { defaultPrefs() }
+                                val localCount = (prefs.getStringSet(com.sbf.lightspeed.system.LightspeedPreferences.KEY_SCREEN_TIME_LOCAL_IGNORED_PACKAGES, emptySet()) ?: emptySet()).size
+                                val globalCount = (prefs.getStringSet(com.sbf.lightspeed.system.LightspeedPreferences.KEY_SCREEN_TIME_IGNORED_PACKAGES, emptySet()) ?: emptySet()).size
                                 ConsciousAirlockAppPickerContent(
                                     context = this@ConsciousAirlockConfigActivity,
-                                    prefs = defaultPrefs(),
+                                    prefs = prefs,
                                     onDismissRequest = { finish() },
-                                    prefKey = com.sbf.lightspeed.system.LightspeedPreferences.KEY_SCREEN_TIME_IGNORED_PACKAGES,
+                                    prefKey = activeIgnorePrefKey,
                                     title = lsString(R.string.picker_ignore_st_title),
-                                    subtitleTemplate = { count -> lsString(R.string.picker_ignore_st_sub, count) }
+                                    subtitleTemplate = { count ->
+                                        val otherCount = if (syncIgnoreAcrossDevices) localCount else globalCount
+                                        lsString(R.string.picker_ignore_st_sub, count + otherCount)
+                                    },
+                                    onSelectionChanged = {
+                                        if (syncIgnoreAcrossDevices) {
+                                            prefs.edit()
+                                                .putLong(com.sbf.lightspeed.system.LightspeedPreferences.KEY_SAF_SCREENTIME_UPDATED_AT, System.currentTimeMillis())
+                                                .apply()
+                                            com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(this@ConsciousAirlockConfigActivity)
+                                        }
+                                    },
+                                    headerContent = {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            listOf(
+                                                false to lsString(R.string.st_ignore_scope_local),
+                                                true to lsString(R.string.st_ignore_scope_global)
+                                            ).forEach { (isGlobal, label) ->
+                                                val selected = syncIgnoreAcrossDevices == isGlobal
+                                                Box(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                        .background(
+                                                            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
+                                                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f)
+                                                        )
+                                                        .border(
+                                                            width = 0.8.dp,
+                                                            color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                                                            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+                                                            shape = RoundedCornerShape(8.dp)
+                                                        )
+                                                        .clickable { syncIgnoreAcrossDevices = isGlobal }
+                                                        .padding(vertical = 7.dp, horizontal = 8.dp),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Text(
+                                                        text = label,
+                                                        fontSize = 11.sp,
+                                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 )
                             } else {
                                 ConsciousAirlockAppPickerContent(

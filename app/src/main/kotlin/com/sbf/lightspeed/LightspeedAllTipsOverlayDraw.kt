@@ -120,7 +120,7 @@ internal fun LightspeedCruiseOverlay.drawCategoryCruiseRotatingTip(canvas: Canva
     }
 
     val ccTipIdx = ((categoryCruiseTipIndex.coerceAtLeast(0)) % CATEGORY_CRUISE_TIP_COUNT + CATEGORY_CRUISE_TIP_COUNT) % CATEGORY_CRUISE_TIP_COUNT
-    val ccTipBody = lsString(CATEGORY_CRUISE_TIP_RES_IDS[ccTipIdx]).trim()
+    val ccTipBody = resolveCategoryCruiseTip(CATEGORY_CRUISE_TIP_RES_IDS[ccTipIdx]).trim()
     if (ccTipBody.isEmpty()) {
         categoryCruiseTipHitRect.setEmpty()
         return
@@ -201,7 +201,9 @@ internal fun LightspeedCruiseOverlay.drawAllTipsGhostOverlay(canvas: Canvas) {
         AllTipsSurface.COCKPIT_HANGAR -> HANGAR_GHOST_TIP_RES_IDS
         AllTipsSurface.CATEGORY_CRUISE -> CATEGORY_CRUISE_TIP_RES_IDS
     }
-    val tips = tipResIds.map { lsString(it).trim() }.filter { it.isNotEmpty() }
+    val tips = tipResIds.map {
+        if (surface == AllTipsSurface.CATEGORY_CRUISE) resolveCategoryCruiseTip(it).trim() else lsString(it).trim()
+    }.filter { it.isNotEmpty() }
     if (tips.isEmpty()) return
 
     val titleRaw = lsString(titleResId)

@@ -81,7 +81,8 @@ fun ConsciousAirlockAppPickerDialog(
     subtitleTemplate: (Int) -> String = { count -> lsString(R.string.picker_gated_sub, count) },
     prioritizeGames: Boolean = false,
     loaderStyle: AppPickerLoaderStyle = AppPickerLoaderStyle.AIRLOCK_SEAL,
-    onSelectionChanged: ((Set<String>) -> Unit)? = null
+    onSelectionChanged: ((Set<String>) -> Unit)? = null,
+    headerContent: (@Composable () -> Unit)? = null
 ) {
     DeckDialog(onDismissRequest = onDismissRequest, scrollable = false) {
         ConsciousAirlockAppPickerContent(
@@ -108,7 +109,8 @@ fun ConsciousAirlockAppPickerContent(
     subtitleTemplate: (Int) -> String = { count -> lsString(R.string.picker_gated_sub, count) },
     prioritizeGames: Boolean = false,
     loaderStyle: AppPickerLoaderStyle = AppPickerLoaderStyle.AIRLOCK_SEAL,
-    onSelectionChanged: ((Set<String>) -> Unit)? = null
+    onSelectionChanged: ((Set<String>) -> Unit)? = null,
+    headerContent: (@Composable () -> Unit)? = null
 ) {
     val lsColors = LightspeedStyle.colors
     val view = LocalView.current
@@ -121,7 +123,7 @@ fun ConsciousAirlockAppPickerContent(
         dialogWindow?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
     }
 
-    var selectedApps by remember {
+    var selectedApps by remember(prefKey) {
         mutableStateOf(prefs.getStringSet(prefKey, emptySet<String>()) ?: emptySet<String>())
     }
     // Always locked / collapsed at startup of the popup
@@ -193,6 +195,8 @@ fun ConsciousAirlockAppPickerContent(
                     Text(subtitleTemplate(selectedApps.size), fontSize = 10.sp, color = lsColors.textSecondary)
                 }
             }
+
+            headerContent?.invoke()
 
             OutlinedTextField(
                 value = searchQuery,

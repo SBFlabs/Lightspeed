@@ -262,16 +262,27 @@ fun HudAstrogationAirlockSection(
                 }
 
                 if (eyeRestEnabled) {
-                    DeckSlider(
+                    DeckSignatureSliderRow(
+                        title = lsString(R.string.eyerest_title),
+                        sliderKey = LightspeedPreferences.KEY_EYE_REST_INTERVAL_MIN,
                         value = eyeRestInterval,
+                        valueDisplayText = "${eyeRestInterval.toInt()} min",
+                        currentValueForDialog = "${eyeRestInterval.toInt()}",
+                        defaultValueDisplay = "20",
                         valueRange = 10f..60f,
+                        steps = 49,
+                        precisionStep = 1f,
                         onValueChange = {
-                            val intVal = it.roundToInt()
+                            val intVal = it.roundToInt().coerceIn(10, 60)
                             eyeRestInterval = intVal.toFloat()
                             prefs.edit().putInt(LightspeedPreferences.KEY_EYE_REST_INTERVAL_MIN, intVal).apply()
                             LightspeedEyeRestMonitor.onIntervalChanged(context, intVal)
                         },
-                        modifier = Modifier.height(24.dp)
+                        onResetToDefault = {
+                            eyeRestInterval = 20f
+                            prefs.edit().putInt(LightspeedPreferences.KEY_EYE_REST_INTERVAL_MIN, 20).apply()
+                            LightspeedEyeRestMonitor.onIntervalChanged(context, 20)
+                        }
                     )
                 }
             }

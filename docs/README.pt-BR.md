@@ -10,7 +10,7 @@
 
 ![100% Offline](https://img.shields.io/badge/100%25_Offline-Sem_Permiss%C3%A3o_de_Internet-10B981?style=flat-square)
 ![Zero Telemetria](https://img.shields.io/badge/Zero_Telemetria-Sem_An%C3%BAncios_ou_Rastreadores-0EA5E9?style=flat-square)
-![Android 8.0 a 16](https://img.shields.io/badge/Android-8.0%E2%80%9316-3DDC84?style=flat-square&logo=android&logoColor=white)
+![Android 8.0 a 17](https://img.shields.io/badge/Android-8.0%E2%80%9317-3DDC84?style=flat-square&logo=android&logoColor=white)
 ![Código Disponível](https://img.shields.io/badge/C%C3%B3digo_Dispon%C3%ADvel-N%C3%A3o_Comercial-6366F1?style=flat-square)
 
 </div>
@@ -341,7 +341,7 @@ O **Cofre de Configurações** contém os controles de backup, exportação e re
 
 Os **Laboratórios Experimentais** contêm recursos que vêm **desativados por padrão** e devem ser usados a critério do próprio usuário.
 
-Isso inclui recursos experimentais como **Prévias de Automação do Trackpad Cibernético**, a **Cápsula Orbital**, o **Remapeamento do Botão de Energia** e o **Cronograma de Resfriamento do Núcleo**. (O **Sonic Deck**, o **Vista Deck** e a **Eclusa de Astrogação** agora têm acordeões dedicados na aba **HUD Strip**.)
+Isso inclui recursos experimentais como **Prévias de Automação do Trackpad Cibernético**, a **Cápsula Orbital**, o **Remapeamento do Botão de Energia** e o **Cronograma de Resfriamento do Núcleo**. (O **Search Hub**, o **Sonic Deck**, o **Vista Deck** e a **Eclusa de Astrogação** agora são ferramentas completas, e a **Sincronia SAF Multidispositivo (Beta)** fica no **Config Vault**.)
 
 A **Baía de Reabastecimento** é uma tela de dock de carregamento funcional, pensada para mostrar a velocidade de carregamento e, ao mesmo tempo, dar a você um espaço dedicado para seus widgets favoritos. Ela também exibe o relógio e oferece duas orientações de widgets, cada uma com sua própria disposição. Pode ser especialmente útil como tela de carregamento aberta manualmente — por exemplo, mostrando a velocidade de carregamento junto de um calendário e widgets de tarefas.
 
@@ -602,7 +602,7 @@ O projeto continua passando por ciclos regulares de refatoração à medida que 
 **Frota Principal de Testes** (testes diários em aparelhos reais a cada atualização):
 
 - **Infinix Note 50s 5G+ (Global)** — uma fabricante chinesa de linha intermediária altamente modificada, com gerenciamento de bateria agressivo. Dimensity 7300 Ultimate, 8 GB de RAM, Android 16.
-- **Samsung Galaxy A24** — um aparelho intermediário com One UI 8.5. Helio G99, 6 GB de RAM, Android 16.
+- **Samsung Galaxy A24** — um aparelho intermediário com One UI 9. Helio G99, 6 GB de RAM, Android 17.
 - **Lenovo Tab One (também conhecido como Lenovo Tab K9)** — um tablet de entrada, quase stock. Helio G85, 4 GB de RAM, Android 15.
 - **TCL NXTPAPER 11 Plus** — um tablet econômico ou de linha intermediária básica, quase stock. Helio G100, 8 GB de RAM, Android 15.
 
@@ -638,7 +638,7 @@ Sugestões de recursos serão catalogadas no backlog de desenvolvimento para imp
 
 A grande maioria do Lightspeed é e continuará sendo gratuita para sempre. A navegação principal por gestos, a abertura de apps, os defletores, os overrides de sistema e a confiabilidade dos backups não têm nenhum paywall.
 
-O nível **Lightspeed Infinity** é um desbloqueio único de **US$ 1,99** no [Buy Me a Coffee](https://buymeacoffee.com/sbflabs/e/579114) (que também aceita **Google Pay**), pensado como um incentivo voluntário de agradecimento aos apoiadores. Funciona por meio de uma **chave offline sem servidor**: sem contas, sem servidores e sem verificações de rede. Apoiadores do Buy Me a Coffee também recebem um código gratuito do Google Play se/quando o Lightspeed for lançado lá. Cada dólar ajuda muito no desenvolvimento, na manutenção e no suporte da comunidade no **GitHub & XDA Forums** (além de Reddit & YouTube) — ao mesmo tempo em que desbloqueia vantagens cosméticas, temas de cockpit exclusivos, colimadores de mira personalizados e Conjuntos de Engrenagens do Cockpit ilimitados (usuários gratuitos têm 2; 3 dos 13 temas ópticos são gratuitos e os outros 10 exigem o Infinity). Se o Lightspeed ajuda no seu fluxo de trabalho, dar uma estrela no repositório e compartilhar/votar nas publicações originais no XDA, Reddit ou YouTube ajuda tanto quanto.
+O nível **Lightspeed Infinity** é um desbloqueio único vitalício de **US$ 5** no [Buy Me a Coffee](https://buymeacoffee.com/sbflabs/e/579114) (que também aceita **Google Pay**), pensado como um incentivo voluntário de agradecimento aos apoiadores. Funciona por meio de uma **chave offline sem servidor**: sem contas, sem servidores e sem verificações de rede. Apoiadores do Buy Me a Coffee também recebem um código gratuito do Google Play se/quando o Lightspeed for lançado lá. Cada dólar ajuda muito no desenvolvimento, na manutenção e no suporte da comunidade no **GitHub & XDA Forums** (além de Reddit & YouTube) — ao mesmo tempo em que desbloqueia vantagens cosméticas, temas de cockpit exclusivos, colimadores de mira personalizados, Sincronia SAF ao Vivo e Conjuntos de Engrenagens do Cockpit ilimitados (usuários gratuitos têm 2; 3 dos 13 temas ópticos são gratuitos e os outros 10 exigem o Infinity; inclui teste offline de 7 dias). Se o Lightspeed ajuda no seu fluxo de trabalho, dar uma estrela no repositório e compartilhar/votar nas publicações originais no XDA, Reddit ou YouTube ajuda tanto quanto.
 
 ---
 

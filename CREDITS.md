@@ -1,31 +1,43 @@
 # Credits & Third-Party Notices
 
-### Genesis & Core Inspirations
-Lightspeed was built out of deep appreciation for the Android power-user community. While all application logic and Kotlin components were written independently, two specific projects served as the primary prompt and architectural catalyst that pushed me to create this app:
+### Ethos & Core Inspirations
+Lightspeed is an offline, zero-telemetry Kotlin & Jetpack Compose workspace engineered by **SBF Labs** out of deep appreciation for the independent Android power-user and FOSS community.
 
-* **Recents (by tymwitko):** Conceptual inspiration for the *launcher-agnostic* workspace paradigm—allowing Lightspeed to function as a daily launcher without replacing Android's default system launcher (100% independent clean-room Kotlin implementation; zero source code shared).
-* **LaunchTime:** Conceptual inspiration for the categorized app drawer layout (100% independent clean-room Kotlin implementation; zero source code shared).
-
-Together, **Recents** and **LaunchTime** provided the initial spark and blueprint that prompted me to start building Lightspeed.
+* **Genesis & Workflow Inspirations:** Clean-room conceptual inspirations include **Recents (by tymwitko)** (launcher-agnostic daily workspace), **LaunchTime** (structured categorized app drawer), **Droid Labs** (live HUD media & download telemetry), **Fluid Navigation Gestures / Edge Gestures / One Hand Control** (multi-step and hold edge gestures), **MacroDroid / Shortcut Maker / SystemUI Tuner**, and **32steps** (granular volume stepping).
+* **Shipping in Public:** Independent builders like **Hari Prabhu (`@hariprabhu1008`)** and long-standing cornerstones like **MiXplorer** proved that Android utilities can remain extraordinarily capable while respecting user sovereignty and transparency.
 
 ---
 
-### Mechanical & Feature Inspirations
-Additional specialized mechanics and tactile workflows were shaped by exceptional utilities across the ecosystem:
+### Community Inspirations & Standalone Picks
+Only need one dedicated tool rather than a full workspace? Explore these single-purpose projects across the ecosystem:
 
-* **Droid Labs:** Direct inspiration for media playback tracking and live download progress indicators in the HUD strip.
-* **Fluid Navigation Gestures, Edge Gestures & One Hand Control:** The inspiration for gesture maneuvers: simple gestures, two-step gestures, rebound gestures, and gestures with the hold modifier.
-* **Key Mapper, MacroDroid, Shortcut Maker, SystemUI Tuner & Tap, Tap:** The direct inspiration for Hull & Ship Maneuvers, System Overrides, and the Action Selection Menu.
-* **Volume++ & 32steps:** The direct inspiration for the Sound Hub and granular audio stream controls.
+#### Search & Browsers
+* **Quick Search** ([GitHub](https://github.com/teja2495/quick-search) · [F-Droid](https://f-droid.org/packages/com.tk.quicksearch/) · [Play Store](https://play.google.com/store/apps/details?id=com.tk.quicksearch)): Fast, distraction-free universal search utility.
+* **WebLibre** ([GitHub](https://github.com/FaFre/WebLibre) · [F-Droid](https://f-droid.org/packages/eu.weblibre.gecko/) · [Play Store](https://play.google.com/store/apps/details?id=eu.weblibre.gecko)): Privacy-focused Gecko browser.
+* **Brave** ([GitHub](https://github.com/brave/brave-browser) · [Play Store](https://play.google.com/store/apps/details?id=com.brave.browser)): Chromium browser (disable AI/Crypto and set Shields to Strict; pairs well with InviZible Pro).
+
+#### Privacy, Security & Debloating
+* **Canta** ([GitHub](https://github.com/samolego/Canta) · [F-Droid](https://f-droid.org/packages/io.github.samolego.canta/) · [Play Store](https://play.google.com/store/apps/details?id=io.github.samolego.canta)): Safe Shizuku-powered app debloater.
+* **Droynis** ([GitHub](https://github.com/capitan0n/droynis) · [F-Droid](https://f-droid.org/packages/io.github.capitan0n.droynis/)): Read-only offline device security checks.
+* **InviZible Pro** ([GitHub](https://github.com/Gedsh/InviZible) · [F-Droid](https://f-droid.org/packages/pan.alexander.tordnscrypt.stable/) · [Play Store](https://play.google.com/store/apps/details?id=pan.alexander.tordnscrypt.stable)): Privacy, firewall, and network sovereignty toolkit.
+* **Privamatic** ([GitHub](https://github.com/techtrest/privamatic) · [F-Droid](https://f-droid.org/packages/com.techtrest.privamatic/)): Offline permission and app-hygiene visibility.
+
+#### Audio & Routing
+* **Android Realtime Voice Isolation** ([GitHub](https://github.com/sk2andy/android-realtime-voice-isolation)): On-device neural voice isolation.
+* **SplitAudio** ([GitHub](https://github.com/monarchsofchaos004-gif/splitaudio)): Per-app audio routing utility.
+* **Volume++** ([GitHub](https://github.com/noel-digital-fan/volume_plus_plus)): Granular audio stream and volume controls.
+
+#### Tools & System Control
+* **Essentials** ([GitHub](https://github.com/sameerasw/essentials) · [Overcast](https://play.google.com/store/apps/details?id=com.sameerasw.overcast) · [Essential WatchFace](https://play.google.com/store/apps/details?id=com.sameerasw.essentials.watchface)): Clean, focused everyday Android utility suite.
+* **Key Mapper** ([GitHub](https://github.com/keymapperorg/KeyMapper) · [F-Droid](https://f-droid.org/packages/io.github.sds100.keymapper/) · [Play Store](https://play.google.com/store/apps/details?id=io.github.sds100.keymapper)): Hardware-button and key-remapping toolkit.
+* **MiXplorer** ([Website](https://mixplorer.com/) · [Play Store Silver](https://play.google.com/store/apps/details?id=com.mixplorer.silver)): Full-featured local file manager.
 
 ---
 
-### Community Ethos & Shipping in Public
-While *Recents* and *LaunchTime* pushed me to create the app, seeing projects like **Shizuku+** and builders like **Hari Prabhu (`@hariprabhu1008`)** openly building, experimenting, and refining Android utilities in public with AI gave me the direct confidence, blueprint, and practical lessons to take the project across the finish line and release it publicly.
-
-Furthermore, independent cornerstones like **InviZible Pro**, **MiXplorer**, **Obtainium** (and community forks like **ObtainX**), alongside the foundational work of **Shizuku** and its dedicated privileged manager forks like **Shevery** and **Stellar**, proved that Android utility software can be extraordinarily powerful, deeply respectful of user sovereignty, and built without compromising on transparency.
-
-Seeing developers dedicate that level of craft, independence, and open collaboration to the ecosystem inspired me to up the ante for my own daily setup—and to release Lightspeed back to the community in that exact same spirit.
+### Shizuku Ecosystem
+* **Shizuku API** ([GitHub](https://github.com/RikkaApps/Shizuku)): Foundational privileged local API (MIT).
+* **Minimal** — [Porter](https://github.com/d4rken-org/porter): Clean, minimal community-maintained Shizuku manager.
+* **Feature-Rich & Built-in Shell** — [Shevery](https://github.com/HmnDev-Tech/shevery), [Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next): Community-maintained Shizuku managers with a built-in shell and extended tools.
 
 ---
 

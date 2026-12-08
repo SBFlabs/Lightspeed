@@ -10,7 +10,7 @@
 
 ![100% Offline](https://img.shields.io/badge/100%25_Offline-Zero_Internet_Permission-10B981?style=flat-square)
 ![Zero Telemetry](https://img.shields.io/badge/Zero_Telemetry-No_Ads_or_Trackers-0EA5E9?style=flat-square)
-![Android 8.0 to 16](https://img.shields.io/badge/Android-8.0%E2%80%9316-3DDC84?style=flat-square&logo=android&logoColor=white)
+![Android 8.0 to 17](https://img.shields.io/badge/Android-8.0%E2%80%9317-3DDC84?style=flat-square&logo=android&logoColor=white)
 ![Source Available](https://img.shields.io/badge/Source_Available-Non--Commercial-6366F1?style=flat-square)
 
 </div>
@@ -345,7 +345,7 @@ Tapping the value box itself restores that setting to its default value.
 
 **Experimental Labs** contains features that are **disabled by default** and should be used at the user's own discretion.
 
-This includes experimental features such as **Cybernetic Trackpad Automation Previews**, **Orbital Capsule**, **Power Button Remapping**, and **Core Cooling Schedule**. (**Sonic Deck**, **Vista Deck**, and **Astrogation Airlock** have graduated into first-class accordions on the **HUD Strip** tab.)
+This includes experimental features such as **Cybernetic Trackpad Automation Previews**, **Orbital Capsule**, **Power Button Remapping**, and **Core Cooling Schedule**. (**Search Hub**, **Sonic Deck**, **Vista Deck**, and **Astrogation Airlock** have graduated into first-class tools, and **Multi-Device Live SAF Sync (Beta)** lives in **Config Vault**.)
 
 The **Refueling Bay** is a functional charging-dock screen designed to show charging speed while giving you a dedicated space for your favorite widgets. It also displays the clock and supports two widget orientations, each with its own widget arrangement. It can be particularly useful as a manually launched charging display—for example, showing charging speed alongside a calendar and task widgets.
 
@@ -606,7 +606,7 @@ The project continues to go through regular refactoring cycles as features are a
 **Primary Test Fleet** (daily real-device testing across updates):
 
 - **Infinix Note 50s 5G+ (Global)** — a highly modified mid-range Chinese OEM with aggressive battery management. Dimensity 7300 Ultimate, 8 GB RAM, Android 16.
-- **Samsung Galaxy A24** — a mid-range device running One UI 8.5. Helio G99, 6 GB RAM, Android 16.
+- **Samsung Galaxy A24** — a mid-range device running One UI 9. Helio G99, 6 GB RAM, Android 17.
 - **Lenovo Tab One (aka Lenovo Tab K9)** — an entry-level, near-stock OEM tablet. Helio G85, 4 GB RAM, Android 15.
 - **TCL NXTPAPER 11 Plus** — a budget or low-midrange, near-stock OEM tablet. Helio G100, 8 GB RAM, Android 15.
 
@@ -642,7 +642,7 @@ Feature suggestions will be cataloged into the development backlog for future mi
 
 The vast majority of Lightspeed is and will remain free forever. Core gesture navigation, app launching, deflectors, system overrides, and backup reliability have zero paywalls.
 
-The **Lightspeed Infinity** tier is a **$1.99** one-time unlock on [Buy Me a Coffee](https://buymeacoffee.com/sbflabs/e/579114) (which also supports **Google Pay**) designed as a voluntary thank-you incentive for supporters. It works through a **Server-free offline key**: no accounts, no servers, and no network checks. Buy Me a Coffee supporters also receive a free Google Play code if/when Lightspeed launches there. Every dollar goes a long way toward development, maintenance, and **GitHub & XDA Forums** (plus Reddit & YouTube) community support—while unlocking cosmetic perks, signature cockpit themes, custom reticle collimators, and unlimited Cockpit Gear sets (free users get 2; 3 of the 13 optical themes are free, the other 10 require Infinity). If Lightspeed helps your workflow, starring the repo and sharing/upvoting the original posts on XDA, Reddit, or YouTube helps just as much.
+The **Lightspeed Infinity** tier is a **$5** one-time lifetime unlock on [Buy Me a Coffee](https://buymeacoffee.com/sbflabs/e/579114) (which also supports **Google Pay**) designed as a voluntary thank-you incentive for supporters. It works through a **Server-free offline key**: no accounts, no servers, and no network checks. Buy Me a Coffee supporters also receive a free Google Play code if/when Lightspeed launches there. Every dollar goes a long way toward development, maintenance, and **GitHub & XDA Forums** (plus Reddit & YouTube) community support—while unlocking cosmetic perks, signature cockpit themes, custom reticle collimators, Multi-Device Live SAF Sync, and unlimited Cockpit Gear sets (free users get 2; 3 of the 13 optical themes are free, the other 10 require Infinity; includes a 7-day offline trial). If Lightspeed helps your workflow, starring the repo and sharing/upvoting the original posts on XDA, Reddit, or YouTube helps just as much.
 
 ---
 

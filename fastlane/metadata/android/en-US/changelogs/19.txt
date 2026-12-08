@@ -1,0 +1,7 @@
+🔍 v1.6.0 — Horizon Search & Sync Continuum
+
+• Offline Search Hub with 46 built-in engines, rotary wheel, and Agenda/Tasks/Notes tabs.
+• Customizable Top/Bottom Category Cruise overscroll shortcuts (default Top = Search Hub, Bottom = Central Command).
+• Multi-Device Live SAF Sync (Beta) with conflict-safe merges, 7-day Infinity trial & offline weather.
+• Culprit Hunter Old Apps tab, true app sizes, and honest Net/LAN firewall controls.
+• Live Horizon media progress, Vista 144Hz XOS fix, and overlay/API 26–28+ polish.

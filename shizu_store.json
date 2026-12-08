@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "app_name": "Lightspeed",
+  "package_name": "com.sbf.lightspeed",
+  "min_sdk": 26,
+  "target_sdk": 36,
+  "short_description": "Offline meta-launcher & Android control layer: Search Hub, Category Cruise HUD, gestures, trackpad & optional Shizuku.",
+  "detailed_description": "Lightspeed is a free, ad-free, offline-only Android meta-launcher and system control layer declaring zero INTERNET permission and working alongside your existing home launcher (Android 8.0–17).\n\n**Key features (v1.6.0):**\n- **Offline Search Hub & Rotary Wheel:** Configurable Category Cruise top/bottom overscroll entry, 3-tier offline Weather & Date header, Agenda, Tasks & Notes dashboard, 46-engine offline search catalog, and 2-axis haptic rotary wheel.\n- **Multi-Device Live Sync (SAF):** Bounded-timeout Storage Access Framework sync across devices for Actions, Notes, Scratchpad, and Screen Time logs.\n- **Culprit Hunter & Privacy Controls:** Old Apps hygiene tab (Low SDK, Stale, Dormant), real app storage sizes, App Privacy telemetry, and Shizuku-powered Net (Android 12+) & LAN (Android 17+) firewall toggles.\n- **Synthetic Gravity & Deflectors:** Edge deflectors, Sensor Area, Horizon Rail beacons, Cockpit Hangar gear sets, Cybernetic Trackpad, Sonic Deck, and Vista Deck.\n- **Accessibility-first, Shizuku-optional:** Core overlay, Search Hub, and launcher features work via Accessibility alone; optional Shizuku unlocks elevated System Overrides, Firewall, and Task Hunter actions.\n\n**Security & Verification:** Every official release is signed by SBF Labs with published SHA-256 checksums. See [SECURITY.md](https://github.com/SBFlabs/Lightspeed/blob/master/SECURITY.md).",
+  "developer_message": "Built for fast, private, offline-first Android control without giving up your favorite home launcher.",
+  "icon_url": "https://raw.githubusercontent.com/SBFlabs/Lightspeed/master/fastlane/metadata/android/en-US/images/icon.png",
+  "banner_url": "https://raw.githubusercontent.com/SBFlabs/Lightspeed/assets/v1.6.0-whats-new.png",
+  "screenshots": [
+    "https://raw.githubusercontent.com/SBFlabs/Lightspeed/assets/v1.6.0-whats-new.png",
+    "https://raw.githubusercontent.com/SBFlabs/Lightspeed/master/fastlane/metadata/android/en-US/images/phoneScreenshots/01_Category_Cruise_1st_jump.jpg",
+    "https://raw.githubusercontent.com/SBFlabs/Lightspeed/master/fastlane/metadata/android/en-US/images/phoneScreenshots/02_Category_Cruise_2nd_jump.jpg",
+    "https://raw.githubusercontent.com/SBFlabs/Lightspeed/master/fastlane/metadata/android/en-US/images/phoneScreenshots/03_Category_Cruise_app_launching.jpg",
+    "https://raw.githubusercontent.com/SBFlabs/Lightspeed/master/fastlane/metadata/android/en-US/images/phoneScreenshots/04_Cockpit_Gear_Sets.jpg",
+    "https://raw.githubusercontent.com/SBFlabs/Lightspeed/master/fastlane/metadata/android/en-US/images/phoneScreenshots/05_Cockpit_Hangar_main.jpg",
+    "https://raw.githubusercontent.com/SBFlabs/Lightspeed/master/fastlane/metadata/android/en-US/images/phoneScreenshots/06_Cockpit_Hangar_edit_item.jpg",
+    "https://raw.githubusercontent.com/SBFlabs/Lightspeed/master/fastlane/metadata/android/en-US/images/phoneScreenshots/07_Central_Command_HUD_STRIP.jpg",
+    "https://raw.githubusercontent.com/SBFlabs/Lightspeed/master/fastlane/metadata/android/en-US/images/phoneScreenshots/08_Central_Command_lang.jpg",
+    "https://raw.githubusercontent.com/SBFlabs/Lightspeed/master/fastlane/metadata/android/en-US/images/phoneScreenshots/09_Flight_Control_Deck_main.jpg",
+    "https://raw.githubusercontent.com/SBFlabs/Lightspeed/master/fastlane/metadata/android/en-US/images/phoneScreenshots/10_Flight_Control_Deck_theme.jpg",
+    "https://raw.githubusercontent.com/SBFlabs/Lightspeed/master/fastlane/metadata/android/en-US/images/phoneScreenshots/11_Perimeter_watch.jpg",
+    "https://raw.githubusercontent.com/SBFlabs/Lightspeed/master/fastlane/metadata/android/en-US/images/phoneScreenshots/12_Battery_exemption_control.jpg"
+  ],
+  "app_website": "https://github.com/SBFlabs/Lightspeed",
+  "repo_url": "https://github.com/SBFlabs/Lightspeed",
+  "has_ads": false,
+  "category": "Launcher",
+  "tags": [
+    "launcher",
+    "gestures",
+    "overlay",
+    "offline",
+    "accessibility",
+    "shizuku",
+    "privacy",
+    "firewall",
+    "search"
+  ],
+  "license": "Source-Available",
+  "requires_shizuku": false,
+  "open_source": false,
+  "donate_url": "https://buymeacoffee.com/sbflabs/e/579114",
+  "locales": {
+    "ar": {
+      "short_description": "مُشغِّل تطبيقات متقدّم، وطبقة تحكّم بنظام أندرويد بدون إذن إنترنت، مع مركز البحث وShizuku الاختياري.",
+      "detailed_description": "Lightspeed هو مُشغِّل إضافي وطبقة تحكّم متكاملة لنظام أندرويد، خالٍ من الإعلانات والتتبّع وبدون إذن INTERNET، ويعمل جنبًا إلى جنب مع واجهتك الحالية (أندرويد 8.0 إلى 17).\n\n**أبرز المزايا (v1.6.0):**\n- **مركز البحث بدون إنترنت والعجلة الدوّارة:** دخول عبر التمرير الزائد في Category Cruise، رأس الطقس والتاريخ من 3 مستويات بدون إنترنت، لوحة الأجندة والمهام والملاحظات، ودليل بحث يضم 46 محرّكًا.\n- **المزامنة الحية بين الأجهزة (SAF):** مزامنة محمية بمهلة زمنية للمهام والملاحظات والمسودات وسجلات وقت الشاشة عبر مجلدك المحلي أو مزوّد التخزين.\n- **صياد الأعطال وخصوصية التطبيقات:** تبويب التطبيقات القديمة (Low SDK، Stale، Dormant)، قياس الحجم الفعلي، وجدار حماية Net (أندرويد 12+) وLAN (أندرويد 17+) عبر Shizuku.\n- **الجاذبية الاصطناعية والمصدّات:** مصدّات الحواف، منطقة الاستشعار، منارات Horizon Rail، ومجموعات Cockpit Hangar، ولوحة التتبع السيبرانية، وSonic/Vista Deck.",
+      "developer_message": "صُمّم ليمنحك تحكّمًا سريعًا وخصوصية كاملة على أندرويد دون التخلّي عن واجهة جهازك المفضّلة."
+    },
+    "es": {
+      "short_description": "Metalauncher offline con gestos, Category Cruise HUD, Search Hub, trackpad y control del sistema con Shizuku opcional.",
+      "detailed_description": "Lightspeed es un metalauncher y capa de control para Android gratuito, sin anuncios ni telemetría y sin permiso INTERNET, que funciona junto a tu launcher habitual (Android 8.0–17).\n\n**Novedades clave (v1.6.0):**\n- **Search Hub offline y rueda háptica:** Acceso por sobredesplazamiento en Category Cruise, cabecera de clima y fecha en 3 niveles sin conexión, panel de Agenda, Tareas y Notas, y catálogo offline de 46 motores.\n- **Sincronización multidispositivo (SAF):** Sincronización acotada mediante Storage Access Framework para Acciones, Notas, Borrador y Tiempo de Pantalla.\n- **Culprit Hunter y privacidad:** Pestaña de apps antiguas (Low SDK, Stale, Dormant), tamaño real de las apps y cortafuegos Net (Android 12+) y LAN (Android 17+) vía Shizuku.\n- **Gravedad sintética y deflectores:** Deflectores laterales, Área de sensores, Horizon Rail, conjuntos de Cockpit Hangar, Trackpad cibernético, Sonic Deck y Vista Deck.",
+      "developer_message": "Diseñado para darte un control rápido, privado y sin conexión en Android sin renunciar a tu launcher favorito."
+    },
+    "pt-BR": {
+      "short_description": "Meta-launcher offline por gestos, Category Cruise HUD, Search Hub, trackpad e controle do sistema com Shizuku opcional.",
+      "detailed_description": "O Lightspeed é um meta-launcher e camada de controle para Android gratuito, sem anúncios, sem telemetria e sem permissão INTERNET, funcionando junto ao seu launcher atual (Android 8.0–17).\n\n**Destaques (v1.6.0):**\n- **Search Hub offline e roda tátil:** Entrada por sobredeslizamento no Category Cruise, cabeçalho offline de clima e data em 3 níveis, painel de Agenda, Tarefas e Notas, e catálogo offline com 46 mecanismos.\n- **Sincronização multidispositivo (SAF):** Sincronização com tempo limitado via Storage Access Framework para Ações, Notas, Rascunho e Tempo de Tela.\n- **Culprit Hunter e privacidade:** Aba de apps antigos (Low SDK, Stale, Dormant), tamanho real dos apps e firewall Net (Android 12+) e LAN (Android 17+) com Shizuku.\n- **Gravidade sintética e defletores:** Defletores de borda, Área de sensores, Horizon Rail, conjuntos do Cockpit Hangar, Trackpad cibernético, Sonic Deck e Vista Deck.",
+      "developer_message": "Criado para oferecer controle rápido, privado e offline no Android sem abrir mão do seu launcher favorito."
+    }
+  },
+  "developer": {
+    "name": "SBF Labs",
+    "username": "SBFlabs",
+    "account_url": "https://github.com/SBFlabs",
+    "website": "https://github.com/SBFlabs/Lightspeed",
+    "socials": {
+      "github": "https://github.com/SBFlabs",
+      "youtube": "https://www.youtube.com/@SBFlabs"
+    }
+  }
+}

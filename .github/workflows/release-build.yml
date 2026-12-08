@@ -1,0 +1,114 @@
+name: Release Build & Attestation
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      verify_only:
+        description: 'Run unit tests & compliance audits without failing if signing secrets are unconfigured'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  id-token: write
+  attestations: write
+
+jobs:
+  verify-and-build:
+    name: Audit, Test, Sign & Attest
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Set up Android SDK & NDK
+        run: |
+          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.14206865" "cmake;3.22.1"
+
+      - name: Run static security, privacy & regression audits
+        run: |
+          bash scripts/audit_privacy_offline.sh
+          bash scripts/audit_security_and_licensing.sh
+          bash scripts/check_theme.sh
+          bash scripts/audit_ui_colors.sh
+          bash scripts/audit_ui_hygiene.sh
+          bash scripts/audit_config_vault_backup.sh
+          bash scripts/check_nightly_compliance.sh
+          python3 scripts/audit_regressions.py
+
+      - name: Run unit tests & debug lint
+        run: ./gradlew testDebugUnitTest lintDebug --no-daemon
+
+      - name: Check signing secrets availability
+        id: secrets_check
+        env:
+          HAS_KEYSTORE: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' && secrets.RELEASE_STORE_PASSWORD != '' && secrets.RELEASE_KEY_ALIAS != '' && secrets.RELEASE_KEY_PASSWORD != '' }}
+        run: |
+          if [ "$HAS_KEYSTORE" = "true" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            if [ "${{ inputs.verify_only }}" != "true" ] && [ "${{ github.event_name }}" != "workflow_dispatch" ]; then
+              echo "::error::Missing RELEASE_KEYSTORE_BASE64 / RELEASE_STORE_PASSWORD / RELEASE_KEY_ALIAS / RELEASE_KEY_PASSWORD secrets."
+              exit 1
+            fi
+            echo "::notice::Release signing secrets not configured yet; skipping signed APK build & provenance attestation."
+          fi
+
+      - name: Materialize temporary release keystore
+        if: steps.secrets_check.outputs.ready == 'true'
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          KEYSTORE_PATH="${RUNNER_TEMP}/lightspeed-release.jks"
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          cat > keystore.properties <<EOF
+          storeFile=$KEYSTORE_PATH
+          storePassword=$RELEASE_STORE_PASSWORD
+          keyAlias=$RELEASE_KEY_ALIAS
+          keyPassword=$RELEASE_KEY_PASSWORD
+          EOF
+
+      - name: Build signed release APKs & compute SHA-256
+        if: steps.secrets_check.outputs.ready == 'true'
+        run: |
+          ./gradlew assembleRelease --no-daemon
+          sha256sum app/build/outputs/apk/release/*.apk | tee "${RUNNER_TEMP}/SHA256SUMS.txt"
+
+      - name: Scrub temporary signing material
+        if: always()
+        run: rm -f keystore.properties "${RUNNER_TEMP}/lightspeed-release.jks"
+
+      - name: Attest build provenance for release APKs
+        if: steps.secrets_check.outputs.ready == 'true'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: 'app/build/outputs/apk/release/*.apk'
+
+      - name: Upload release APKs & checksums artifact
+        if: steps.secrets_check.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: lightspeed-release-apks
+          path: |
+            app/build/outputs/apk/release/app-arm64-v8a-release.apk
+            app/build/outputs/apk/release/app-armeabi-v7a-release.apk
+            app/build/outputs/apk/release/app-universal-release.apk
+            ${{ runner.temp }}/SHA256SUMS.txt
+          if-no-files-found: error

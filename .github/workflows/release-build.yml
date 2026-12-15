@@ -39,15 +39,7 @@ jobs:
           "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.14206865" "cmake;3.22.1"
 
       - name: Run static security, privacy & regression audits
-        run: |
-          bash scripts/audit_privacy_offline.sh
-          bash scripts/audit_security_and_licensing.sh
-          bash scripts/check_theme.sh
-          bash scripts/audit_ui_colors.sh
-          bash scripts/audit_ui_hygiene.sh
-          bash scripts/audit_config_vault_backup.sh
-          bash scripts/check_nightly_compliance.sh
-          python3 scripts/audit_regressions.py
+        run: bash scripts/pre_release_check.sh
 
       - name: Run unit tests & debug lint
         run: ./gradlew testDebugUnitTest lintDebug --no-daemon

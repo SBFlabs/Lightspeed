@@ -19,6 +19,7 @@ from pathlib import Path
 ROOT_DIR = Path(__file__).resolve().parent.parent
 APP_SRC = ROOT_DIR / "app" / "src" / "main" / "kotlin"
 BACKUP_ENGINE_FILE = APP_SRC / "com" / "sbf" / "lightspeed" / "system" / "LightspeedBackupEngine.kt"
+DOMAIN_CLASSIFIER_FILE = APP_SRC / "com" / "sbf" / "lightspeed" / "system" / "ConfigVaultDomainClassifier.kt"
 
 # 1. Explicit Security Blacklist (MUST NEVER be exported to Config Vault)
 SECURITY_BLACKLIST = {
@@ -217,6 +218,36 @@ def main() -> int:
         re.compile(r"^manual_icon_overrides$"),
     ]
 
+    if not DOMAIN_CLASSIFIER_FILE.exists():
+        print(f"❌ ERROR: ConfigVaultDomainClassifier.kt not found at {DOMAIN_CLASSIFIER_FILE}", file=sys.stderr)
+        return 1
+
+    classifier_source = DOMAIN_CLASSIFIER_FILE.read_text(encoding="utf-8")
+    exact_domain_keys = set(re.findall(r'"([^"]+)"\s+to\s+VaultSyncDomain\.[A-Z_]+', classifier_source.split("PREFIX_RULES")[0]))
+    prefix_domain_rules = re.findall(r'"([^"]+)"\s+to\s+VaultSyncDomain\.[A-Z_]+', classifier_source.split("PREFIX_RULES")[1])
+
+    real_pref_prefixes = (
+        "pref_", "key_", "gear_", "cockpit_", "folder_apps_", "widget_",
+        "stack_widget_", "custom_icon_list_", "refueling_", "last_active_",
+        "manual_icon_", "split_with_", "sys_override_", "search_",
+    )
+
+    isolated_non_default_pref_keys = {
+        "grace_", "opens24h_",
+        "temp", "cond", "city", "cloudy", "tier", "provider", "ts", "details_json",
+    }
+
+    def is_real_default_pref_key(k: str) -> bool:
+        if "$" in k or k in isolated_non_default_pref_keys:
+            return False
+        return k in value_to_consts or k.startswith(real_pref_prefixes)
+
+    def is_classified_sync_key(k: str) -> bool:
+        if k in exact_domain_keys:
+            return True
+        return any(k.startswith(pref) for pref in prefix_domain_rules)
+
+    unclassified_keys = []
     for key, source_file in discovered_keys.items():
         if key in SECURITY_BLACKLIST:
             security_excluded += 1
@@ -231,6 +262,8 @@ def main() -> int:
             continue
 
         backed_up_keys += 1
+        if is_real_default_pref_key(key) and not is_classified_sync_key(key):
+            unclassified_keys.append((key, source_file))
 
     print(f"✓ Total distinct SharedPreferences keys audited: {total_keys}")
     print(f"✓ Security Blacklist keys strictly isolated: {security_excluded}")
@@ -243,6 +276,13 @@ def main() -> int:
             print(f"  Key: {k} in {src}")
         return 1
 
+    if unclassified_keys:
+        print("\n❌ FAILED: Found persistent Config Vault keys missing an explicit VaultSyncDomain in ConfigVaultDomainClassifier.kt:")
+        for k, src in sorted(unclassified_keys)[:30]:
+            print(f"  Key: {k} in {src}")
+        return 1
+
+    print("✓ PASS: 100% of persistent keys are deterministically classified in ConfigVaultDomainClassifier!")
     print("✓ PASS: 100% of user settings, custom lists, and widget configs are backed up in Config Vault!")
     return 0
 

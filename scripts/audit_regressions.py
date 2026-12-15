@@ -41,7 +41,10 @@ BANNED_COPY_XML_RE = re.compile(
     re.IGNORECASE,
 )
 BANNED_AI_SLOP_XML_RE = re.compile(
-    r"\b(?:vertical\s+history|seamless|delve|reimagined|paramount|unleash)\b",
+    r"\b(?:ordnance|daemon|heuristic|payload|serialize|desync|instantiate|"
+    r"initialization|initializing|acknowledge|commence|terminate|utilize|"
+    r"leverage|seamless|delve|harness|empower|unleash|elevate|paramount|"
+    r"reimagined|vertical\s+history|vitals\s+task|storage\s+hunter)\b",
     re.IGNORECASE,
 )
 
@@ -324,6 +327,161 @@ def check_vista_refresh_rate_guard() -> list[str]:
     return violations
 
 
+def check_overlay_layout_direction() -> list[str]:
+    """Ensure ComposeView overlays use LightspeedTheme and raw Dialog/Sheet/Popup windows preserve LocalLayoutDirection."""
+    violations: list[str] = []
+    window_call_re = re.compile(r"(?<!android\.app\.)\b(?:androidx\.compose\.ui\.window\.)?(?:Dialog|ModalBottomSheet|DropdownMenu|Popup)\s*\(")
+    for path in sorted(KT_DIR.rglob("*.kt")):
+        rel = path.relative_to(ROOT_DIR).as_posix()
+        cleaned = strip_kotlin_comments(path.read_text(encoding="utf-8"))
+        if "ComposeView(" in cleaned and "LightspeedTheme" not in cleaned:
+            violations.append(
+                f"[RTL_OVERLAY] {rel} -> ComposeView host must wrap setContent in LightspeedTheme to preserve in-app LayoutDirection"
+            )
+        lines = cleaned.splitlines()
+        for match in window_call_re.finditer(cleaned):
+            # Ignore DeckWindowDialog / DeckDialog / DeckThemedDropdownMenu implementations themselves
+            if path.name in {"DeckControls.kt", "DeckSurfaceModifier.kt"}:
+                continue
+            line_no = cleaned.count("\n", 0, match.start()) + 1
+            before_ctx = "\n".join(lines[max(0, line_no - 35):line_no - 1])
+            after_ctx = "\n".join(lines[line_no - 1:min(len(lines), line_no + 60)])
+            has_capture_before = "LocalLayoutDirection.current" in before_ctx
+            has_provide_after = "LocalLayoutDirection provides" in after_ctx
+            if not (has_capture_before and has_provide_after):
+                violations.append(
+                    f"[RTL_OVERLAY] {rel}:{line_no} -> raw {match.group(0).strip()} bypasses in-app LayoutDirection; use DeckWindowDialog/DeckThemedDropdownMenu or capture+provide LocalLayoutDirection"
+                )
+    return violations
+
+
+def check_permission_intent_targeting() -> list[str]:
+    """Ensure all permission Settings intents route through LightspeedPermissionIntents with deep-link/highlight targeting."""
+    violations: list[str] = []
+    helper_path = KT_DIR / "system" / "LightspeedPermissionIntents.kt"
+    if not helper_path.exists():
+        return ["[PERM_INTENT] Missing system/LightspeedPermissionIntents.kt"]
+
+    helper_txt = helper_path.read_text(encoding="utf-8")
+    for required in (":settings:fragment_args_key", ":settings:show_fragment_args", 'Uri.parse("package:'):
+        if required not in helper_txt:
+            violations.append(f"[PERM_INTENT] LightspeedPermissionIntents.kt must retain {required}")
+
+    perm_action_re = re.compile(
+        r"Intent\s*\(\s*(?:android\.provider\.)?Settings\.(?:"
+        r"ACTION_USAGE_ACCESS_SETTINGS|"
+        r"ACTION_ACCESSIBILITY_SETTINGS|"
+        r"ACTION_NOTIFICATION_LISTENER_SETTINGS|"
+        r"ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS|"
+        r"ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS|"
+        r"ACTION_MANAGE_WRITE_SETTINGS|"
+        r"ACTION_MANAGE_OVERLAY_PERMISSION|"
+        r"ACTION_REQUEST_SCHEDULE_EXACT_ALARM|"
+        r"ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS|"
+        r"ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS|"
+        r"ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION|"
+        r"ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION"
+        r")\b"
+    )
+    allowed_files = {"LightspeedPermissionIntents.kt", "NativeSettingsLauncher.kt"}
+    for path in sorted(KT_DIR.rglob("*.kt")):
+        if path.name in allowed_files:
+            continue
+        rel = path.relative_to(ROOT_DIR).as_posix()
+        cleaned = strip_kotlin_comments(path.read_text(encoding="utf-8"))
+        for match in perm_action_re.finditer(cleaned):
+            line_no = cleaned.count("\n", 0, match.start()) + 1
+            violations.append(
+                f"[PERM_INTENT] {rel}:{line_no} -> raw {match.group(0).strip()} bypasses LightspeedPermissionIntents deep-link/highlight targeting"
+            )
+    return violations
+
+
+def check_airlock_saf_sync() -> list[str]:
+    """Ensure Astrogation Airlock telemetry (App/Sector Time, Claw Tally Opens, and window mode) stays wired to SAF Sync."""
+    violations: list[str] = []
+    airlock = (KT_DIR / "system" / "display" / "LightspeedConsciousAirlockOverlay.kt").read_text(encoding="utf-8")
+    workers = (KT_DIR / "system" / "sync" / "SafSyncDomainWorkers.kt").read_text(encoding="utf-8")
+    if "getRemoteScreenTimeSnapshots" not in airlock:
+        violations.append("[SAF_SYNC] LightspeedConsciousAirlockOverlay.kt must merge getRemoteScreenTimeSnapshots() for cross-device App/Sector Time")
+    if "aggregateAppOpens" not in airlock:
+        violations.append("[SAF_SYNC] LightspeedConsciousAirlockOverlay.kt must aggregate cross-device open counts via SafSyncMergeLogic.aggregateAppOpens()")
+    if "scheduleDebouncedSync" not in airlock:
+        violations.append("[SAF_SYNC] LightspeedConsciousAirlockOverlay.kt must call LightspeedSafSyncEngine.scheduleDebouncedSync() when toggling window mode")
+    if "KEY_CONSCIOUS_AIRLOCK_WINDOW_MODE" not in workers:
+        violations.append("[SAF_SYNC] SafSyncDomainWorkers.kt must sync KEY_CONSCIOUS_AIRLOCK_WINDOW_MODE in screentime_config.json")
+    if '"opens24h"' not in workers or '"opens1d"' not in workers:
+        violations.append("[SAF_SYNC] SafSyncDomainWorkers.kt must export opens1d and opens24h in multi-device Screen Time snapshots")
+    return violations
+
+
+def check_credits_link_neutrality() -> list[str]:
+    """Never label Credits links as 'Free' to avoid undercutting developers' supporter/paid models."""
+    violations: list[str] = []
+    credits_path = KT_DIR / "settings" / "AboutCreditsAndLicensesDialogs.kt"
+    txt = strip_kotlin_comments(credits_path.read_text(encoding="utf-8"))
+    for m in re.finditer(r'"([^"]*free[^"]*)"\s+to\s+"https?://', txt, flags=re.IGNORECASE):
+        line_no = txt.count("\n", 0, m.start()) + 1
+        violations.append(
+            f"[CREDITS] AboutCreditsAndLicensesDialogs.kt:{line_no} -> link label '{m.group(1)}' must stay neutral (do not tag links as Free)"
+        )
+    return violations
+
+
+def check_overlay_surface_registry() -> list[str]:
+    """Ensure every WindowManager/Dialog ComposeView overlay host is registered in OverlaySurfaceRegistry."""
+    violations: list[str] = []
+    registry_path = KT_DIR / "system" / "OverlaySurfaceRegistry.kt"
+    if not registry_path.exists():
+        return ["[OVERLAY_REGISTRY] Missing system/OverlaySurfaceRegistry.kt"]
+    registry_txt = strip_kotlin_comments(registry_path.read_text(encoding="utf-8"))
+
+    for path in sorted(KT_DIR.rglob("*.kt")):
+        if path.name in {"DeckControls.kt", "OverlaySurfaceRegistry.kt"}:
+            continue
+        cleaned = strip_kotlin_comments(path.read_text(encoding="utf-8"))
+        if "ComposeView(" not in cleaned:
+            continue
+        stem = path.stem
+        if f'"{stem}"' not in registry_txt and f"{stem}." not in registry_txt:
+            rel = path.relative_to(ROOT_DIR).as_posix()
+            violations.append(
+                f"[OVERLAY_REGISTRY] {rel} instantiates ComposeView(...) but is not registered in OverlaySurfaceRegistry.kt"
+            )
+    return violations
+
+
+def check_child_window_and_picker_layout() -> list[str]:
+    """Ensure Central Command child windows share uniform 98% x 88% sizing, center when unbounded,
+    and app pickers never use rigid list heights that crush footer buttons when IME opens."""
+    violations: list[str] = []
+    for rel in (
+        "settings/WatchdogDefenseComponents.kt",
+        "settings/BatteryExemptionDeckDialog.kt",
+        "settings/LiquidGlassCustomizationDialog.kt",
+    ):
+        txt = strip_kotlin_comments((KT_DIR / rel).read_text(encoding="utf-8"))
+        if "0.98f" not in txt or "0.88f" not in txt:
+            violations.append(
+                f"[CHILD_WINDOW] {rel} must match standard Central Command child window sizing (0.98f x 0.88f)"
+            )
+        if "overlayScrimDismiss" not in txt:
+            violations.append(
+                f"[CHILD_WINDOW] {rel} must wrap unbounded MATCH_PARENT dialog with overlayScrimDismiss centering Box"
+            )
+    picker_txt = strip_kotlin_comments((KT_DIR / "settings" / "ConsciousAirlockAppPickerDialog.kt").read_text(encoding="utf-8"))
+    if re.search(r"\.height\s*\(\s*(?:listHeight|292\.dp)\s*\)", picker_txt):
+        violations.append(
+            "[PICKER_LAYOUT] ConsciousAirlockAppPickerDialog.kt must use weight(1f, fill = false) + heightIn(max = listHeight), not rigid .height()"
+        )
+    st_host_txt = strip_kotlin_comments((KT_DIR / "settings" / "ScreenTimeIgnoreOverlayHost.kt").read_text(encoding="utf-8"))
+    if "overlayScrimDismiss" not in st_host_txt or "blockScrimPassthrough" not in st_host_txt:
+        violations.append(
+            "[CRUISE_MODAL] ScreenTimeIgnoreOverlayHost.kt must use overlayScrimDismiss and blockScrimPassthrough"
+        )
+    return violations
+
+
 def main() -> int:
     violations: list[str] = []
     violations.extend(check_rtl_padding())
@@ -337,6 +495,12 @@ def main() -> int:
     violations.extend(check_whats_new_and_pricing_parity())
     violations.extend(check_backup_sync_isolation())
     violations.extend(check_vista_refresh_rate_guard())
+    violations.extend(check_overlay_layout_direction())
+    violations.extend(check_permission_intent_targeting())
+    violations.extend(check_airlock_saf_sync())
+    violations.extend(check_credits_link_neutrality())
+    violations.extend(check_overlay_surface_registry())
+    violations.extend(check_child_window_and_picker_layout())
 
     print("=== Lightspeed Regression Audit ===")
     if violations:

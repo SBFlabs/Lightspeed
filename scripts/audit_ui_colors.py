@@ -30,6 +30,7 @@ WHITELIST_FILES = {
     "app/src/main/kotlin/com/sbf/lightspeed/settings/StyleLabRenderer.kt",
     "app/src/main/kotlin/com/sbf/lightspeed/settings/StyleLabPreviewDialog.kt",
     "app/src/main/kotlin/com/sbf/lightspeed/system/display/LightspeedConsciousAirlockOverlay.kt",
+    "app/src/main/kotlin/com/sbf/lightspeed/system/display/ConsciousAirlockContent.kt",
     "app/src/main/kotlin/com/sbf/lightspeed/system/display/LightspeedEyeCareEngine.kt",
     "app/src/main/kotlin/com/sbf/lightspeed/system/display/LightspeedSmartPixelsOverlay.kt",
     "app/src/main/kotlin/com/sbf/lightspeed/LightspeedCruiseOverlaySpatial.kt",

@@ -31,4 +31,6 @@ Thumbs.db
 *.bak
 *.tmp
 release/
+/*poster*.html
+/*poster*.svg
 

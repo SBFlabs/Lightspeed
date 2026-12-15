@@ -35,19 +35,39 @@ if [ -n "$NET_APIS" ]; then
 fi
 echo "✓ PASS: Zero HTTP, Socket, or WebView network surfaces in Kotlin source"
 
-# 4. Verify zero hardcoded local machine paths or personal build host strings inside app/src and docs
-DOC_TARGETS=("$KOTLIN_SRC" "$ROOT_DIR/README.md" "$ROOT_DIR/CHANGELOG.md" "$ROOT_DIR/.gitignore")
+# 4. Verify zero hardcoded local machine paths, LAN/Tailscale IPs, or private-repo leaks
+DOC_TARGETS=(
+    "$KOTLIN_SRC"
+    "$ROOT_DIR/scripts"
+    "$ROOT_DIR/docs"
+    "$ROOT_DIR/fastlane"
+    "$ROOT_DIR/README.md"
+    "$ROOT_DIR/CHANGELOG.md"
+    "$ROOT_DIR/CREDITS.md"
+    "$ROOT_DIR/SECURITY.md"
+    "$ROOT_DIR/DESIGN.md"
+    "$ROOT_DIR/.gitignore"
+)
 EXISTING_DOCS=()
 for p in "${DOC_TARGETS[@]}"; do
     [ -e "$p" ] && EXISTING_DOCS+=("$p")
 done
-LOCAL_LEAKS=$(grep -rnE "/home/[A-Za-z0-9._-]+|s-arch\.local" "${EXISTING_DOCS[@]}" || true)
+PRIVACY_PATTERNS=(
+    "/home/[A-Za-z0-9._-]+"
+    "192\.168\.[0-9]+\.[0-9]+"
+    "\b10\.[0-9]+\.[0-9]+\.[0-9]+\b"
+    "\b172\.(1[6-9]|2[0-9]|3[01])\.[0-9]+\.[0-9]+\b"
+    "\b100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]+\.[0-9]+\b"
+    "Lightspeed[-_]Nightly"
+)
+PRIVACY_REGEX=$(IFS='|'; echo "${PRIVACY_PATTERNS[*]}")
+LOCAL_LEAKS=$(grep -rnE --exclude="audit_privacy_offline.sh" "$PRIVACY_REGEX" "${EXISTING_DOCS[@]}" || true)
 if [ -n "$LOCAL_LEAKS" ]; then
-    echo "❌ ERROR: Hardcoded local machine path or hostname leaked in source/public docs:"
+    echo "❌ ERROR: Hardcoded local path, LAN/Tailscale IP, or private-repo reference leaked:"
     echo "$LOCAL_LEAKS"
     exit 1
 fi
-echo "✓ PASS: Zero local machine paths or hostnames in app source and public docs"
+echo "✓ PASS: Zero local paths, LAN/Tailscale IPs, or private-repo leaks in source, scripts, and public docs"
 
 echo "=== All Zero-Network & Offline Privacy checks passed! ==="
 exit 0

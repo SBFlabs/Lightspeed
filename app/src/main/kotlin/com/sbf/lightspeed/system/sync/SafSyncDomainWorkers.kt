@@ -69,6 +69,33 @@ internal object SafSyncDomainWorkers {
     // Domain 1: Search Hub Notes (.md + tombstones + Scratchpad + trash + pins + order)
     // -------------------------------------------------------------------------
 
+    private const val MAX_NOTE_HISTORY_VERSIONS = 5
+
+    /** Archives a local note into `.history/` before a remote overwrite or delete, keeping the latest 5 versions. */
+    private fun archiveLocalNoteSnapshot(localDir: File, fileName: String, incomingContent: String? = null) {
+        try {
+            val src = File(localDir, fileName)
+            if (!src.exists() || !src.isFile) return
+            val existingText = src.readText(StandardCharsets.UTF_8)
+            if (existingText.isBlank()) return
+            if (incomingContent != null && existingText == incomingContent) return
+            val historyDir = File(localDir, ".history").apply { mkdirs() }
+            val stem = fileName.removeSuffix(".md").replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            val dest = File(historyDir, "${stem}_${System.currentTimeMillis()}.md")
+            dest.writeText(existingText, StandardCharsets.UTF_8)
+            val versions = historyDir.listFiles { f -> f.isFile && f.name.startsWith("${stem}_") && f.name.endsWith(".md") }
+                ?.sortedByDescending { it.lastModified() }
+                ?: return
+            if (versions.size > MAX_NOTE_HISTORY_VERSIONS) {
+                for (old in versions.drop(MAX_NOTE_HISTORY_VERSIONS)) {
+                    try { old.delete() } catch (_: Exception) {}
+                }
+            }
+        } catch (_: Exception) {
+            // Best-effort local history; never block SAF sync
+        }
+    }
+
     suspend fun syncNotes(
         context: Context,
         resolver: ContentResolver,
@@ -126,6 +153,7 @@ internal object SafSyncDomainWorkers {
         for (op in ops) {
             when (op) {
                 is SafSyncMergeLogic.NoteSyncOp.WriteLocal -> {
+                    archiveLocalNoteSnapshot(localDir, op.fileName, incomingContent = op.content)
                     File(localDir, op.fileName).writeText(op.content, StandardCharsets.UTF_8)
                     manifest[op.fileName] = SafSyncMergeLogic.sha256Hex(op.content)
                     mergedTombstones.remove(op.fileName)
@@ -139,6 +167,7 @@ internal object SafSyncDomainWorkers {
                     activeRemoteNames.add(op.fileName)
                 }
                 is SafSyncMergeLogic.NoteSyncOp.ConflictPreserve -> {
+                    archiveLocalNoteSnapshot(localDir, op.fileName, incomingContent = op.remoteContent)
                     File(localDir, op.conflictFileName).writeText(op.localContent, StandardCharsets.UTF_8)
                     SafSyncIoHelpers.writeDocText(resolver, treeUri, remoteNotesDirId, op.conflictFileName, "text/markdown", op.localContent)
                     File(localDir, op.fileName).writeText(op.remoteContent, StandardCharsets.UTF_8)
@@ -151,6 +180,7 @@ internal object SafSyncDomainWorkers {
                     localChanged = true
                 }
                 is SafSyncMergeLogic.NoteSyncOp.DeleteLocal -> {
+                    archiveLocalNoteSnapshot(localDir, op.fileName)
                     File(localDir, op.fileName).delete()
                     manifest.remove(op.fileName)
                     activeLocalNames.remove(op.fileName)
@@ -354,6 +384,18 @@ internal object SafSyncDomainWorkers {
                     }
                 }
             }
+            val todayKey = java.time.LocalDate.now().toString()
+            for (completed in SafSyncMergeLogic.actionsNeedingNotificationDismissal(localItems, result.items, todayKey)) {
+                try {
+                    SearchReminderReceiver.dismissNotification(
+                        context = context,
+                        itemId = completed.id,
+                        isDaily = (completed.effectiveRecurrence() == com.sbf.lightspeed.search.ActionRecurrenceMode.DAILY),
+                        dayPhase = completed.dayPhase
+                    )
+                } catch (_: Exception) {
+                }
+            }
             ActionItemStore.saveWithoutTombstoneDiff(context, result.items)
             SafSyncIoHelpers.writeLocalActionTombstones(context, result.tombstones)
         }
@@ -392,6 +434,10 @@ internal object SafSyncDomainWorkers {
         val localIgnored = prefs.getStringSet(LightspeedPreferences.KEY_SCREEN_TIME_IGNORED_PACKAGES, emptySet()) ?: emptySet()
         val localCycle = prefs.getString(LightspeedPreferences.KEY_SCREEN_TIME_WEEK_CYCLE_MODE, LightspeedPreferences.WEEK_CYCLE_SATURDAY)
             ?: LightspeedPreferences.WEEK_CYCLE_SATURDAY
+        val localAirlockWindow = prefs.getString(
+            LightspeedPreferences.KEY_CONSCIOUS_AIRLOCK_WINDOW_MODE,
+            LightspeedPreferences.AIRLOCK_WINDOW_MODE_ROLLING_24H
+        ) ?: LightspeedPreferences.AIRLOCK_WINDOW_MODE_ROLLING_24H
         val localUpdatedAt = prefs.getLong(LightspeedPreferences.KEY_SAF_SCREENTIME_UPDATED_AT, 0L)
 
         val rootChildren = SafSyncIoHelpers.listChildren(resolver, treeUri, syncRootId)
@@ -407,7 +453,26 @@ internal object SafSyncDomainWorkers {
             for (i in 0 until arr.length()) remoteIgnored.add(arr.optString(i))
         }
         val remoteCycle = remoteJson?.optString("weekCycleMode", "") ?: ""
+        val remoteAirlockWindow = remoteJson?.optString("airlockWindowMode", "") ?: ""
         val remoteUpdatedAt = remoteJson?.optLong("updatedAtMs", 0L) ?: 0L
+
+        val ownDeviceId = LightspeedSafSyncEngine.getOrCreateDeviceId(context)
+        val localOnlySet = prefs.getStringSet(LightspeedPreferences.KEY_SCREEN_TIME_LOCAL_IGNORED_PACKAGES, emptySet()) ?: emptySet()
+        val localDeviceIgnores = com.sbf.lightspeed.system.ScreenTimeExclusions.getDeviceIgnoresMap(prefs).toMutableMap()
+        if (ownDeviceId !in localDeviceIgnores && localOnlySet.isNotEmpty()) {
+            localDeviceIgnores[ownDeviceId] = com.sbf.lightspeed.system.ScreenTimeExclusions.DeviceIgnoreEntry(
+                packages = localOnlySet,
+                updatedAtMs = localUpdatedAt.coerceAtLeast(1L)
+            )
+        }
+        val remoteDeviceIgnores = com.sbf.lightspeed.system.ScreenTimeExclusions.parseDeviceIgnoresJson(
+            remoteJson?.optJSONObject("deviceIgnores")?.toString()
+        )
+        val mergedDeviceIgnores = com.sbf.lightspeed.system.ScreenTimeExclusions.mergeDeviceIgnoresMaps(
+            local = localDeviceIgnores,
+            remote = remoteDeviceIgnores
+        )
+        val mergedOwnLocal = mergedDeviceIgnores[ownDeviceId]?.packages ?: localOnlySet
 
         val merged = SafSyncMergeLogic.mergeScreenTimeConfig(
             localIgnored = localIgnored,
@@ -415,22 +480,50 @@ internal object SafSyncDomainWorkers {
             localCycle = localCycle,
             remoteCycle = remoteCycle,
             localUpdatedAt = localUpdatedAt,
-            remoteUpdatedAt = remoteUpdatedAt
+            remoteUpdatedAt = remoteUpdatedAt,
+            localAirlockWindowMode = localAirlockWindow,
+            remoteAirlockWindowMode = remoteAirlockWindow
         )
 
         var localChanged = false
-        if (merged.ignoredPackages != localIgnored || merged.weekCycleMode != localCycle) {
+        val deviceMapChangedLocally = mergedDeviceIgnores != localDeviceIgnores || mergedOwnLocal != localOnlySet
+        if (merged.ignoredPackages != localIgnored ||
+            merged.weekCycleMode != localCycle ||
+            (merged.airlockWindowMode.isNotBlank() && merged.airlockWindowMode != localAirlockWindow) ||
+            deviceMapChangedLocally
+        ) {
             prefs.edit()
                 .putStringSet(LightspeedPreferences.KEY_SCREEN_TIME_IGNORED_PACKAGES, merged.ignoredPackages)
+                .putStringSet(LightspeedPreferences.KEY_SCREEN_TIME_LOCAL_IGNORED_PACKAGES, mergedOwnLocal)
+                .putString(
+                    LightspeedPreferences.KEY_SCREEN_TIME_DEVICE_IGNORES_JSON,
+                    com.sbf.lightspeed.system.ScreenTimeExclusions.serializeDeviceIgnoresJson(mergedDeviceIgnores)
+                )
                 .putString(LightspeedPreferences.KEY_SCREEN_TIME_WEEK_CYCLE_MODE, merged.weekCycleMode)
+                .apply {
+                    if (merged.airlockWindowMode.isNotBlank()) {
+                        putString(LightspeedPreferences.KEY_CONSCIOUS_AIRLOCK_WINDOW_MODE, merged.airlockWindowMode)
+                    }
+                }
                 .putLong(LightspeedPreferences.KEY_SAF_SCREENTIME_UPDATED_AT, merged.updatedAtMs.coerceAtLeast(System.currentTimeMillis()))
                 .apply()
             localChanged = true
         }
-        if (remoteChild == null || merged.ignoredPackages != remoteIgnored || merged.weekCycleMode != remoteCycle) {
+        if (remoteChild == null ||
+            merged.ignoredPackages != remoteIgnored ||
+            merged.weekCycleMode != remoteCycle ||
+            merged.airlockWindowMode != remoteAirlockWindow ||
+            mergedDeviceIgnores != remoteDeviceIgnores
+        ) {
             val out = JSONObject().apply {
                 put("ignoredPackages", JSONArray(merged.ignoredPackages.toList()))
+                if (mergedDeviceIgnores.isNotEmpty()) {
+                    put("deviceIgnores", JSONObject(com.sbf.lightspeed.system.ScreenTimeExclusions.serializeDeviceIgnoresJson(mergedDeviceIgnores)))
+                }
                 put("weekCycleMode", merged.weekCycleMode)
+                if (merged.airlockWindowMode.isNotBlank()) {
+                    put("airlockWindowMode", merged.airlockWindowMode)
+                }
                 put("updatedAtMs", merged.updatedAtMs.coerceAtLeast(System.currentTimeMillis()))
             }
             SafSyncIoHelpers.writeDocText(resolver, treeUri, syncRootId, FILE_SCREENTIME_CONFIG, "application/json", out.toString())
@@ -453,13 +546,12 @@ internal object SafSyncDomainWorkers {
         val deviceName = Build.MODEL?.takeIf { it.isNotBlank() } ?: deviceId
 
         if (LightspeedUsageStats.hasUsageAccess(context)) {
-            val globalIgnored = prefs.getStringSet(LightspeedPreferences.KEY_SCREEN_TIME_IGNORED_PACKAGES, emptySet()) ?: emptySet()
-            val localIgnored = prefs.getStringSet(LightspeedPreferences.KEY_SCREEN_TIME_LOCAL_IGNORED_PACKAGES, emptySet()) ?: emptySet()
-            val allIgnored = globalIgnored + localIgnored
-            val spanSpecs = listOf("1d" to 1, "7d" to 7, "30d" to 30, "365d" to 365)
-            val spanBuckets = LinkedHashMap<String, SafSyncMergeLogic.ScreenTimeSpanBucket>(spanSpecs.size)
-            for ((spanKey, days) in spanSpecs) {
-                val map = LightspeedUsageStats.usageMillisByPackage(context, days = days)
+            val allIgnored = com.sbf.lightspeed.system.ScreenTimeExclusions.effectiveIgnored(context, prefs)
+            val spanKeys = listOf("1d", "24h", "7d", "30d", "365d", "cwk", "cmo", "cyr")
+            val computed = com.sbf.lightspeed.system.LightspeedUsageWindows.computeMany(context, spanKeys)
+            val spanBuckets = LinkedHashMap<String, SafSyncMergeLogic.ScreenTimeSpanBucket>(spanKeys.size)
+            for (spanKey in spanKeys) {
+                val map = computed[spanKey]?.byPackage ?: emptyMap()
                 val built = SafSyncMergeLogic.buildDailyScreenTimeSnapshot(
                     deviceId = deviceId,
                     dateKey = dateKey,
@@ -492,6 +584,20 @@ internal object SafSyncDomainWorkers {
                         put("topApps", bTop)
                     })
                 }
+                val opens1dMap = LightspeedUsageStats.countAllAppOpensForAirlockWindow(context, rolling24h = false)
+                val opens24hMap = LightspeedUsageStats.countAllAppOpensForAirlockWindow(context, rolling24h = true)
+                val opens1dJson = JSONObject()
+                for ((pkg, cnt) in opens1dMap) {
+                    if (cnt > 0 && pkg !in allIgnored) opens1dJson.put(pkg, cnt)
+                }
+                val opens24hJson = JSONObject()
+                for ((pkg, cnt) in opens24hMap) {
+                    if (cnt > 0 && pkg !in allIgnored) opens24hJson.put(pkg, cnt)
+                }
+                val localOnlyIgnored = prefs.getStringSet(
+                    LightspeedPreferences.KEY_SCREEN_TIME_LOCAL_IGNORED_PACKAGES,
+                    emptySet()
+                ) ?: emptySet()
                 val out = JSONObject().apply {
                     put("deviceId", deviceId)
                     put("deviceName", deviceName)
@@ -499,6 +605,9 @@ internal object SafSyncDomainWorkers {
                     put("totalForegroundMs", dayBucket.totalForegroundMs)
                     put("topApps", topJson)
                     put("spans", spansJson)
+                    if (opens1dJson.length() > 0) put("opens1d", opens1dJson)
+                    if (opens24hJson.length() > 0) put("opens24h", opens24hJson)
+                    if (localOnlyIgnored.isNotEmpty()) put("localIgnoredPackages", JSONArray(localOnlyIgnored.toList()))
                     put("updatedAtMs", now)
                 }
                 try {
@@ -527,9 +636,9 @@ internal object SafSyncDomainWorkers {
             return false
         }
 
-        val remoteSnapshots = mutableListOf<SafSyncMergeLogic.DailyScreenTimeSnapshot>()
+        val rawRemoteSnapshots = mutableListOf<SafSyncMergeLogic.DailyScreenTimeSnapshot>()
         for (child in rootChildren) {
-            if (child.isDir || !child.name.startsWith(FILE_SCREENTIME_USAGE_PREFIX) || !child.name.endsWith(".json")) continue
+            if (child.isDir || !SafSyncMergeLogic.isCanonicalScreenTimeUsageFileName(child.name)) continue
             val text = try {
                 readDocTextWithFreshRetry(resolver, treeUri, syncRootId, child.name, child.docId)
             } catch (e: SecurityException) {
@@ -539,17 +648,20 @@ internal object SafSyncDomainWorkers {
                 continue
             } ?: continue
             val snap = SafSyncIoHelpers.parseDailyScreenTimeSnapshot(text) ?: continue
-            if (snap.deviceId != deviceId && snap.dateKey == dateKey) {
-                remoteSnapshots.add(snap)
-            }
+            rawRemoteSnapshots.add(snap)
         }
+        val remoteSnapshots = SafSyncMergeLogic.deduplicateAndFilterRemoteSnapshots(
+            snapshots = rawRemoteSnapshots,
+            ownDeviceId = deviceId,
+            requiredDateKey = dateKey
+        )
         onUpdateSnapshots(remoteSnapshots)
         SafSyncIoHelpers.writeCachedRemoteScreenTimeSnapshots(context, remoteSnapshots)
         return currentSnapshots != remoteSnapshots
     }
 
     // -------------------------------------------------------------------------
-    // Domain 4: Config Vault (gated by exportedAt + deviceId)
+    // Domain 4: Granular Config Vault Slices (per-slice timestamp + deviceId + hash)
     // -------------------------------------------------------------------------
 
     suspend fun syncConfigVault(
@@ -557,34 +669,18 @@ internal object SafSyncDomainWorkers {
         resolver: ContentResolver,
         treeUri: Uri,
         syncRootId: String,
-        deviceId: String
-    ) {
-        val rootChildren = SafSyncIoHelpers.listChildren(resolver, treeUri, syncRootId)
-        val remoteChild = rootChildren.firstOrNull { !it.isDir && it.name == FILE_CONFIG_VAULT }
-        val remoteText = remoteChild?.let {
-            readDocTextWithFreshRetry(resolver, treeUri, syncRootId, FILE_CONFIG_VAULT, it.docId)
-        }
-        val lastAppliedRemoteTs = SafSyncIoHelpers.readLastRemoteVaultTs(context)
-
-        if (remoteText != null) {
-            try {
-                val obj = JSONObject(remoteText)
-                val remoteTs = obj.optLong("exportedAt", 0L)
-                val remoteDev = obj.optString("syncDeviceId", "")
-                if (remoteTs > lastAppliedRemoteTs && remoteDev.isNotBlank() && remoteDev != deviceId) {
-                    LightspeedBackupEngine.importFromJson(context, remoteText)
-                    SafSyncIoHelpers.writeLastRemoteVaultTs(context, remoteTs)
-                    return
-                }
-            } catch (e: Exception) {
-                Log.w(TAG, "Skipping malformed remote config_vault.json", e)
-            }
-        }
-
-        val exported = JSONObject(LightspeedBackupEngine.exportToJson(context)).apply {
-            put("syncDeviceId", deviceId)
-        }
-        SafSyncIoHelpers.writeDocText(resolver, treeUri, syncRootId, FILE_CONFIG_VAULT, "application/json", exported.toString())
+        deviceId: String,
+        enabledSliceIds: Set<String>
+    ): Boolean {
+        val changedDomains = SafSyncVaultWorker.syncGranularVaultSlices(
+            context = context,
+            resolver = resolver,
+            treeUri = treeUri,
+            syncRootId = syncRootId,
+            deviceId = deviceId,
+            enabledSliceIds = enabledSliceIds
+        )
+        return changedDomains.isNotEmpty()
     }
 
     suspend fun inspectRemoteFolderLocked(
@@ -609,14 +705,21 @@ internal object SafSyncDomainWorkers {
         val hasScreenTime = children.any {
             !it.isDir && (it.name == FILE_SCREENTIME_CONFIG || it.name.startsWith(FILE_SCREENTIME_USAGE_PREFIX))
         }
-        val hasConfigVault = children.any { !it.isDir && it.name == FILE_CONFIG_VAULT }
+        val vaultSliceFiles = children.filter { !it.isDir && SafSyncGranularVaultLogic.isVaultSliceFileName(it.name) }
+        val hasLegacyVault = children.any { !it.isDir && it.name == FILE_CONFIG_VAULT }
+        val hasConfigVault = vaultSliceFiles.isNotEmpty() || hasLegacyVault
+        val remoteGearSetIds = vaultSliceFiles
+            .mapNotNull { SafSyncGranularVaultLogic.parseGearSetIdFromFileName(it.name) }
+            .toSet()
         return LightspeedSafSyncEngine.RemoteFolderInventory(
             hasSyncRoot = true,
             hasNotes = hasNotes,
             notesCount = notesCount,
             hasActions = hasActions,
             hasScreenTime = hasScreenTime,
-            hasConfigVault = hasConfigVault
+            hasConfigVault = hasConfigVault,
+            vaultSliceCount = vaultSliceFiles.size,
+            remoteGearSetIds = remoteGearSetIds
         )
     }
 
@@ -641,7 +744,8 @@ internal object SafSyncDomainWorkers {
                             (child.name == FILE_ACTIONS || child.name == FILE_ACTION_TOMBSTONES) -> true
                         plan.deleteScreenTimeFiles && !child.isDir &&
                             (child.name == FILE_SCREENTIME_CONFIG || child.name.startsWith(FILE_SCREENTIME_USAGE_PREFIX)) -> true
-                        plan.deleteConfigVaultFile && !child.isDir && child.name == FILE_CONFIG_VAULT -> true
+                        plan.deleteConfigVaultFile && !child.isDir &&
+                            (child.name == FILE_CONFIG_VAULT || SafSyncGranularVaultLogic.isVaultSliceFileName(child.name)) -> true
                         else -> false
                     }
                     if (shouldDelete) {

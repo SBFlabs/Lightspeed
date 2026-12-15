@@ -398,13 +398,6 @@ object LightspeedPreferencesAccessors : LightspeedPreferencesAccessorsContract {
         context.defaultPrefs().edit().putBoolean(LightspeedPreferences.KEY_FLIGHT_NOTIFICATION_ENABLED, enabled).apply()
     }
 
-    override fun getCentralCommandLongPressAction(context: Context): String =
-        context.defaultPrefs().getString(LightspeedPreferences.KEY_CENTRAL_COMMAND_LONG_PRESS_ACTION, "toggle_master_flight") ?: "toggle_master_flight"
-
-    override fun setCentralCommandLongPressAction(context: Context, action: String) {
-        context.defaultPrefs().edit().putString(LightspeedPreferences.KEY_CENTRAL_COMMAND_LONG_PRESS_ACTION, action).apply()
-    }
-
     override fun isHudBrightnessEnabled(context: Context): Boolean =
         context.defaultPrefs().getBoolean(LightspeedPreferences.KEY_HUD_BRIGHTNESS_ENABLED, true)
 

@@ -7,19 +7,33 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.sbf.lightspeed.LightspeedAccessibilityService
 import com.sbf.lightspeed.overrideZeroTransition
 import com.sbf.lightspeed.settings.CentralCommandDeckDialog
+import com.sbf.lightspeed.settings.CentralCommandStandaloneDeck
+import com.sbf.lightspeed.settings.CentralCommandStandaloneDeckHost
 import com.sbf.lightspeed.ui.theme.DeckTheme
 import com.sbf.lightspeed.ui.theme.LightspeedTheme
 
 /**
  * Lightweight, zero-transition floating activity for the Core Watchdog action.
- * Directly launches the Flight Control Deck scrolled to System Immunity & Watchdogs.
+ * Delegates to [CentralCommandStandaloneDeckHost] when [LightspeedAccessibilityService] is active
+ * so Flight Control Deck always opens in a bounded floating overlay window with bounded native blur.
  */
 class LightspeedCoreWatchdogActivity : ComponentActivity() {
+    private var delegatedToOverlayHost = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        val activeService = LightspeedAccessibilityService.instance
+        if (activeService != null) {
+            delegatedToOverlayHost = true
+            CentralCommandStandaloneDeckHost.show(activeService, CentralCommandStandaloneDeck.CORE_WATCHDOG)
+            super.finish()
+            overrideZeroTransition()
+            return
+        }
+        overrideZeroTransition()
         com.sbf.lightspeed.settings.CentralCommandBackdropBlur.registerHostWindow(window)
         com.sbf.lightspeed.settings.CentralCommandBackdropBlur.prepareForCentralCommand(windowManager) {
             com.sbf.lightspeed.settings.CentralCommandBackdropBlur.applyStandaloneActivityBlur(this)
@@ -50,6 +64,7 @@ class LightspeedCoreWatchdogActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (delegatedToOverlayHost) return
         if (com.sbf.lightspeed.settings.CentralCommandBackdropBlur.backdropBitmap == null) {
             com.sbf.lightspeed.settings.CentralCommandBackdropBlur.prepareForCentralCommand(windowManager) {
                 com.sbf.lightspeed.settings.CentralCommandBackdropBlur.applyStandaloneActivityBlur(this)
@@ -60,11 +75,13 @@ class LightspeedCoreWatchdogActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        if (delegatedToOverlayHost) return
         com.sbf.lightspeed.settings.CentralCommandBackdropBlur.onWindowHidden(isChangingConfigurations)
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        if (delegatedToOverlayHost) return
         com.sbf.lightspeed.settings.CentralCommandBackdropBlur.unregisterHostWindow(window)
     }
 

@@ -76,12 +76,20 @@ object LightspeedCruiseHudPods {
             "dev" to com.sbf.lightspeed.system.lsString(R.string.hud_opt_device).ifBlank { "DEVICE" }
         )
 
+    /**
+     * Screen Time spans. `1d`/`cwk`/`cmo`/`cyr` are fixed calendar windows (today, this week per the week-cycle
+     * mode, this month, this year); `24h`/`7d`/`30d`/`365d` are rolling look-backs ending now. Tokens are persisted.
+     */
     val TIME_SPAN_OPTIONS: List<Pair<String, String>>
         get() = listOf(
             "1d" to com.sbf.lightspeed.system.lsString(R.string.hud_opt_day).ifBlank { "DAY" },
-            "7d" to com.sbf.lightspeed.system.lsString(R.string.hud_opt_wk).ifBlank { "WK" },
-            "30d" to com.sbf.lightspeed.system.lsString(R.string.hud_opt_mo).ifBlank { "MO" },
-            "365d" to com.sbf.lightspeed.system.lsString(R.string.hud_opt_yr).ifBlank { "YR" }
+            "cwk" to com.sbf.lightspeed.system.lsString(R.string.hud_opt_wk).ifBlank { "WK" },
+            "cmo" to com.sbf.lightspeed.system.lsString(R.string.hud_opt_mo).ifBlank { "MO" },
+            "cyr" to com.sbf.lightspeed.system.lsString(R.string.hud_opt_yr).ifBlank { "YR" },
+            "24h" to com.sbf.lightspeed.system.lsString(R.string.hud_opt_roll_24h).ifBlank { "24H" },
+            "7d" to com.sbf.lightspeed.system.lsString(R.string.hud_opt_roll_7d).ifBlank { "7D" },
+            "30d" to com.sbf.lightspeed.system.lsString(R.string.hud_opt_roll_30d).ifBlank { "30D" },
+            "365d" to com.sbf.lightspeed.system.lsString(R.string.hud_opt_roll_365d).ifBlank { "365D" }
         )
 
     // Token "chart" is a persisted value and must never be renamed; it now renders the graph-free battery readout.
@@ -120,6 +128,21 @@ object LightspeedCruiseHudPods {
     internal val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     internal val usageCacheBySpan = ConcurrentHashMap<String, Map<String, Long>>()
     internal val usageAvailableSpanMsBySpan = ConcurrentHashMap<String, Long>()
+    /** Where each span's last figure came from (system events/buckets vs Lightspeed persistent memory). */
+    internal val usageSourceBySpan = ConcurrentHashMap<String, com.sbf.lightspeed.system.UsageWindowEngine.WindowResult>()
+
+    /** Short source tag for [span] (e.g. SYSTEM, LS MEMORY, SYSTEM + LS MEMORY) or null when unknown. */
+    fun getUsageSourceTag(span: String): String? {
+        val r = usageSourceBySpan[span] ?: return null
+        val base = when (r.source) {
+            com.sbf.lightspeed.system.UsageWindowEngine.SourceKind.SYSTEM -> com.sbf.lightspeed.system.lsString(R.string.hud_src_system).ifBlank { "SYSTEM" }
+            com.sbf.lightspeed.system.UsageWindowEngine.SourceKind.SHIZUKU -> "SHIZUKU"
+            com.sbf.lightspeed.system.UsageWindowEngine.SourceKind.MEMORY -> com.sbf.lightspeed.system.lsString(R.string.hud_src_memory).ifBlank { "LS MEMORY" }
+            com.sbf.lightspeed.system.UsageWindowEngine.SourceKind.MIXED -> com.sbf.lightspeed.system.lsString(R.string.hud_src_mixed).ifBlank { "SYSTEM + LS MEMORY" }
+            com.sbf.lightspeed.system.UsageWindowEngine.SourceKind.NONE -> return null
+        }
+        return base
+    }
     @Volatile internal var lastUnplugTimestampMs: Long = 0L
     @Volatile internal var hasObservedRealUnplug: Boolean = false
     @Volatile internal var wasLastSnapshotCharging: Boolean? = null
@@ -145,36 +168,53 @@ object LightspeedCruiseHudPods {
     }
 
     fun getScreenTimeIgnoredPackages(context: Context): Set<String> {
-        val prefs = context.defaultPrefs()
-        val global = prefs.getStringSet(LightspeedPreferences.KEY_SCREEN_TIME_IGNORED_PACKAGES, emptySet()) ?: emptySet()
-        val local = prefs.getStringSet(LightspeedPreferences.KEY_SCREEN_TIME_LOCAL_IGNORED_PACKAGES, emptySet()) ?: emptySet()
-        return global + local
+        return com.sbf.lightspeed.system.ScreenTimeExclusions.effectiveIgnored(context, context.defaultPrefs())
     }
 
-    @Volatile internal var screenTimeDeviceFilter: String = "this"
+    /** Raw persisted per-widget device filter (`this` | `all` | `dev:<id>`); survives restarts and missing devices. */
+    private fun readStoredDeviceFilter(context: Context, categoryId: String?, slotIndex: Int): String =
+        readSlotStringPref(
+            context = context,
+            categoryId = categoryId,
+            slotIndex = slotIndex,
+            slot1Prefix = LightspeedPreferences.KEY_CATEGORY_HUD_TIME_DEVICE_PREFIX,
+            slot2Prefix = LightspeedPreferences.KEY_CATEGORY_HUD_SLOT2_TIME_DEVICE_PREFIX,
+            globalKey = LightspeedPreferences.KEY_CATEGORY_HUD_TIME_DEVICE_PREFIX + "global",
+            defaultValue = "this"
+        )
 
-    fun getScreenTimeDeviceFilter(context: Context): String {
-        val current = screenTimeDeviceFilter
+    fun setScreenTimeDeviceFilter(context: Context, categoryId: String?, slotIndex: Int, filter: String) {
+        writeSlotStringPref(
+            context = context,
+            categoryId = categoryId,
+            slotIndex = slotIndex,
+            slot1Prefix = LightspeedPreferences.KEY_CATEGORY_HUD_TIME_DEVICE_PREFIX,
+            slot2Prefix = LightspeedPreferences.KEY_CATEGORY_HUD_SLOT2_TIME_DEVICE_PREFIX,
+            globalKey = LightspeedPreferences.KEY_CATEGORY_HUD_TIME_DEVICE_PREFIX + "global",
+            value = filter
+        )
+    }
+
+    /** Effective filter for display: a stored `dev:<id>` that is currently absent resolves to `this` without erasing the choice. */
+    fun getScreenTimeDeviceFilter(context: Context, categoryId: String? = null, slotIndex: Int = 1): String {
+        val current = readStoredDeviceFilter(context, categoryId, slotIndex)
         if (current == "this" || current == "all") return current
         val remote = com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.getRemoteScreenTimeSnapshots(context)
         return if (remote.any { "dev:${it.deviceId}" == current }) current else "this"
     }
 
-    fun cycleScreenTimeDeviceFilter(context: Context): String {
+    fun cycleScreenTimeDeviceFilter(context: Context, categoryId: String? = null, slotIndex: Int = 1): String {
         val remote = com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.getRemoteScreenTimeSnapshots(context)
-        if (remote.isEmpty()) {
-            screenTimeDeviceFilter = "this"
-            return "this"
-        }
+        if (remote.isEmpty()) return "this"
         val options = buildList {
             add("this")
             remote.sortedBy { it.deviceName.ifBlank { it.deviceId } }.forEach { add("dev:${it.deviceId}") }
             add("all")
         }
-        val cur = getScreenTimeDeviceFilter(context)
+        val cur = getScreenTimeDeviceFilter(context, categoryId, slotIndex)
         val idx = options.indexOf(cur).let { if (it >= 0) it else 0 }
         val next = options[(idx + 1) % options.size]
-        screenTimeDeviceFilter = next
+        setScreenTimeDeviceFilter(context, categoryId, slotIndex, next)
         notifyHudEnteredView()
         return next
     }
@@ -350,9 +390,13 @@ object LightspeedCruiseHudPods {
         onSnapshotUpdated = null
     }
 
-    fun onHudFrameDrawn(categoryId: String) {
+    fun onHudFrameDrawn(categoryId: String, context: Context? = null, hasScreenTime: Boolean = false) {
         if (categoryId != lastHudCategoryId) {
             lastHudCategoryId = categoryId
+            // Enter-view: one throttled, Screen-Time-only SAF pass (no timers, no idle cost).
+            if (hasScreenTime && context != null) {
+                com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.requestScreenTimePull(context)
+            }
         }
     }
 
@@ -563,13 +607,33 @@ object LightspeedCruiseHudPods {
         )
     }
 
+    /** Cycles Day -> Week -> Month -> Year, keeping the Rolling/Fixed mode of the current token. */
     fun cycleTimeSpan(context: Context, categoryId: String? = null, slotIndex: Int = 1): String {
-        val current = getTimeSpan(context, categoryId, slotIndex)
-        val idx = TIME_SPAN_OPTIONS.indexOfFirst { it.first == current }.let { if (it >= 0) it else 0 }
-        val next = TIME_SPAN_OPTIONS[(idx + 1) % TIME_SPAN_OPTIONS.size].first
+        val next = com.sbf.lightspeed.system.ScreenTimeSpanModel.cycleSpan(getTimeSpan(context, categoryId, slotIndex))
         setTimeSpan(context, categoryId, next, slotIndex)
         notifyHudEnteredView()
         return next
+    }
+
+    /** Flips the current span between its Fixed calendar window and its Rolling look-back. */
+    fun toggleTimeSpanMode(context: Context, categoryId: String? = null, slotIndex: Int = 1): String {
+        val next = com.sbf.lightspeed.system.ScreenTimeSpanModel.toggleMode(getTimeSpan(context, categoryId, slotIndex))
+        setTimeSpan(context, categoryId, next, slotIndex)
+        notifyHudEnteredView()
+        return next
+    }
+
+    /** Header chip text such as `WK · ROLL` / `MO · FIX`. */
+    fun timeSpanChipLabel(token: String): String {
+        val p = com.sbf.lightspeed.system.ScreenTimeSpanModel.parse(token)
+        val span = when (p.span) {
+            com.sbf.lightspeed.system.ScreenTimeSpanModel.Span.DAY -> com.sbf.lightspeed.system.lsString(R.string.hud_opt_day).ifBlank { "DAY" }
+            com.sbf.lightspeed.system.ScreenTimeSpanModel.Span.WEEK -> com.sbf.lightspeed.system.lsString(R.string.hud_opt_wk).ifBlank { "WK" }
+            com.sbf.lightspeed.system.ScreenTimeSpanModel.Span.MONTH -> com.sbf.lightspeed.system.lsString(R.string.hud_opt_mo).ifBlank { "MO" }
+            com.sbf.lightspeed.system.ScreenTimeSpanModel.Span.YEAR -> com.sbf.lightspeed.system.lsString(R.string.hud_opt_yr).ifBlank { "YR" }
+        }
+        val mode = if (p.rolling) com.sbf.lightspeed.system.lsString(R.string.hud_span_mode_roll) else com.sbf.lightspeed.system.lsString(R.string.hud_span_mode_fixed)
+        return "$span · $mode"
     }
 
     fun getBatteryMode(context: Context, categoryId: String? = null, slotIndex: Int = 1): String =
@@ -742,6 +806,29 @@ object LightspeedCruiseHudPods {
         onComplete: (() -> Unit)? = null
     ) = LightspeedFirewallEngine.toggleAppFirewall(context, packageName, appLabel, onComplete)
 
+    fun isBgDataFirewallSupported(context: Context): Boolean =
+        LightspeedFirewallEngine.isBgDataFirewallSupported(context)
+
+    fun isAppBgDataBlocked(context: Context, packageName: String): Boolean =
+        LightspeedFirewallEngine.isAppBgDataBlocked(context, packageName)
+
+    fun toggleAppBgDataFirewall(
+        context: Context,
+        packageName: String,
+        appLabel: String,
+        onComplete: (() -> Unit)? = null
+    ) = LightspeedFirewallEngine.toggleAppBgDataFirewall(context, packageName, appLabel, onComplete)
+
+    fun isAppAllBgBlocked(context: Context, packageName: String): Boolean =
+        LightspeedFirewallEngine.isAppAllBgBlocked(context, packageName)
+
+    fun toggleAppAllBgFirewall(
+        context: Context,
+        packageName: String,
+        appLabel: String,
+        onComplete: (() -> Unit)? = null
+    ) = LightspeedFirewallEngine.toggleAppAllBgFirewall(context, packageName, appLabel, onComplete)
+
     internal fun buildFirewallRestorePlan(
         netBlocked: Set<String>,
         lanBlocked: Set<String>,
@@ -809,6 +896,10 @@ object LightspeedCruiseHudPods {
             firewallBlocked = isAppFirewallBlocked(context, packageName)
         )
     }
+
+    /** Long-span duration (`2d 22h`, `3w 2d`, `2mo 1w`); use for Screen Time hero totals. */
+    fun formatDurationSpan(millis: Long): String =
+        com.sbf.lightspeed.system.UsageDurationFormatter.format(millis)
 
     fun formatDurationCompact(millis: Long): String {
         val totalMinutes = (millis / 60_000L).coerceAtLeast(0L)

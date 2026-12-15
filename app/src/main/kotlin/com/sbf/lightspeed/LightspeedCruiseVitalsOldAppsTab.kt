@@ -39,9 +39,19 @@ private val oldAppsMono: Typeface by lazy { Typeface.create(Typeface.MONOSPACE, 
 private fun filteredOldApps(): List<LightspeedAppHygiene.Entry> {
     val all = VitalsOldAppsState.result?.entries ?: return emptyList()
     return when (VitalsOldAppsState.filter) {
-        VitalsOldAppsState.FILTER_SDK -> all.filter { it.isLowSdk }
-        VitalsOldAppsState.FILTER_STALE -> all.filter { it.isStale }
-        VitalsOldAppsState.FILTER_DORMANT -> all.filter { it.isDormant }
+        VitalsOldAppsState.FILTER_SDK -> all
+            .filter { it.isLowSdk }
+            .sortedWith(compareBy<LightspeedAppHygiene.Entry> { it.targetSdk }.thenBy { it.label.lowercase() })
+        VitalsOldAppsState.FILTER_STALE -> all
+            .filter { it.isStale }
+            .sortedWith(compareBy<LightspeedAppHygiene.Entry> { it.lastUpdateTime }.thenBy { it.label.lowercase() })
+        VitalsOldAppsState.FILTER_DORMANT -> all
+            .filter { it.isDormant }
+            .sortedWith(
+                compareByDescending<LightspeedAppHygiene.Entry> { it.noUsageRecord }
+                    .thenByDescending { it.daysSinceUsed ?: Int.MAX_VALUE }
+                    .thenBy { it.label.lowercase() }
+            )
         else -> all
     }
 }
@@ -120,12 +130,38 @@ internal fun LightspeedCruiseOverlay.drawVitalsOldAppsTabContent(
         highlightPaint.strokeWidth = 0.85f * dp
         highlightPaint.color = if (isSel) accent else Color.argb(72, 255, 255, 255)
         canvas.drawRoundRect(rect, 6f * dp, 6f * dp, highlightPaint)
-        textPaint.textAlign = Paint.Align.CENTER
+        // Draw label + compact muted count badge pill side-by-side
+        val labelStr = labelCount.first
+        val countStr = labelCount.second.toString()
+        val labelSize = (pillW / 9.2f).coerceIn(7.2f * dp, 8.8f * dp)
         textPaint.typeface = Typeface.DEFAULT_BOLD
-        textPaint.textSize = (pillW / 8.6f).coerceIn(7.4f * dp, 9.2f * dp)
+        textPaint.textSize = labelSize
+        val labelW = textPaint.measureText(labelStr)
+
+        textPaint.textSize = (labelSize * 0.85f).coerceAtLeast(6.8f * dp)
+        val countTextW = textPaint.measureText(countStr)
+        val badgeW = (countTextW + 7f * dp).coerceAtLeast(14f * dp)
+        val badgeH = 13.5f * dp
+        val gapW = 3.5f * dp
+        val totalW = labelW + gapW + badgeW
+        val startX = rect.centerX() - totalW * 0.5f
+
+        textPaint.textAlign = Paint.Align.LEFT
+        textPaint.textSize = labelSize
         textPaint.color = if (isSel) Color.BLACK else Color.WHITE
         val fm = textPaint.fontMetrics
-        canvas.drawText("${labelCount.first} ${labelCount.second}", rect.centerX(), rect.centerY() - ((fm.descent + fm.ascent) / 2f), textPaint)
+        canvas.drawText(labelStr, startX, rect.centerY() - ((fm.descent + fm.ascent) / 2f), textPaint)
+
+        val badgeLeft = startX + labelW + gapW
+        val badgeRect = RectF(badgeLeft, rect.centerY() - badgeH * 0.5f, badgeLeft + badgeW, rect.centerY() + badgeH * 0.5f)
+        highlightPaint.style = Paint.Style.FILL
+        highlightPaint.color = if (isSel) Color.argb(46, 0, 0, 0) else Color.argb(36, 255, 255, 255)
+        canvas.drawRoundRect(badgeRect, 4f * dp, 4f * dp, highlightPaint)
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.textSize = (labelSize * 0.85f).coerceAtLeast(6.8f * dp)
+        textPaint.color = if (isSel) Color.argb(220, 0, 0, 0) else Color.argb(210, 215, 230, 248)
+        val bFm = textPaint.fontMetrics
+        canvas.drawText(countStr, badgeRect.centerX(), badgeRect.centerY() - ((bFm.descent + bFm.ascent) / 2f), textPaint)
     }
 
     var curTop = pillTop + pillH + 6f * dp
@@ -300,7 +336,7 @@ internal fun LightspeedCruiseOverlay.handleVitalsOldAppsTabTouch(x: Float, y: Fl
         triggerHardwareHaptic(20, 100)
         closeVitalsTaskManagerModal()
         dismissOverlay()
-        launchOldAppsIntent(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+        com.sbf.lightspeed.system.LightspeedPermissionIntents.openUsageAccessSettings(context)
         return true
     }
     for ((pkg, rect) in st.removeRects) {

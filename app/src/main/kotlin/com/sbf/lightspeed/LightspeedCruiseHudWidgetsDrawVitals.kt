@@ -317,9 +317,20 @@ internal fun LightspeedCruiseOverlay.drawBatterySystemHudWidget(
                 setBatteryAppsScrollOffset(slotIndex, 0f)
 
                 val noticeCenterX = bounds.centerX()
+                val shizukuBinderAlive = try { rikka.shizuku.Shizuku.pingBinder() } catch (_: Exception) { false }
+                val hasShizukuApp = try {
+                    context.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api") != null
+                } catch (_: Exception) { false }
                 val reqTitle = lsString(R.string.hud_bat_shizuku_req_title).ifBlank { "SHIZUKU REQUIRED" }
                 val reqBody = lsString(R.string.hud_bat_shizuku_req_body).ifBlank { "Real unplugged % drain requires Shizuku." }
-                val btnText = lsString(R.string.hud_bat_open_native_usage).ifBlank { "OPEN BATTERY USAGE" }
+                val btnText = when {
+                    shizukuBinderAlive && !com.sbf.lightspeed.system.ShizukuGate.isExplicitlyDisabled() ->
+                        lsString(R.string.hud_bat_grant_shizuku).ifBlank { "AUTHORIZE SHIZUKU" }
+                    hasShizukuApp ->
+                        lsString(R.string.hud_bat_open_shizuku).ifBlank { "OPEN SHIZUKU" }
+                    else ->
+                        lsString(R.string.hud_bat_open_native_usage).ifBlank { "OPEN BATTERY USAGE" }
+                }
 
                 textPaint.textAlign = Paint.Align.CENTER
                 textPaint.typeface = overlayTypeface(isBold = true, fallback = cockpitMonoBold)

@@ -451,6 +451,13 @@ internal fun LightspeedCruiseOverlay.handleVitalsTaskManagerModalTouch(event: Mo
                     invalidate()
                     return true
                 }
+                if ((vitalsActiveTabKey == "cpu" || vitalsActiveTabKey == "wakelocks" || vitalsActiveTabKey == "ram") &&
+                    !vitalsStorageRefreshPillRect.isEmpty && vitalsStorageRefreshPillRect.contains(x, y)
+                ) {
+                    triggerHardwareHaptic(16, 80)
+                    switchVitalsTaskTab(vitalsActiveTabKey, forceRefresh = true)
+                    return true
+                }
                 if (vitalsTempUnitToggleRect.contains(x, y)) {
                     triggerHardwareHaptic(16, 80)
                     LightspeedCruiseHudPods.toggleTempUnit(context)
@@ -463,6 +470,13 @@ internal fun LightspeedCruiseOverlay.handleVitalsTaskManagerModalTouch(event: Mo
                         vitalsModalSpanKey = key
                         vitalsSelectedBucketIndex = -1
                         invalidate()
+                        return true
+                    }
+                }
+                for ((gId, rect) in vitalsGroupTabRects) {
+                    if (rect.contains(x, y)) {
+                        triggerHardwareHaptic(18, 90)
+                        switchVitalsTaskTab(vitalsTargetTabForGroup(gId))
                         return true
                     }
                 }
@@ -479,7 +493,7 @@ internal fun LightspeedCruiseOverlay.handleVitalsTaskManagerModalTouch(event: Mo
                 if (vitalsActiveTabKey == "network" && handleVitalsNetworkTabTouch(x, y)) {
                     return true
                 }
-                if (vitalsActiveTabKey == "privacy" && handleVitalsPrivacyTabTouch(x, y)) {
+                if (vitalsActiveTabKey == "privacy" && handleVitalsPrivacyTabTouch(x, y, isLongPress = (event.eventTime - event.downTime) >= 400L)) {
                     return true
                 }
                 if (vitalsActiveTabKey == "oldapps" && handleVitalsOldAppsTabTouch(x, y)) {

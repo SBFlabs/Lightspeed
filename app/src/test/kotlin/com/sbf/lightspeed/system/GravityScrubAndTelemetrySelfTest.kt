@@ -97,4 +97,40 @@ class GravityScrubAndTelemetrySelfTest {
             )
         )
     }
+
+    @Test
+    fun hudFittedTextSize_scalesDownLongGravityLabelsWithoutClipping() {
+        // Short label stays at base size
+        assertEquals(
+            14.5f,
+            computeHudFittedTextSize(
+                baseSizePx = 14.5f,
+                minSizePx = 9.2f,
+                measuredWidthPx = 90f,
+                maxWidthPx = 160f
+            ),
+            0.001f
+        )
+        // Long portrait label ("SENSOR PORTRAIT (0°/180°)") scales proportionally to fit
+        val scaled = computeHudFittedTextSize(
+            baseSizePx = 14.5f,
+            minSizePx = 9.2f,
+            measuredWidthPx = 225f,
+            maxWidthPx = 158f
+        )
+        assertTrue(scaled in 9.2f..14.5f)
+        assertEquals(14.5f * (158f / 225f), scaled, 0.01f)
+
+        // Extremely long string clamps cleanly at minSizePx
+        assertEquals(
+            9.2f,
+            computeHudFittedTextSize(
+                baseSizePx = 14.5f,
+                minSizePx = 9.2f,
+                measuredWidthPx = 600f,
+                maxWidthPx = 120f
+            ),
+            0.001f
+        )
+    }
 }

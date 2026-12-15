@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.StickyNote2
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -93,6 +94,7 @@ fun SearchDashboardMorphLayer(
     onCaptureEvent: () -> Unit,
     onCaptureTask: () -> Unit,
     onCaptureNote: () -> Unit,
+    onCaptureScratchpad: () -> Unit = {},
     addTaskSignal: Int,
     agendaRefreshSignal: Int,
     tasksRefreshSignal: Int,
@@ -112,7 +114,8 @@ fun SearchDashboardMorphLayer(
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val lsColors = LightspeedStyle.colors
-    val bodyAlpha = (1f - curtain * 1.85f).coerceIn(0f, 1f)
+    val bodyAlpha = (1f - curtain * 1.6f).coerceIn(0f, 1f)
+    val railAlpha = ((curtain - 0.2f) / 0.8f).coerceIn(0f, 1f)
     val isEditingNote = activeTab == 2 && activeNoteDraft != null
 
     val tabs = listOf(
@@ -120,13 +123,23 @@ fun SearchDashboardMorphLayer(
         R.string.search_tab_tasks,
         R.string.search_tab_notes
     )
+    val railActions = listOf(
+        Triple(R.string.search_tab_agenda, Icons.Default.CalendarMonth, onCaptureEvent),
+        Triple(R.string.search_tab_tasks, Icons.Default.CheckCircle, onCaptureTask),
+        Triple(R.string.search_tab_notes, Icons.Default.Edit, onCaptureNote),
+        Triple(R.string.search_target_quick_note, Icons.Default.StickyNote2, onCaptureScratchpad)
+    )
 
     Box(Modifier.fillMaxSize()) {
+        WeatherDateMorph(
+            curtain = curtain,
+            invokedFromLeft = invokedFromLeft,
+            fullWidth = fullWidth,
+            railWidth = RAIL_WIDTH,
+            onHeaderClick = onWeatherHeaderClick
+        )
+
         if (bodyAlpha > 0.01f) {
-            WeatherDateMorph(
-                curtain = curtain,
-                onHeaderClick = onWeatherHeaderClick
-            )
             SearchDashboardPagerBody(
                 bodyAlpha = bodyAlpha,
                 canSwipeTabs = curtain < 0.25f && !isEditingNote,
@@ -187,6 +200,35 @@ fun SearchDashboardMorphLayer(
                                 .width(28.dp)
                                 .height(1.5.dp)
                                 .background(if (selected) colors.primary else Color.Transparent)
+                        )
+                    }
+                }
+            }
+        }
+
+        if (railAlpha > 0.01f) {
+            Column(
+                Modifier
+                    .align(if (invokedFromLeft) Alignment.TopStart else Alignment.TopEnd)
+                    .width(RAIL_WIDTH)
+                    .padding(top = 6.dp)
+                    .graphicsLayer { alpha = railAlpha },
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                railActions.forEach { (labelRes, icon, captureAction) ->
+                    Box(
+                        Modifier
+                            .size(width = RAIL_WIDTH, height = 40.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(enabled = curtain >= 0.5f) {
+                                LightspeedHapticEngine.searchHubTick(context)
+                                captureAction()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        BareVectorQuickCaptureIcon(
+                            icon = icon,
+                            contentDescription = lsString(labelRes)
                         )
                     }
                 }

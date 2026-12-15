@@ -37,6 +37,7 @@ internal object SafSyncIoHelpers {
     const val LOCAL_SCRATCHPAD_META_FILE = "saf_scratchpad_meta.json"
     const val LOCAL_TOMBSTONES_FILE = "saf_actions_tombstones.json"
     const val LOCAL_VAULT_REMOTE_TS_FILE = "saf_vault_last_remote_ts.txt"
+    const val LOCAL_VAULT_SLICE_STATE_FILE = "saf_vault_slice_state.json"
     const val LOCAL_REMOTE_SCREENTIME_FILE = "saf_remote_screentime.json"
 
     val LOCAL_ONLY_SYNC_METADATA_FILES: Set<String> = setOf(
@@ -45,6 +46,7 @@ internal object SafSyncIoHelpers {
         LOCAL_SCRATCHPAD_META_FILE,
         LOCAL_TOMBSTONES_FILE,
         LOCAL_VAULT_REMOTE_TS_FILE,
+        LOCAL_VAULT_SLICE_STATE_FILE,
         LOCAL_REMOTE_SCREENTIME_FILE
     )
 
@@ -369,7 +371,10 @@ internal object SafSyncIoHelpers {
             File(context.filesDir, LOCAL_SCRATCHPAD_META_FILE).delete()
         }
         if (resetTombstones) File(context.filesDir, LOCAL_TOMBSTONES_FILE).delete()
-        if (resetVaultTs) File(context.filesDir, LOCAL_VAULT_REMOTE_TS_FILE).delete()
+        if (resetVaultTs) {
+            File(context.filesDir, LOCAL_VAULT_REMOTE_TS_FILE).delete()
+            File(context.filesDir, LOCAL_VAULT_SLICE_STATE_FILE).delete()
+        }
     }
 
     fun readLocalNotesMap(dir: File): Map<String, SafSyncMergeLogic.NoteSnapshot> {
@@ -473,6 +478,36 @@ internal object SafSyncIoHelpers {
         File(context.filesDir, LOCAL_VAULT_REMOTE_TS_FILE).writeText(ts.toString(), StandardCharsets.UTF_8)
     }
 
+    fun readVaultSliceState(context: Context): Map<String, SafSyncGranularVaultLogic.SliceBookkeeping> {
+        val f = File(context.filesDir, LOCAL_VAULT_SLICE_STATE_FILE)
+        if (!f.exists()) return emptyMap()
+        return try {
+            val root = JSONObject(f.readText(StandardCharsets.UTF_8))
+            val out = LinkedHashMap<String, SafSyncGranularVaultLogic.SliceBookkeeping>()
+            for (sliceId in root.keys()) {
+                val obj = root.optJSONObject(sliceId) ?: continue
+                out[sliceId] = SafSyncGranularVaultLogic.SliceBookkeeping(
+                    lastAppliedRemoteTs = obj.optLong("lastAppliedRemoteTs", 0L),
+                    lastSyncedHash = obj.optString("lastSyncedHash", "")
+                )
+            }
+            out
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    fun writeVaultSliceState(context: Context, state: Map<String, SafSyncGranularVaultLogic.SliceBookkeeping>) {
+        val root = JSONObject()
+        for ((sliceId, bk) in state) {
+            root.put(sliceId, JSONObject().apply {
+                put("lastAppliedRemoteTs", bk.lastAppliedRemoteTs)
+                put("lastSyncedHash", bk.lastSyncedHash)
+            })
+        }
+        File(context.filesDir, LOCAL_VAULT_SLICE_STATE_FILE).writeText(root.toString(), StandardCharsets.UTF_8)
+    }
+
     fun parseStringArray(raw: String?): List<String> {
         if (raw.isNullOrBlank()) return emptyList()
         return try {
@@ -546,6 +581,22 @@ internal object SafSyncIoHelpers {
                     spans[spanKey] = SafSyncMergeLogic.ScreenTimeSpanBucket(bTotal, bTop)
                 }
             }
+            fun parseIntMap(key: String): Map<String, Int> {
+                val mapObj = obj.optJSONObject(key) ?: return emptyMap()
+                val res = LinkedHashMap<String, Int>()
+                for (k in mapObj.keys()) {
+                    val v = mapObj.optInt(k, 0)
+                    if (v > 0) res[k] = v
+                }
+                return res
+            }
+            val localIgnoredSet = linkedSetOf<String>()
+            obj.optJSONArray("localIgnoredPackages")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val pkg = arr.optString(i, "").trim()
+                    if (pkg.isNotEmpty()) localIgnoredSet.add(pkg)
+                }
+            }
             SafSyncMergeLogic.DailyScreenTimeSnapshot(
                 deviceId = deviceId,
                 dateKey = dateKey,
@@ -553,7 +604,10 @@ internal object SafSyncIoHelpers {
                 topApps = topApps,
                 updatedAtMs = updatedAtMs,
                 deviceName = deviceName,
-                spans = spans
+                spans = spans,
+                opens1d = parseIntMap("opens1d"),
+                opens24h = parseIntMap("opens24h"),
+                localIgnoredPackages = localIgnoredSet
             )
         } catch (_: Exception) {
             null
@@ -578,6 +632,10 @@ internal object SafSyncIoHelpers {
                         put("topApps", bTop)
                     })
                 }
+                val opens1dObj = JSONObject()
+                for ((k, v) in s.opens1d) opens1dObj.put(k, v)
+                val opens24hObj = JSONObject()
+                for ((k, v) in s.opens24h) opens24hObj.put(k, v)
                 arr.put(JSONObject().apply {
                     put("deviceId", s.deviceId)
                     put("deviceName", s.deviceName)
@@ -585,6 +643,11 @@ internal object SafSyncIoHelpers {
                     put("totalForegroundMs", s.totalForegroundMs)
                     put("topApps", topObj)
                     if (s.spans.isNotEmpty()) put("spans", spansJson)
+                    if (s.opens1d.isNotEmpty()) put("opens1d", opens1dObj)
+                    if (s.opens24h.isNotEmpty()) put("opens24h", opens24hObj)
+                    if (s.localIgnoredPackages.isNotEmpty()) {
+                        put("localIgnoredPackages", JSONArray(s.localIgnoredPackages.toList()))
+                    }
                     put("updatedAtMs", s.updatedAtMs)
                 })
             }

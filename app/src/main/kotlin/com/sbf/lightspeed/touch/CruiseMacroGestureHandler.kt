@@ -7,6 +7,10 @@ import com.sbf.lightspeed.system.LightspeedTimeoutEngine
 import com.sbf.lightspeed.system.SonicDeckManager
 import com.sbf.lightspeed.system.logSwallowed
 import kotlin.math.abs
+import kotlin.math.hypot
+
+private var holdMotionAnchorX = 0f
+private var holdMotionAnchorY = 0f
 
 internal fun LightspeedCruiseOverlay.processMacroGestureMove(rawX: Float, rawY: Float, density: Float): Boolean {
     if (isHoldFired && currentDetectedGesture != MacroGesture.SCRUBBING) {
@@ -195,7 +199,16 @@ internal fun LightspeedCruiseOverlay.processMacroGestureMove(rawX: Float, rawY: 
                     com.sbf.lightspeed.system.LightspeedHapticEngine.deflectorTwoStep(context)
                 }
             }
+            holdMotionAnchorX = rawX
+            holdMotionAnchorY = rawY
             resetHoldTimer()
+        } else if (currentDetectedGesture != MacroGesture.NONE) {
+            // Defer hold-action firing while the pointer is still actively moving toward Scrub / long-pull
+            if (hypot((rawX - holdMotionAnchorX).toDouble(), (rawY - holdMotionAnchorY).toDouble()) >= (6f * density)) {
+                holdMotionAnchorX = rawX
+                holdMotionAnchorY = rawY
+                resetHoldTimer()
+            }
         }
     }
 

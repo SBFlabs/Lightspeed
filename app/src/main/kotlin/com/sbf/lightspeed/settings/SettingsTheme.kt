@@ -216,6 +216,182 @@ object BackdropBlurModeManager {
     }
 
     /**
+     * Resolves the 12-Theme substrate alpha multiplier when native/live backdrop blur is active,
+     * keeping Central Command panels and HUD cards consistently translucent across presets.
+     */
+    fun resolveNativeBlurPanelAlpha(styleId: String, panelAlpha: Float): Float {
+        val styleAlphaFactor = when (styleId) {
+            "glassmorphism" -> 0.42f / 0.55f
+            "jelly" -> 0.48f / 0.80f
+            "frosted" -> 0.52f / 0.65f
+            "gaussian" -> 0.56f / 0.70f
+            "acrylic" -> 0.62f / 0.76f
+            "progressive" -> 0.64f / 0.78f
+            "prism" -> 0.38f / 0.50f
+            "adaptive" -> 0.68f / 0.82f
+            "neon" -> 0.76f / 0.84f
+            "depth" -> 0.76f / 0.86f
+            "blur" -> 0.84f / 0.90f
+            "dark" -> 0.86f / 0.92f
+            else -> 0.80f
+        }
+        return (panelAlpha * styleAlphaFactor).coerceIn(0.0f, 0.98f)
+    }
+
+    /**
+     * Returns usable display width/height in pixels after subtracting system bars and display
+     * cutouts on API 30+, so floating windows and dialogs stay clear of status bars and tablet
+     * taskbars.
+     */
+    fun computeUsableScreenBoundsPx(
+        windowManager: WindowManager?,
+        resources: android.content.res.Resources
+    ): Pair<Int, Int> {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && windowManager != null) {
+            val wmMetrics = windowManager.currentWindowMetrics
+            val bounds = wmMetrics.bounds
+            val insets = wmMetrics.windowInsets.getInsetsIgnoringVisibility(
+                android.view.WindowInsets.Type.systemBars() or
+                    android.view.WindowInsets.Type.displayCutout()
+            )
+            val w = (bounds.width() - insets.left - insets.right).coerceAtLeast(1)
+            val h = (bounds.height() - insets.top - insets.bottom).coerceAtLeast(1)
+            return w to h
+        }
+        val dm = resources.displayMetrics
+        return dm.widthPixels.coerceAtLeast(1) to dm.heightPixels.coerceAtLeast(1)
+    }
+
+    private data class AppliedBlurState(
+        val attached: Boolean,
+        val radius: Int,
+        val cornerPx: Float
+    )
+
+    private val appliedBlurStates = java.util.WeakHashMap<Window, AppliedBlurState>()
+
+    internal fun invalidateAppliedBlurState(window: Window) {
+        appliedBlurStates.remove(window)
+    }
+
+    /**
+     * Applies a translucent window background drawable (using non-zero alpha `Color.argb(1, 0, 0, 0)`
+     * when native blur is active so `DecorView`/`BackgroundBlurDrawable` always receives a valid
+     * translucent outline) and updates [Window.setBackgroundBlurRadius] on API 31+.
+     *
+     * Deduplicates redundant calls once the window's DecorView is attached so follow-up Compose
+     * effects never tear down and recreate `BackgroundBlurDrawable` on frame 2.
+     */
+    fun applyBoundedWindowBackgroundBlur(
+        window: Window,
+        targetRadius: Int,
+        cornerRadiusPx: Float = 0f,
+        force: Boolean = false
+    ) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val decor = window.peekDecorView() ?: try {
+            window.decorView
+        } catch (e: Throwable) {
+            logSwallowed("BackdropBlurMode", "ensureDecorView", e)
+            null
+        } ?: return
+        val clampedRadius = targetRadius.coerceAtLeast(0)
+        val isAttached = decor.isAttachedToWindow
+        val prev = appliedBlurStates[window]
+        if (!force && prev != null &&
+            prev.attached == isAttached &&
+            prev.radius == clampedRadius &&
+            kotlin.math.abs(prev.cornerPx - cornerRadiusPx) <= 0.5f
+        ) {
+            return
+        }
+        if (clampedRadius > 0) {
+            val fillAlphaColor = android.graphics.Color.argb(1, 0, 0, 0)
+            if (cornerRadiusPx > 0f) {
+                window.setBackgroundDrawable(
+                    android.graphics.drawable.GradientDrawable().apply {
+                        shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                        setColor(fillAlphaColor)
+                        cornerRadius = cornerRadiusPx
+                    }
+                )
+            } else {
+                window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(fillAlphaColor))
+            }
+        } else {
+            window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        }
+        try {
+            window.setBackgroundBlurRadius(clampedRadius)
+        } catch (e: NullPointerException) {
+            logSwallowed("BackdropBlurMode", "setBackgroundBlurRadius", e)
+            return
+        }
+        appliedBlurStates[window] = AppliedBlurState(
+            attached = isAttached,
+            radius = clampedRadius,
+            cornerPx = cornerRadiusPx
+        )
+    }
+
+    /**
+     * Configures a floating Central Command dialog [window] for either bounded native SurfaceFlinger
+     * blur (`widthPx x heightPx` + `Window.setBackgroundBlurRadius`) or full-screen transparent
+     * screenshot/fallback layout. Always clears full-screen `FLAG_BLUR_BEHIND` so blur never leaks
+     * across the entire display.
+     */
+    fun applyBoundedDeckDialogWindow(
+        window: Window,
+        useBoundedNative: Boolean,
+        widthPx: Int,
+        heightPx: Int,
+        blurRadiusPx: Int,
+        cornerRadiusPx: Float,
+        dimAmount: Float,
+        resetVerticalOffsetWhenUnbounded: Boolean = false,
+        forceBlurReapply: Boolean = false
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val lp = window.attributes
+            val hasFlag = ((lp?.flags ?: 0) and WindowManager.LayoutParams.FLAG_BLUR_BEHIND) != 0
+            if (hasFlag) window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            if (lp != null && lp.blurBehindRadius != 0) {
+                lp.blurBehindRadius = 0
+                window.attributes = lp
+            }
+        }
+        if (useBoundedNative) {
+            window.setLayout(widthPx, heightPx)
+            window.setGravity(android.view.Gravity.CENTER)
+            applyBoundedWindowBackgroundBlur(
+                window = window,
+                targetRadius = blurRadiusPx.coerceIn(0, 150),
+                cornerRadiusPx = cornerRadiusPx,
+                force = forceBlurReapply
+            )
+        } else {
+            if (resetVerticalOffsetWhenUnbounded) {
+                val lp = window.attributes
+                if (lp != null && lp.y != 0) {
+                    lp.y = 0
+                    window.attributes = lp
+                }
+            }
+            window.setLayout(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT
+            )
+            window.setGravity(android.view.Gravity.CENTER)
+            applyBoundedWindowBackgroundBlur(
+                window = window,
+                targetRadius = 0,
+                force = forceBlurReapply
+            )
+        }
+        applyWindowDimAmount(window, dimAmount)
+    }
+
+    /**
      * Shared window flag synchronization for modal dialogs, dropdown menus, and standalone deck
      * surfaces. Prevents unapproved raw `FLAG_BLUR_BEHIND` requests from forcing slow GPU
      * composition when native SurfaceFlinger blur is unsupported or disabled by [mode].
@@ -225,8 +401,9 @@ object BackdropBlurModeManager {
         blurRadiusPx: Int,
         mode: BackdropBlurMode,
         window: Window? = null,
-        clampMinRadius: Int = 20,
-        clampMaxRadius: Int = 150
+        clampMinRadius: Int = 0,
+        clampMaxRadius: Int = 150,
+        cornerRadiusPx: Float = 0f
     ) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         val wm = view.context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
@@ -235,29 +412,22 @@ object BackdropBlurModeManager {
         if (window != null) {
             val lp = window.attributes
             val hasFlag = ((lp?.flags ?: 0) and WindowManager.LayoutParams.FLAG_BLUR_BEHIND) != 0
-            if (useNative) {
-                if (!hasFlag) window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-                if (lp != null && lp.blurBehindRadius != targetRadius) {
-                    lp.blurBehindRadius = targetRadius
-                    window.attributes = lp
-                }
-            } else {
-                if (hasFlag) window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-                if (lp != null && lp.blurBehindRadius != 0) {
-                    lp.blurBehindRadius = 0
-                    window.attributes = lp
-                }
+            if (hasFlag) window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            if (lp != null && lp.blurBehindRadius != 0) {
+                lp.blurBehindRadius = 0
+                window.attributes = lp
             }
+            applyBoundedWindowBackgroundBlur(
+                window = window,
+                targetRadius = targetRadius,
+                cornerRadiusPx = cornerRadiusPx
+            )
             return
         }
         val rootView = view.rootView
         val lp = rootView.layoutParams as? WindowManager.LayoutParams ?: return
         val hasFlag = (lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND) != 0
-        if (useNative && (!hasFlag || lp.blurBehindRadius != targetRadius)) {
-            lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-            lp.blurBehindRadius = targetRadius
-            try { wm?.updateViewLayout(rootView, lp) } catch (e: Exception) { logSwallowed("BackdropBlurModeManager", "applyWindowBlurFlags", e) }
-        } else if (!useNative && (hasFlag || lp.blurBehindRadius != 0)) {
+        if (hasFlag || lp.blurBehindRadius != 0) {
             lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
             lp.blurBehindRadius = 0
             try { wm?.updateViewLayout(rootView, lp) } catch (e: Exception) { logSwallowed("BackdropBlurModeManager", "applyWindowBlurFlags", e) }

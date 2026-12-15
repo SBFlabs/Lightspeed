@@ -87,6 +87,7 @@ fun SearchHubScreen(
     initialTab: Int = 0,
     openQuickNote: Boolean = false,
     sessionNonce: Int = 0,
+    settingsRevision: Int = 0,
     hostTopInsetPx: Int = 0,
     hostBottomInsetPx: Int = 0,
     hostLeftInsetPx: Int = 0,
@@ -99,7 +100,7 @@ fun SearchHubScreen(
     val density = LocalDensity.current
     val lsColors = LightspeedStyle.colors
     val prefs = remember { context.defaultPrefs() }
-    val engines = remember {
+    val engines = remember(settingsRevision) {
         SearchEngineCatalog.enabledEngines(context).ifEmpty { SearchEngineCatalog.allEngines(context).take(1) }
     }
     var wheelMode by remember { mutableStateOf(prefs.getString(LightspeedPreferences.KEY_SEARCH_WHEEL_MODE, WHEEL_LAST) ?: WHEEL_LAST) }
@@ -138,6 +139,15 @@ fun SearchHubScreen(
             context,
             minIntervalMs = com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.AUTO_PULL_INTERACTIVE_COOLDOWN_MS
         )
+    }
+    LaunchedEffect(settingsRevision) {
+        if (settingsRevision > 0) {
+            agendaRefreshSignal++
+            wheelMode = prefs.getString(LightspeedPreferences.KEY_SEARCH_WHEEL_MODE, WHEEL_LAST) ?: WHEEL_LAST
+            if (engines.none { it.id == selectedId }) {
+                selectedId = engines.first().id
+            }
+        }
     }
     LaunchedEffect(safSyncEpoch) {
         if (safSyncEpoch > 0L) {
@@ -465,6 +475,8 @@ fun SearchHubScreen(
                         },
                         onSettings = {
                             flushNoteDraft()
+                            keyboard?.hide()
+                            focusManager.clearFocus()
                             onOpenSettings()
                         },
                         onPullDownQuickNote = {
@@ -485,7 +497,7 @@ fun SearchHubScreen(
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                         val curtain by animateFloatAsState(
                             targetValue = if (typing) 1f else 0f,
-                            animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+                            animationSpec = tween(durationMillis = 110, easing = FastOutSlowInEasing),
                             label = "curtain"
                         )
                         val triggerCaptureNote: () -> Unit = {
@@ -524,6 +536,12 @@ fun SearchHubScreen(
                                     onCaptureEvent = triggerCaptureEvent,
                                     onCaptureTask = triggerCaptureTask,
                                     onCaptureNote = triggerCaptureNote,
+                                    onCaptureScratchpad = {
+                                        val seed = query.text.trim()
+                                        query = TextFieldValue("")
+                                        SearchHubSession.lastQuery = ""
+                                        openScratchpadDraft(seed)
+                                    },
                                     addTaskSignal = addTaskSignal,
                                     agendaRefreshSignal = agendaRefreshSignal,
                                     tasksRefreshSignal = tasksRefreshSignal,
@@ -587,7 +605,7 @@ fun SearchHubScreen(
                                         Box(
                                             Modifier
                                                 .fillMaxSize()
-                                                .padding(horizontal = 4.dp)
+                                                .padding(horizontal = 40.dp)
                                                 .graphicsLayer { alpha = resultsAlpha }
                                         ) {
                                             SearchResultsList(

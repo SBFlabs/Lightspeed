@@ -7,7 +7,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
@@ -52,7 +53,8 @@ class SearchHubSettingsActivity : ComponentActivity() {
                                 .fillMaxSize()
                                 .background(androidx.compose.ui.graphics.Color.Black)
                                 .background(lsColors.dialogSurface.copy(alpha = 0.24f))
-                                .systemBarsPadding()
+                                .navigationBarsPadding()
+                                .imePadding()
                         ) {
                             SearchHubSettingsScreen(onBack = {
                                 shouldReopenOnDestroy = returnToOverlayOnFinish

@@ -138,7 +138,10 @@ internal fun LightspeedStatusBarOverlay.drawScrubHud(
     val transientHud = currentTransientHudState
     val isNavActive = navState != null && navState.isActive
     val hasActiveHud = isNavActive || transientHud != null
-    if (!hasActiveHud) return
+    if (!hasActiveHud) {
+        com.sbf.lightspeed.system.LightspeedHudWindowHost.hide()
+        return
+    }
 
     val activeStyle = if (isNavActive) {
         prefs.getString(
@@ -148,11 +151,22 @@ internal fun LightspeedStatusBarOverlay.drawScrubHud(
     } else {
         transientHud?.style
     }
+    val resolvedColorMode = if (isNavActive) {
+        com.sbf.lightspeed.system.LightspeedPreferences.resolveHudColorMode(prefs, actionToken = "system:gear_nav")
+    } else {
+        transientHud?.colorMode ?: com.sbf.lightspeed.system.LightspeedPreferences.resolveHudColorMode(prefs)
+    }
+    val useNativeHudWindow = com.sbf.lightspeed.system.LightspeedHudWindowHost.shouldUseNativeWindow(
+        context = context,
+        style = activeStyle,
+        colorMode = resolvedColorMode
+    )
     val isFramelessShade = com.sbf.lightspeed.system.LightspeedHudRenderer.isFramelessShadeStyle(activeStyle)
 
     // Gate Frame-0 rendering while takeScreenshot() is actively capturing (~15-25ms)
     // for screenshot-blurred card HUDs so they never flash unblurred or capture themselves.
-    if (!isFramelessShade &&
+    if (!useNativeHudWindow &&
+        !isFramelessShade &&
         com.sbf.lightspeed.settings.CentralCommandBackdropBlur.isHudCapturing &&
         !com.sbf.lightspeed.settings.CentralCommandBackdropBlur.hasHudBackdrop()
     ) {
@@ -164,10 +178,38 @@ internal fun LightspeedStatusBarOverlay.drawScrubHud(
     val morphScale = 1f + 0.055f * cProgress
     val morphFade = 1f - 0.45f * ((cProgress - 0.65f).coerceAtLeast(0f) / 0.35f)
     val effectiveAlpha = (baseAlpha * morphFade).coerceIn(0f, 1f)
-    if (effectiveAlpha <= 0.01f) return
+    if (effectiveAlpha <= 0.01f) {
+        if (useNativeHudWindow) com.sbf.lightspeed.system.LightspeedHudWindowHost.hide()
+        return
+    }
 
     val topY = (renderCache.thicknessDp * d) + (8f * d)
     val hudCenterY = topY + (72f * d)
+    if (useNativeHudWindow) {
+        val hudTitle = if (isNavActive && navState != null) "GEAR SET NAV: ${navState.setName}" else (transientHud?.title ?: "")
+        val hudValue = if (isNavActive && navState != null) navState.currentLabel else (transientHud?.value ?: "")
+        val hudStep = if (isNavActive && navState != null) navState.currentIndex else (transientHud?.stepIndex ?: -1)
+        val hudTotal = if (isNavActive && navState != null) navState.totalCount else (transientHud?.totalSteps ?: 0)
+        com.sbf.lightspeed.system.LightspeedHudWindowHost.showOrUpdate(
+            context = context,
+            style = activeStyle ?: com.sbf.lightspeed.system.LightspeedPreferences.DEFAULT_HUD_STYLE,
+            title = hudTitle,
+            value = hudValue,
+            stepIndex = hudStep,
+            totalSteps = hudTotal,
+            screenW = screenW,
+            topY = topY,
+            hudCenterY = hudCenterY,
+            primaryColor = m3Primary,
+            density = d,
+            isLeftFlank = false,
+            colorMode = resolvedColorMode,
+            alpha = effectiveAlpha
+        )
+        drawContinuumPullBar(canvas, d, screenW, topY, m3Primary, cProgress, isFramelessShade)
+        return
+    }
+    com.sbf.lightspeed.system.LightspeedHudWindowHost.hide()
     val layerAlphaInt = (effectiveAlpha * 255f).toInt().coerceIn(0, 255)
     val saveCount = if (layerAlphaInt < 254) {
         canvas.saveLayerAlpha(0f, 0f, screenW, height.toFloat().coerceAtLeast(260f * d), layerAlphaInt)
@@ -221,31 +263,42 @@ internal fun LightspeedStatusBarOverlay.drawScrubHud(
         )
     }
 
-    val targetDeck = scrubContinuumTargetDeck
-    if (cProgress > 0.12f && targetDeck != null) {
-        val barW = 148f * d
-        val barH = 4f * d
-        val barLeft = (screenW - barW) * 0.5f
-        val barTop = topY + (108f * d)
-        tempSensorRect.set(barLeft, barTop, barLeft + barW, barTop + barH)
-        hudFillPaint.color = Color.argb(120, Color.red(m3Primary), Color.green(m3Primary), Color.blue(m3Primary))
-        canvas.drawRoundRect(tempSensorRect, barH * 0.5f, barH * 0.5f, hudFillPaint)
-
-        tempSensorRect.set(barLeft, barTop, barLeft + (barW * cProgress), barTop + barH)
-        debugPaint.style = Paint.Style.FILL
-        debugPaint.color = Color.argb(235, Color.red(m3Primary), Color.green(m3Primary), Color.blue(m3Primary))
-        canvas.drawRoundRect(tempSensorRect, barH * 0.5f, barH * 0.5f, debugPaint)
-
-        hudTextPaint.textSize = 9.5f * d
-        if (isFramelessShade) {
-            hudTextPaint.style = Paint.Style.STROKE
-            hudTextPaint.strokeWidth = 2.8f * d
-            hudTextPaint.color = Color.argb((230f * cProgress).toInt().coerceIn(80, 235), 0, 0, 0)
-            canvas.drawText("PULL :: $targetDeck DECK", screenW * 0.5f, barTop + (16f * d), hudTextPaint)
-            hudTextPaint.style = Paint.Style.FILL
-        }
-        hudTextPaint.color = Color.argb((210f * cProgress).toInt().coerceIn(80, 235), 255, 255, 255)
-        canvas.drawText("PULL :: $targetDeck DECK", screenW * 0.5f, barTop + (16f * d), hudTextPaint)
-    }
+    drawContinuumPullBar(canvas, d, screenW, topY, m3Primary, cProgress, isFramelessShade)
     canvas.restoreToCount(saveCount)
+}
+
+private fun LightspeedStatusBarOverlay.drawContinuumPullBar(
+    canvas: Canvas,
+    d: Float,
+    screenW: Float,
+    topY: Float,
+    m3Primary: Int,
+    cProgress: Float,
+    isFramelessShade: Boolean
+) {
+    val targetDeck = scrubContinuumTargetDeck
+    if (cProgress <= 0.12f || targetDeck == null) return
+    val barW = 148f * d
+    val barH = 4f * d
+    val barLeft = (screenW - barW) * 0.5f
+    val barTop = topY + (108f * d)
+    tempSensorRect.set(barLeft, barTop, barLeft + barW, barTop + barH)
+    hudFillPaint.color = Color.argb(120, Color.red(m3Primary), Color.green(m3Primary), Color.blue(m3Primary))
+    canvas.drawRoundRect(tempSensorRect, barH * 0.5f, barH * 0.5f, hudFillPaint)
+
+    tempSensorRect.set(barLeft, barTop, barLeft + (barW * cProgress), barTop + barH)
+    debugPaint.style = Paint.Style.FILL
+    debugPaint.color = Color.argb(235, Color.red(m3Primary), Color.green(m3Primary), Color.blue(m3Primary))
+    canvas.drawRoundRect(tempSensorRect, barH * 0.5f, barH * 0.5f, debugPaint)
+
+    hudTextPaint.textSize = 9.5f * d
+    if (isFramelessShade) {
+        hudTextPaint.style = Paint.Style.STROKE
+        hudTextPaint.strokeWidth = 2.8f * d
+        hudTextPaint.color = Color.argb((230f * cProgress).toInt().coerceIn(80, 235), 0, 0, 0)
+        canvas.drawText("PULL :: $targetDeck DECK", screenW * 0.5f, barTop + (16f * d), hudTextPaint)
+        hudTextPaint.style = Paint.Style.FILL
+    }
+    hudTextPaint.color = Color.argb((210f * cProgress).toInt().coerceIn(80, 235), 255, 255, 255)
+    canvas.drawText("PULL :: $targetDeck DECK", screenW * 0.5f, barTop + (16f * d), hudTextPaint)
 }

@@ -306,25 +306,31 @@ object LightspeedBotTrackpadOverlay {
         val policy = prefs.getString(LightspeedPreferences.KEY_ORIENTATION_OVERLAY_POLICY, "adaptive") ?: "adaptive"
         val isLandscape = svc.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         val suppressedByOrientation = (policy == "portrait_only" && isLandscape)
-        val vis = if (isFlightArmed && !suppressedByOrientation) View.VISIBLE else View.GONE
+        val activeFgPkg = LightspeedAccessibilityService.lastAppPackage
+        val leftExcluded = activeFgPkg != null &&
+            (prefs.getStringSet(LightspeedPreferences.KEY_LEFT_DEFLECTOR_EXCLUDED_APPS, emptySet())?.contains(activeFgPkg) == true)
+        val rightExcluded = activeFgPkg != null &&
+            (prefs.getStringSet(LightspeedPreferences.KEY_RIGHT_DEFLECTOR_EXCLUDED_APPS, emptySet())?.contains(activeFgPkg) == true)
+        val leftVis = if (isFlightArmed && !suppressedByOrientation && !leftExcluded) View.VISIBLE else View.GONE
+        val rightVis = if (isFlightArmed && !suppressedByOrientation && !rightExcluded) View.VISIBLE else View.GONE
 
         leftFlankView?.let { v ->
-            if (!isFlightArmed || suppressedByOrientation) v.retractInternal()
-            v.visibility = vis
+            if (leftVis != View.VISIBLE) v.retractInternal()
+            v.visibility = leftVis
             if (v.isAttachedToWindow) {
                 try { wm.updateViewLayout(v, v.createLayoutParams()) } catch (_: Exception) {}
             }
             v.postInvalidate()
         }
         rightFlankView?.let { v ->
-            if (!isFlightArmed || suppressedByOrientation) v.retractInternal()
-            v.visibility = vis
+            if (rightVis != View.VISIBLE) v.retractInternal()
+            v.visibility = rightVis
             if (v.isAttachedToWindow) {
                 try { wm.updateViewLayout(v, v.createLayoutParams()) } catch (_: Exception) {}
             }
             v.postInvalidate()
         }
-        if (!isFlightArmed || suppressedByOrientation) {
+        if (!isFlightArmed || suppressedByOrientation || (leftExcluded && rightExcluded)) {
             isCursorActive = false
             invalidateCursor()
         }

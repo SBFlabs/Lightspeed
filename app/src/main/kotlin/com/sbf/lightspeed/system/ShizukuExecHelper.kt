@@ -37,6 +37,16 @@ internal object ShizukuExecHelper {
 
     fun exemptHiddenApis() {
         if (hiddenApiExempted) return
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            try {
+                org.lsposed.hiddenapibypass.HiddenApiBypass.addHiddenApiExemptions("")
+                hiddenApiExempted = true
+                Log.i(TAG, "Hidden API exemptions applied via HiddenApiBypass")
+                return
+            } catch (e: Throwable) {
+                Log.w(TAG, "HiddenApiBypass failed, falling back to legacy VMRuntime", e)
+            }
+        }
         try {
             val forNameMethod = Class::class.java.getDeclaredMethod("forName", String::class.java)
             val getDeclaredMethod = Class::class.java.getDeclaredMethod(

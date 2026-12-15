@@ -86,7 +86,7 @@
     <string name="wn_welcome_title">Bienvenido a Bordo</string>
     <string name="wn_whats_new_version">Novedades en Lightspeed · v%1$s</string>
     <string name="wn_welcome_subtitle">Meta-lanzador y capa de control para Android</string>
-    <string name="wn_release_tagline">🔍 Búsqueda Horizon y Sincronización Continua</string>
+    <string name="wn_release_tagline">🛠️ Pulido de Precisión, Sincronización Granular y Correcciones</string>
     <string name="wn_cd_close_welcome">Cerrar Bienvenida</string>
     <string name="wn_cd_close_whats_new">Cerrar Novedades</string>
     <string name="wn_milestone_30d">30 DÍAS EN LIGHTSPEED</string>
@@ -97,21 +97,14 @@
     <string name="wn_dont_show_again">No volver a mostrar esto</string>
     <string name="wn_mission_unlocked">Gracias por desbloquear Lightspeed ∞: ayudas a mantener Lightspeed gratuito, sin conexión y con código disponible en GitHub.</string>
     <string name="wn_mission_locked">Lightspeed ∞ (US$ 5 pago único en Buy Me a Coffee · Google Pay) desbloquea todos los temas exclusivos, Sincronización en Vivo y conjuntos ilimitados de Cockpit. Toca aquí para ver beneficios o ingresar una clave.</string>
-    <string name="wn_hl_cruise_title">🔍 Search Hub Offline y Rueda Giratoria</string>
-    <string name="wn_hl_cruise_b1">Search Hub offline con 46 motores integrados, URL inteligente personalizada y rueda giratoria de 2 ejes pensada para usar con una mano.</string>
-    <string name="wn_hl_cruise_b2">Panel lateral con pestañas Agenda, Tareas y Notas, además de accesos configurables arriba y abajo en Category Cruise.</string>
-    <string name="wn_hl_cruise_b3">Clima offline desde apps locales, notificaciones o fase solar y lunar en vivo, junto con calendarios secundarios opcionales.</string>
-    <string name="wn_hl_refuel_title">☁️ Sincronización SAF Multidispositivo (Beta)</string>
-    <string name="wn_hl_refuel_b1">Sincroniza Notas, Acciones, Tiempo de Pantalla y Bóveda de Configuración entre dispositivos mediante cualquier carpeta SAF o WebDAV sin servidores ni cuentas.</string>
-    <string name="wn_hl_refuel_b2">Incluye interruptores por categoría, aviso previo de confirmación, fusiones sin pérdida de conflictos y borrado solo remoto.</string>
-    <string name="wn_hl_refuel_b3">Incluye una prueba offline de 7 días de Infinity para probar la sincronización en vivo, estilos esculpidos y los 13 temas.</string>
-    <string name="wn_hl_display_title">🩺 Culprit Hunter y Firewall Honesto</string>
-    <string name="wn_hl_display_b1">Nueva pestaña Apps Antiguas (SDK bajo, sin actualizar e inactivas), tamaños reales de apps, Inspector de Privacidad e info de salud SD.</string>
-    <string name="wn_hl_display_b2">Controles claros de Red/LAN en el Firewall con recuperación Restaurar Todo en 1 toque y nombres reales de apps en el gráfico de tramo.</string>
-    <string name="wn_supporter_title_unlocked">💙 Gracias, Colaborador de Lightspeed ∞</string>
+    <string name="wn_hl_b1">Sincronización Multidispositivo granular en 7 categorías plegables (diseños separados de teléfono y tablet), junto a Airlock con período de gracia configurable (2m–30m) y conteo de marcas.</string>
+    <string name="wn_hl_b2">Matriz de Teclas de Volumen reconstruida para acordes, toques múltiples y autorrepetición precisos, más Back-Tap Fase 2 con calibración interactiva del casco.</string>
+    <string name="wn_hl_b3">Central Command y ajustes de Search Hub ahora abren en el lugar sin activar vídeo PiP y con desenfoque nativo acotado y fluido.</string>
+    <string name="wn_hl_b4">Historial expandible de Alertas y Toasts con enlaces clicables, interruptores rápidos Dev/Debug con Shizuku, exclusiones rápidas en Tiempo de Pantalla e incorporación Co-Pilot en 2 pasos.</string>
+    <string name="wn_supporter_title_unlocked">💙 Gracias, Fundador de Lightspeed ∞</string>
     <string name="wn_supporter_title_locked">💙 Apoya el Desarrollo Independiente</string>
-    <string name="wn_supporter_body_unlocked" formatted="false">Construir y probar un meta-lanzador sin conexión y capa de control para Android requiere tiempo y dedicación reales. Tu apoyo ayuda a mantener Lightspeed gratis para siempre, sin conexión, sin anuncios y con código disponible en GitHub.\n\nDar una estrella en GitHub o unirte en XDA Forums (así como en Reddit y YouTube) también ayuda a que otros descubran Lightspeed.</string>
-    <string name="wn_supporter_body_locked" formatted="false">Construir y probar un meta-lanzador sin conexión y capa de control para Android requiere tiempo y dedicación reales. Lightspeed sigue siendo gratis para siempre, funciona sin conexión y no tiene anuncios ni rastreo.\n\nSi te ahorra tiempo cada día, dar una estrella en GitHub o unirte en XDA Forums, Reddit y YouTube ayuda muchísimo —o apoya el desarrollo independiente abajo cuando quieras.</string>
+    <string name="wn_supporter_body_unlocked" formatted="false">Gracias por respaldar el desarrollo independiente y sin conexión para Android. Tu apoyo mantiene el núcleo de Lightspeed gratis, sin anuncios y con código disponible en GitHub.\n\nDar una estrella en GitHub o unirte en XDA Forums (así como en Reddit y YouTube) también ayuda a que otros descubran Lightspeed.</string>
+    <string name="wn_supporter_body_locked" formatted="false">Lightspeed es creado por un desarrollador independiente: su núcleo sigue siendo gratis, sin conexión, sin anuncios y con código disponible en GitHub.\n\nSi te ahorra tiempo cada día, dar una estrella en GitHub o unirte en XDA Forums, Reddit y YouTube ayuda muchísimo —o apoya el desarrollo independiente abajo cuando quieras.</string>
     <string name="core_toast_restricted">Toca ⋮ (arriba a la derecha) -&gt; Permitir ajustes restringidos</string>
     <string name="core_toast_app_info_err">No se pudo abrir la pantalla de Información de la app</string>
     <string name="core_restore_success_note">Se restauraron %1$d ajustes y atajos desde la copia de seguridad.</string>
@@ -952,6 +945,28 @@
     <string name="sys_lp_sub">Anula la latencia global de pulsación larga del sistema</string>
     <string name="sys_anim_title">Velocidad de Animaciones</string>
     <string name="sys_anim_sub">Escala global y subdominios de Ventana/Transición/Animador</string>
+    <string name="sys_wifi_band_title">Bloqueo de Banda Wi-Fi</string>
+    <string name="sys_wifi_band_sub">Evita que el Wi-Fi de doble banda baje a 2.4 GHz mediante el guardia de canales Coex</string>
+    <string name="sys_wifi_band_auto">Auto</string>
+    <string name="sys_wifi_band_5g">Solo 5 GHz</string>
+    <string name="sys_wifi_band_24g">Solo 2.4 GHz</string>
+    <string name="sys_wifi_band_shizuku_needed">Activa Shizuku para aplicar el bloqueo de banda Wi-Fi</string>
+    <string name="sys_wifi_band_api_needed">Requiere Android 12 o superior</string>
+    <string name="sys_wifi_band_applied_5g">Bloqueo de 5 GHz activo (canales de 2.4 GHz bloqueados)</string>
+    <string name="sys_wifi_band_applied_24g">Bloqueo de 2.4 GHz activo (canales de 5 GHz bloqueados)</string>
+    <string name="sys_wifi_band_applied_auto">Cambio automático de doble banda restaurado</string>
+    <string name="sys_dev_debug_title">Desarrollador y Depuración</string>
+    <string name="sys_dev_debug_sub">Alterna Opciones de desarrollador, depuración USB y Wi-Fi vía Shizuku</string>
+    <string name="sys_dev_opt_label">Opciones Dev</string>
+    <string name="sys_usb_debug_label">Depur. USB</string>
+    <string name="sys_wifi_debug_label">Depur. Wi-Fi</string>
+    <string name="sys_toggle_on">ON</string>
+    <string name="sys_toggle_off">OFF</string>
+    <string name="sys_dev_debug_warn">Nota: desactivar Opciones Dev o Depur. Wi-Fi puede desconectar Shizuku inalámbrico</string>
+    <string name="sys_dev_debug_shizuku_needed">Activa Shizuku para cambiar las opciones de depuración</string>
+    <string name="sys_shizuku_pill_ok">SHIZUKU</string>
+    <string name="sys_shizuku_pill_off">OFFLINE</string>
+    <string name="sys_shizuku_token_info">Mantén pulsado el mosaico rápido Tile Cloak de Lightspeed para abrir sus ajustes y pegar tu token de Shizuku-Next o Shevery. Toca para cerrar.</string>
     <string name="sys_disp_title">Métricas de Pantalla</string>
     <string name="sys_disp_sub">Ajustes de PPI / DPI al instante</string>
     <string name="sys_font_title">Escala de Fuente</string>
@@ -1075,6 +1090,23 @@
     <string name="hw_scope_always">Siempre (Alto Consumo)</string>
     <string name="hw_scope_hdr">ALCANCE DE ACTIVACIÓN</string>
     <string name="hw_bat_failsafe" formatted="false">Protección Inteligente de Batería Activa: el sensor con pantalla apagada se pausa si la batería baja ≤ 20% o en Ahorro de Batería.</string>
+    <string name="hw_btap_calibrate">Calibrar: toca la parte trasera 5 veces</string>
+    <string name="hw_btap_calibrating">Toca la parte trasera ahora… %1$d / %2$d (toca para cancelar)</string>
+    <string name="hw_btap_calibrated">Calibrado: umbral fijado en %1$s m/s²</string>
+    <string name="hw_btap_diag_title">Diagnóstico y Calibración</string>
+    <string name="hw_btap_diag_sub">Medidor en vivo, calibración y traza de depuración</string>
+    <string name="hw_btap_live_meter">MEDIDOR DE IMPULSO</string>
+    <string name="hw_btap_thresh_breached">UMBRAL SUPERADO</string>
+    <string name="hw_btap_thresh_fmt">Umbral: %1$s m/s²</string>
+    <string name="ck_gear_deleted">Set de equipo eliminado</string>
+    <string name="ck_gear_undo">DESHACER</string>
+    <string name="hud_span_mode_roll">MÓVIL</string>
+    <string name="hud_span_mode_fixed">FIJO</string>
+    <string name="hud_st_info_day">• DÍA: hoy hasta ahora (desde medianoche).</string>
+    <string name="hud_st_info_span">• SEM / MES / AÑO: el periodo que elijas. Toca la mitad izquierda del chip para cambiar el periodo; la derecha alterna FIJO / MÓVIL.</string>
+    <string name="hud_st_info_fix_roll">• FIJO = esta semana / mes / año hasta ahora. MÓVIL = los últimos 7 / 30 / 365 días.</string>
+    <string name="hud_st_info_recorded">• Registrado hasta ahora: %1$d de %2$d días%3$s. Los periodos largos se completan con el tiempo.</string>
+    <string name="hud_st_info_since"> (desde %1$s)</string>
     <string name="hw_strike_thresh">Umbral de Fuerza de Golpe</string>
     <string name="hw_double_btap">Doble Toque Trasero (250–450ms)</string>
     <string name="hw_triple_btap">Triple Toque Trasero (≤ 700ms)</string>
@@ -1193,8 +1225,16 @@
     <string name="airlock_usage_needed">Se requiere permiso de acceso de uso para tiempos del sector y app</string>
     <string name="airlock_app_time">Tiempo de la App: %1$s</string>
     <string name="airlock_sector_time">Tiempo del Sector (%1$s): %2$s</string>
-    <string name="airlock_prompt_wait">Toma una respiración consciente... ¿Seguro que quieres abrir esta app?</string>
-    <string name="airlock_prompt_ready">Pausa consciente completada. Listo para continuar.</string>
+    <string name="airlock_opens_24h">Aperturas (24h)</string>
+    <string name="airlock_prompt_wait">Pausa. ¿Es intencional o piloto automático?</string>
+    <string name="airlock_prompt_wait_2">Control de piloto automático: ¿a qué viniste realmente?</string>
+    <string name="airlock_prompt_wait_3">Cinco segundos para decidir si merece tus próximos veinte minutos.</string>
+    <string name="airlock_prompt_wait_4">Ya sabes lo que hay dentro. ¿Aún vale la pena?</string>
+    <string name="airlock_prompt_wait_5">¿Lanzamiento intencional o memoria muscular?</string>
+    <string name="airlock_prompt_wait_6">Despeja el impulso. Mantén la misión.</string>
+    <string name="airlock_prompt_ready">Piloto automático desconectado. Tú decides.</string>
+    <string name="airlock_prompt_ready_2">Esclusa abierta. Avanza solo con intención.</string>
+    <string name="airlock_prompt_ready_3">Impulso despejado. Entra deliberadamente.</string>
     <string name="airlock_ready">✦ LISTO</string>
     <string name="airlock_ready_wide">✦  LISTO  ✦</string>
     <string name="airlock_abort">✕ Abortar</string>
@@ -1202,6 +1242,9 @@
     <string name="airlock_proceed_btn">✦ Continuar</string>
     <string name="airlock_time_hm_today">%1$dh %2$dm hoy</string>
     <string name="airlock_time_m_today">%1$dm hoy</string>
+    <string name="airlock_time_hm_24h">%1$dh %2$dm últimas 24h</string>
+    <string name="airlock_time_m_24h">%1$dm últimas 24h</string>
+    <string name="airlock_info_hint">Toca el tiempo para alternar Hoy (desde medianoche) vs 24h (móvil). Tiempo de App, Sector y marcas de garra laterales (4 marcas + trazo cruzado = 5 aperturas) siguen esta ventana.</string>
     <string name="airlock_other_sector">Otros</string>
     <string name="picker_gated_title">Seleccionar Apps Protegidas</string>
     <string name="picker_gated_sub">Seleccionadas: %1$d apps con espera de 5s</string>
@@ -1322,12 +1365,6 @@
     <string name="gb_xda_chip">HILO XDA</string>
     <string name="fc_deck_title">DECK DE CONTROL DE VUELO</string>
     <string name="fc_deck_subtitle">Aviónica maestra y atajos universales</string>
-    <string name="fc_lp_title">ACCIÓN RÁPIDA AL MANTENER EL TÍTULO</string>
-    <string name="fc_lp_sub">Mantener presionado \'%1$s ▾\' ejecuta este atajo instantáneo con respuesta háptica intensa:</string>
-    <string name="fc_lp_opt_flight">Alternar Toda la Nave (Modo de Vuelo)</string>
-    <string name="fc_lp_opt_all_def">Alternar Todos los Deflectores</string>
-    <string name="fc_lp_opt_left_def">Alternar Deflector Izquierdo</string>
-    <string name="fc_lp_opt_right_def">Alternar Deflector Derecho</string>
     <string name="fc_master_deck">PANEL MAESTRO DE VUELO</string>
     <string name="fc_reactor_armed">REACTOR ARMADO // Todos los sistemas activos</string>
     <string name="fc_reactor_cutoff">REACTOR APAGADO // Apagado en frío (toca para reactivar)</string>
@@ -1341,7 +1378,7 @@
     <string name="fc_banner_open_deck_sub">Activo: %1$s · Control maestro, temas y atajos</string>
     <string name="fc_browse_13_themes">Ver 13 Temas ▸</string>
     <string name="fc_inf_footer_locked">Lightspeed ∞</string>
-    <string name="fc_inf_footer_unlocked">★ ∞ Fundador</string>
+    <string name="fc_inf_footer_unlocked">★ Fundador</string>
     <string name="fc_inf_upgrade_gold">DESBLOQUEAR LIGHTSPEED ∞ · US$ 5</string>
     <string name="fc_inf_perks_short">10 Temas + ∞ Paneles ▸</string>
     <string name="wd_sec_hdr">INMUNIDAD DEL SISTEMA Y VIGILANTES</string>
@@ -1627,6 +1664,8 @@
     <string name="hud_bat_shizuku_req_title">SE REQUIERE SHIZUKU</string>
     <string name="hud_bat_shizuku_req_body">El % real de consumo desconectado requiere Shizuku.</string>
     <string name="hud_bat_open_native_usage">ABRIR USO DE BATERÍA</string>
+    <string name="hud_bat_grant_shizuku">AUTORIZAR SHIZUKU</string>
+    <string name="hud_bat_open_shizuku">ABRIR SHIZUKU</string>
     <string name="hud_bat_reading_shizuku">LEYENDO CONSUMO REAL...</string>
     <string name="hud_bat_no_drain_yet">SIN CONSUMO DESCONECTADO AÚN</string>
     <string name="ed_tune_wk_cycle">CICLO DE PROGRESO WK</string>
@@ -1682,7 +1721,7 @@
     <string name="dcall_default_label_prefix">Llamar %1$s</string>
     <string name="dcall_perm_denied_note">Permiso de llamada denegado — la acción abrirá el marcador hasta que se conceda el permiso</string>
     <string name="cc_tip_all_title">Consejos de Comando Central</string>
-    <string name="cc_tip_tap_outside">Toca el espacio vacío fuera de cualquier ventana flotante (o arrastra el asa superior hacia abajo) para cerrar ventanas superpuestas.</string>
+    <string name="cc_tip_tap_outside">Toca fuera de cualquier ventana flotante (o arrastra su asa superior hacia abajo) para cerrarla, o mantén pulsado fuera para salir de TODAS las ventanas abiertas.</string>
     <string name="cc_tip_guidebook_hold">Mantén pulsado el icono de la Guía: desliza lateralmente para el modo de Vocabulario, o hacia abajo para Idioma de la App y modo Bilingüe.</string>
     <string name="cc_tip_tab_blueprint">Toca el nombre de la pestaña activa (o pulsa dos veces / mantén pulsada cualquier pestaña) para abrir el Plano y configurar acordeones y anclajes.</string>
     <string name="cc_tip_header_deck">Toca COMANDO CENTRAL arriba para abrir la Cubierta de Vuelo y previsualizar los 13 temas en vivo.</string>
@@ -1691,7 +1730,7 @@
     <string name="cc_tip_right_deflector">Deflector Derecho: Abre una tarjeta de Geometría para previsualizar su zona en pantalla, o ajusta el estilo HUD por gesto.</string>
     <string name="cc_tip_window_blueprint">Modo Plano: Toca el icono de chincheta para fijar tu tarjeta ancla, reordena con las flechas o toca Listo abajo para salir.</string>
     <string name="cc_tip_window_typography">Tipografía y Diseño: Ajusta escalas de fuente independientes, fuentes del sistema o activa el diseño RTL / Zurdo.</string>
-    <string name="cc_tip_window_deck">Cubierta de Control de Vuelo: Toca cualquier tema para previsualizarlo en vivo sobre el fondo, o toca fuera para cerrar.</string>
+    <string name="cc_tip_window_deck">Cubierta de Control de Vuelo: Toca cualquier tema para previsualizarlo en vivo, toca fuera para cerrar o mantén pulsado fuera para salir de TODAS las ventanas abiertas.</string>
     <string name="theme_name_material3">Material 3</string>
     <string name="theme_name_prism">Lava de Cristal</string>
     <string name="theme_name_jelly">Gelatina Líquida</string>
@@ -2145,6 +2184,9 @@
     <string name="airlock_delay_title">Retardo de Esclusa de Astrogación</string>
     <string name="airlock_delay_sub_fmt">%1$d apps restringidas con pausa consciente de 5s</string>
     <string name="airlock_close_app">Cerrar App</string>
+    <string name="airlock_grace_period_title">Período de gracia de sesión</string>
+    <string name="airlock_grace_period_sub">Espera antes de volver a activar Airlock tras salir de una app</string>
+    <string name="airlock_grace_min_short">%1$dm</string>
     <string name="eyerest_title">Temporizador Visual 20-20-20</string>
     <string name="eyerest_sub_on_fmt">Cada %1$d min de tiempo continuo de pantalla</string>
     <string name="eyerest_sub_off">Descanso visual periódico de 20s</string>
@@ -2157,7 +2199,7 @@
     <string name="eyerest_floating_fmt">Mira a 6 m (%1$d s)</string>
 
     <!-- Search Hub (Nightly) -->
-    <string name="search_hub_hint">Buscar apps, web, cálculos…</string>
+    <string name="search_hub_hint">Absolutamente todo…</string>
     <string name="search_clear_cd">Borrar</string>
     <string name="search_settings_cd">Ajustes de Search Hub</string>
     <string name="search_copied">Copiado %1$s</string>
@@ -2297,6 +2339,7 @@
     <string name="search_task_rem_tom">9 AM</string>
     <string name="search_task_channel_name">Recordatorios de Search Hub</string>
     <string name="search_task_reminder_notif_title">Recordatorio de Lightspeed</string>
+    <string name="search_task_notif_mark_done">Marcar hecho</string>
     <string name="search_note_new">Nueva</string>
     <string name="search_note_empty">Sin notas aún — toca Nueva</string>
     <string name="search_note_untitled">Sin título</string>
@@ -2357,7 +2400,7 @@ Escribe tu nota…</string>
     <string name="picker_sub_orient_transient">Anulaciones temporales</string>
     <string name="picker_sub_orient_locks">Bloqueos directos de orientación</string>
     <string name="search_target_search">Búsqueda</string>
-    <string name="search_target_quick_note">Nota rápida</string>
+    <string name="search_target_quick_note">Bloc rápido</string>
     <string name="search_target_chip">Abrir: %1$s</string>
     <string name="search_scratchpad_title">Bloc rápido</string>
     <string name="search_scratchpad_hint">Anota una idea rápida…</string>
@@ -2486,6 +2529,43 @@ Escribe tu nota…</string>
     <string name="saf_sync_inventory_toggle_cd">Ver detalles de la carpeta sincronizada</string>
     <string name="saf_sync_present_yes">Sincronizado</string>
     <string name="saf_sync_present_no">Ninguno</string>
+    <string name="saf_sync_group_count_badge">%1$d/%2$d ACT</string>
+    <string name="saf_sync_remote_vault_slices_count">Ajustes (%1$d módulos)</string>
+    <string name="saf_sync_group_notes_actions">Notas y Acciones</string>
+    <string name="saf_sync_group_airlock_screentime">Esclusa de Astrogación y Tiempo de Pantalla</string>
+    <string name="saf_sync_group_search_hub">Centro de Búsqueda</string>
+    <string name="saf_sync_group_category_cruise">Crucero de Categorías</string>
+    <string name="saf_sync_group_cockpit_gears">Conjuntos de Engranajes de Cabina</string>
+    <string name="saf_sync_group_central_command">Comando Central</string>
+    <string name="saf_sync_group_sonic_deck">Cubierta Sónica</string>
+    <string name="saf_sync_slice_airlock_rules">Apps Protegidas y Reglas de Esclusa</string>
+    <string name="saf_sync_slice_airlock_rules_sub">Apps protegidas, cuenta atrás y reglas de ventana</string>
+    <string name="saf_sync_slice_screentime_sub">Uso diario e ignorados globales y por dispositivo</string>
+    <string name="saf_sync_slice_search_custom_engines">Motores de Búsqueda Personalizados</string>
+    <string name="saf_sync_slice_search_enabled_engines">Motores de Búsqueda Activos</string>
+    <string name="saf_sync_slice_search_secondary_calendar">Calendario Secundario</string>
+    <string name="saf_sync_slice_cruise_arrangement">Orden de Categorías</string>
+    <string name="saf_sync_slice_cruise_app_cats">Categorizaciones Personalizadas</string>
+    <string name="saf_sync_slice_cruise_hud_widgets">Widgets HUD de Lightspeed</string>
+    <string name="saf_sync_slice_cruise_hud_widgets_sub">Excluye IDs locales de widgets de Android</string>
+    <string name="saf_sync_slice_gear_set_preserve_sub">Conserva apps no instaladas en este dispositivo</string>
+    <string name="saf_sync_slice_cockpit_settings">Ajustes de Conjuntos de Engranajes</string>
+    <string name="saf_sync_cc_left_deflector">Deflector Izquierdo</string>
+    <string name="saf_sync_cc_right_deflector">Deflector Derecho</string>
+    <string name="saf_sync_cc_statusbar_sensor">Sensor de Barra de Estado</string>
+    <string name="saf_sync_cc_section_surfaces">Bordes y superficies de sensores</string>
+    <string name="saf_sync_cc_section_systems">Controles y sistemas</string>
+    <string name="saf_sync_cc_bottom_sensor">Sensor Inferior</string>
+    <string name="saf_sync_cc_actions_only">Solo Acciones</string>
+    <string name="saf_sync_cc_geometry_style">Geometría y Estilo</string>
+    <string name="saf_sync_slice_volume_key_matrix">Matriz de botones de volumen</string>
+    <string name="saf_sync_slice_back_tap">Toque trasero</string>
+    <string name="saf_sync_slice_synthetic_gravity">Grupos de Gravedad Sintética</string>
+    <string name="saf_sync_slice_horizon_rail">Balizas de Información y Riel de Horizonte</string>
+    <string name="saf_sync_slice_tactile_haptics">Háptica y Respuesta Táctil</string>
+    <string name="saf_sync_slice_themes_prism">Temas y Estilo Prisma</string>
+    <string name="saf_sync_slice_sonic_voice_muffler">Realce de Voz y Atenuador de Fondo</string>
+    <string name="saf_sync_slice_sonic_voice_muffler_sub">Solo perfiles (omite otros ajustes de Cubierta Sónica/Vista)</string>
     <string name="search_secondary_calendar_label">Calendario secundario</string>
     <string name="search_sec_cal_off">Desactivado</string>
     <string name="search_sec_cal_islamic">Islámico (Hégira)</string>
@@ -2501,4 +2581,37 @@ Escribe tu nota…</string>
     <string name="about_feedback_dialog_body">Comparte comentarios, sugerencias o errores con SBF Labs:</string>
     <string name="about_feedback_github">GitHub Issues y Discussions</string>
     <string name="about_feedback_reddit">Reddit r/SBFlabs</string>
+    <string name="hud_opt_roll_24h">24H</string>
+    <string name="hud_opt_roll_7d">7D</string>
+    <string name="hud_opt_roll_30d">30D</string>
+    <string name="hud_opt_roll_365d">365D</string>
+    <string name="st_recommended_title">RECOMMENDED</string>
+    <string name="st_recommended_hint">Optional Lightspeed windows &amp; system apps. Unchecked by default; toggle on to exclude.</string>
+    <string name="st_rec_ls_refueling">Refueling Bay</string>
+    <string name="st_rec_ls_settings">Lightspeed Settings &amp; Central Command</string>
+    <string name="st_rec_ls_search">Search Hub</string>
+    <string name="st_rec_ls_cockpit">Cockpit &amp; Flyout Windows</string>
+    <string name="st_rec_ls_widgets">Home Widgets &amp; Folder Modals</string>
+    <string name="st_rec_launcher">Default launcher</string>
+    <string name="st_rec_systemui">System UI</string>
+    <string name="st_rec_settings">Settings</string>
+    <string name="hud_src_system">SYSTEM</string>
+    <string name="hud_src_memory">LS MEMORY</string>
+    <string name="hud_src_mixed">SYS + LS MEM</string>
+    <string name="hud_src_synced">SYNCED</string>
+    <string name="wel_setup_core">Configurar núcleo</string>
+    <string name="wel_style_label">Estilo de etiquetas</string>
+    <string name="wel_style_copilot">Copiloto</string>
+    <string name="wel_style_clear">Android claro</string>
+    <string name="wel_style_vessel">Modo espacial</string>
+    <string name="wel_style_hint_copilot">Muestra nombres espaciales con subtítulos claros de Android.</string>
+    <string name="wel_style_hint_clear">Usa términos cotidianos de Android en los menús.</string>
+    <string name="wel_style_hint_vessel">Terminología espacial completa en toda la app.</string>
+    <string name="inf_perk_sync_title">Sincronización en vivo multidispositivo (SAF)</string>
+    <string name="inf_perk_sync_sub">Sincroniza notas, tareas, tiempo de uso y ajustes por carpeta local o WebDAV</string>
+    <string name="fc_inf_footer_trial">∞ Prueba · %1$dd</string>
+    <string name="fc_inf_trial_upgrade" formatted="false">∞ PRUEBA · QUEDAN %1$dD — CLAVE $5</string>
+    <string name="inf_trial_ended_title">Finalizó la prueba Infinity de 7 días</string>
+    <string name="inf_trial_ended_body" formatted="false">Tus gestos principales, lanzadores y 3 temas siguen siendo gratis para siempre. Desbloquea tu clave de Fundador de $5 (pago único) cuando quieras para conservar los 10 temas ópticos extra, conjuntos ilimitados y la sincronización multidispositivo.</string>
+    <string name="inf_trial_continue_free">Seguir gratis</string>
 </resources>

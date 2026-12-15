@@ -173,58 +173,75 @@ internal object RecentsFallbackCloser {
                     val allNodes = currentWindows.flatMap { it.nodes }
 
                     if (allNodes.isNotEmpty()) {
-                        val matchingNodes = mutableListOf<android.view.accessibility.AccessibilityNodeInfo>()
-                        val targetLabelTrimmed = label.trim()
+                        val dm = context.resources.displayMetrics
+                        val screenW = dm.widthPixels.coerceAtLeast(1)
+                        val screenH = dm.heightPixels.coerceAtLeast(1)
+                        val dismissCardsByKey = HashMap<Int, CardMatchInfo>()
+                        val dismissKeyByNode = java.util.IdentityHashMap<android.view.accessibility.AccessibilityNodeInfo, Int>()
+                        var nextDismissKey = 1
+                        val rect = android.graphics.Rect()
+                        val candidates = ArrayList<RecentsCardMatcher.NodeCandidate>(allNodes.size)
 
-                        for (node in allNodes) {
+                        for (idx in allNodes.indices) {
+                            val node = allNodes[idx]
                             val t = try { node.text?.toString()?.trim() } catch (_: Exception) { null }
                             val c = try { node.contentDescription?.toString()?.trim() } catch (_: Exception) { null }
-                            val isTextMatch = t != null && t.equals(targetLabelTrimmed, ignoreCase = true)
-                            val isDescMatch = c != null && c.equals(targetLabelTrimmed, ignoreCase = true)
-                            if (isTextMatch || isDescMatch) {
-                                matchingNodes.add(node)
+                            if (t.isNullOrEmpty() && c.isNullOrEmpty()) continue
+                            val qText = RecentsCardMatcher.matchLabel(label, t)
+                            val qDesc = RecentsCardMatcher.matchLabel(label, c)
+                            if (qText == RecentsCardMatcher.MatchQuality.NONE && qDesc == RecentsCardMatcher.MatchQuality.NONE) continue
+
+                            var curr: android.view.accessibility.AccessibilityNodeInfo? = node
+                            var foundKey: Int? = null
+                            for (depth in 0 until 8) {
+                                if (curr == null) break
+                                val action = findDismissAction(curr)
+                                if (action != null) {
+                                    val existingKey = dismissKeyByNode[curr]
+                                        ?: dismissCardsByKey.entries.firstOrNull { it.value.cardNode == curr }?.key
+                                    if (existingKey != null) {
+                                        foundKey = existingKey
+                                    } else {
+                                        val k = nextDismissKey++
+                                        dismissKeyByNode[curr] = k
+                                        dismissCardsByKey[k] = CardMatchInfo(curr, action)
+                                        foundKey = k
+                                    }
+                                    break
+                                }
+                                curr = try { curr.parent } catch (_: Exception) { null }
                             }
+
+                            try { node.getBoundsInScreen(rect) } catch (_: Exception) { rect.setEmpty() }
+                            val visible = try { node.isVisibleToUser } catch (_: Exception) { true }
+                            candidates.add(
+                                RecentsCardMatcher.NodeCandidate(
+                                    index = idx,
+                                    text = t,
+                                    contentDescription = c,
+                                    dismissTargetKey = foundKey,
+                                    boundsLeft = rect.left,
+                                    boundsTop = rect.top,
+                                    boundsRight = rect.right,
+                                    boundsBottom = rect.bottom,
+                                    isVisibleToUser = visible
+                                )
+                            )
                         }
 
-                        if (matchingNodes.isNotEmpty()) {
-                            var matchWithoutDismissableAncestor = false
-                            val cardMatches = mutableListOf<CardMatchInfo>()
-
-                            for (node in matchingNodes) {
-                                var curr: android.view.accessibility.AccessibilityNodeInfo? = node
-                                var foundCard: CardMatchInfo? = null
-                                for (depth in 0 until 8) {
-                                    if (curr == null) break
-                                    val action = findDismissAction(curr)
-                                    if (action != null) {
-                                        foundCard = CardMatchInfo(curr, action)
-                                        break
-                                    }
-                                    curr = try { curr.parent } catch (_: Exception) { null }
-                                }
-
-                                if (foundCard != null) {
-                                    if (cardMatches.none { it.cardNode == foundCard.cardNode }) {
-                                        cardMatches.add(foundCard)
+                        when (val selection = RecentsCardMatcher.selectTarget(candidates, label, screenW, screenH)) {
+                            is RecentsCardMatcher.Selection.DismissActionTarget -> {
+                                val targetCard = dismissCardsByKey[selection.dismissTargetKey]
+                                val actionAccepted = if (targetCard != null) {
+                                    try {
+                                        targetCard.cardNode.performAction(targetCard.action.id)
+                                    } catch (e: Exception) {
+                                        Log.w(TAG, "performAction on card failed", e)
+                                        false
                                     }
                                 } else {
-                                    matchWithoutDismissableAncestor = true
-                                }
-                            }
-
-                            if (matchWithoutDismissableAncestor) {
-                                failureReason = "Matching node for $label found, but ancestor exposes no dismiss action"
-                            } else if (cardMatches.size > 1) {
-                                failureReason = "Multiple distinct cards (${cardMatches.size}) found matching $label"
-                            } else if (cardMatches.size == 1) {
-                                val targetCard = cardMatches.first()
-                                val actionAccepted = try {
-                                    targetCard.cardNode.performAction(targetCard.action.id)
-                                } catch (e: Exception) {
-                                    Log.w(TAG, "performAction on card failed", e)
                                     false
                                 }
-
                                 if (actionAccepted) {
                                     succeeded = true
                                     val successMsg = "Action accepted for $label ($recordedPkg)"
@@ -240,6 +257,35 @@ internal object RecentsFallbackCloser {
                                 } else {
                                     failureReason = "performAction returned false for $label"
                                 }
+                            }
+                            is RecentsCardMatcher.Selection.SwipeUpCardTarget -> {
+                                val swiped = dispatchCardSwipeUp(
+                                    service = service,
+                                    centerX = selection.centerX,
+                                    centerY = selection.centerY,
+                                    screenH = screenH
+                                )
+                                if (swiped) {
+                                    succeeded = true
+                                    val successMsg = "Swipe-up dismiss dispatched for $label ($recordedPkg)"
+                                    FlightLog.log("recents_close", true, successMsg)
+                                    PopupDiagnostics.recordStep(
+                                        action = "close_app",
+                                        step = "recents_fallback_swipe_up",
+                                        ran = true,
+                                        returned = successMsg,
+                                        verified = false
+                                    )
+                                    break
+                                } else {
+                                    failureReason = "Swipe-up gesture failed for $label"
+                                }
+                            }
+                            is RecentsCardMatcher.Selection.Ambiguous -> {
+                                failureReason = selection.reason
+                            }
+                            is RecentsCardMatcher.Selection.NotFound -> {
+                                failureReason = selection.reason
                             }
                         }
                     }
@@ -415,6 +461,45 @@ internal object RecentsFallbackCloser {
         }
     }
 
+    private fun dispatchCardSwipeUp(
+        service: com.sbf.lightspeed.LightspeedAccessibilityService,
+        centerX: Int,
+        centerY: Int,
+        screenH: Int
+    ): Boolean {
+        return try {
+            val startX = centerX.toFloat().coerceAtLeast(10f)
+            val startY = centerY.toFloat().coerceIn(screenH * 0.25f, screenH * 0.85f)
+            val endY = (screenH * 0.04f).coerceAtLeast(10f)
+            val path = android.graphics.Path().apply {
+                moveTo(startX, startY)
+                lineTo(startX, endY)
+            }
+            val stroke = android.accessibilityservice.GestureDescription.StrokeDescription(path, 0L, 190L)
+            val gesture = android.accessibilityservice.GestureDescription.Builder()
+                .addStroke(stroke)
+                .build()
+            val latch = java.util.concurrent.CountDownLatch(1)
+            var dispatched = false
+            Handler(Looper.getMainLooper()).post {
+                dispatched = try {
+                    service.dispatchGesture(gesture, null, null)
+                } catch (_: Exception) {
+                    false
+                }
+                latch.countDown()
+            }
+            latch.await(500L, java.util.concurrent.TimeUnit.MILLISECONDS)
+            if (dispatched) {
+                try { Thread.sleep(240L) } catch (_: InterruptedException) {}
+            }
+            dispatched
+        } catch (e: Exception) {
+            Log.w(TAG, "dispatchCardSwipeUp failed", e)
+            false
+        }
+    }
+
     private fun findDismissAction(
         node: android.view.accessibility.AccessibilityNodeInfo
     ): android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction? {
@@ -424,7 +509,14 @@ internal object RecentsFallbackCloser {
 
         return actions.firstOrNull { act ->
             val l = act.label?.toString()?.lowercase()
-            l != null && (l.contains("close") || l.contains("dismiss") || l.contains("remove"))
+            l != null && (
+                l.contains("close") ||
+                    l.contains("dismiss") ||
+                    l.contains("remove") ||
+                    l.contains("إغلاق") ||
+                    l.contains("إزالة") ||
+                    l.contains("مسح")
+                )
         }
     }
 

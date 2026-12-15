@@ -158,7 +158,8 @@ internal fun LightspeedCruiseOverlay.overscrollSlotLabel(slot: OverscrollSlot): 
 internal fun LightspeedCruiseOverlay.launchOverscrollSlot(
     slot: OverscrollSlot,
     mode: SearchHubMode,
-    initialTab: Int = 0
+    initialTab: Int = 0,
+    openQuickNote: Boolean = false
 ) {
     when (slot) {
         OverscrollSlot.CentralCommand -> launchLauncherSettings()
@@ -169,7 +170,8 @@ internal fun LightspeedCruiseOverlay.launchOverscrollSlot(
             SearchHubSession.open(
                 context, apps, mode, fromLeft,
                 LightspeedShortcutManager.createLaunchBundle(context),
-                initialTab = initialTab
+                initialTab = initialTab,
+                openQuickNote = openQuickNote
             )
             dismissOverlay()
         }

@@ -36,17 +36,78 @@ import com.sbf.lightspeed.system.defaultPrefs
     fun LightspeedAccessibilityService.showMediaScrubber() {
         LightspeedStatusBarOverlay.hideActionHudNow()
         handler.post {
-            com.sbf.lightspeed.settings.CentralCommandBackdropBlur.prepareForHudOnly(
-                windowManager = windowManager
-            ) {
-                mediaScrubberOverlayView?.postInvalidateOnAnimation()
+            val d = resources.displayMetrics.density
+            val wm = windowManager
+            val prefs = defaultPrefs()
+            val mode = com.sbf.lightspeed.system.LightspeedPreferences.resolveHudColorMode(
+                prefs,
+                actionToken = "system:media_scrubber"
+            )
+            val blurMode = com.sbf.lightspeed.settings.BackdropBlurModeManager.getMode(this)
+            val snapshot = com.sbf.lightspeed.settings.DeckThemeManager.getSnapshot(this)
+            val blurRadiusPx = snapshot.windowBlurRadiusPx.coerceIn(0, 150)
+            val useNativeBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                mode != com.sbf.lightspeed.system.LightspeedPreferences.COCKPIT_COLOR_MODE_M3_DYNAMIC &&
+                com.sbf.lightspeed.settings.BackdropBlurModeManager.shouldUseNativeBlur(wm, blurMode) &&
+                blurRadiusPx > 0
+
+            if (!useNativeBlur) {
+                com.sbf.lightspeed.settings.CentralCommandBackdropBlur.prepareForHudOnly(
+                    windowManager = wm
+                ) {
+                    mediaScrubberOverlayView?.postInvalidateOnAnimation()
+                }
             }
             if (mediaScrubberOverlayView != null) {
                 mediaScrubberOverlayView?.updateTrackInfo()
                 return@post
             }
 
-            val d = resources.displayMetrics.density
+            val overlay = LightspeedMediaScrubberOverlay(this) {
+                hideMediaScrubber()
+            }
+            if (useNativeBlur) {
+                overlay.isHostedInBoundedDialog = true
+                val cardW = (330f * d).toInt().coerceAtMost(resources.displayMetrics.widthPixels).coerceAtLeast(1)
+                val cardH = (96f * d).toInt().coerceAtLeast(1)
+                val spec = com.sbf.lightspeed.system.LightspeedHudThemeHelper.resolveSpec(
+                    useCentralTheme = true,
+                    primaryColor = snapshot.effectiveTintArgb.toInt(),
+                    density = d,
+                    colorMode = mode
+                )
+                val cornerPx = ((if (spec.isCentralTheme) spec.cornerRadiusPx else (12f * d)) * 1.35f)
+                    .coerceIn(0f, cardH / 2f)
+                val dlg = com.sbf.lightspeed.system.LightspeedHudWindowHost.createAccessibilityOverlayDialog(
+                    context = this,
+                    contentView = overlay,
+                    touchable = true
+                ).apply {
+                    window?.let { win ->
+                        win.setLayout(cardW, cardH)
+                        win.setGravity(Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+                        val lp = win.attributes
+                        lp.y = (70 * d).toInt()
+                        win.attributes = lp
+                        com.sbf.lightspeed.settings.BackdropBlurModeManager.applyBoundedWindowBackgroundBlur(
+                            window = win,
+                            targetRadius = blurRadiusPx,
+                            cornerRadiusPx = cornerPx
+                        )
+                    }
+                }
+                mediaScrubberDialog = dlg
+                mediaScrubberOverlayView = overlay
+                try {
+                    dlg.show()
+                } catch (e: Exception) {
+                    logSwallowed("LightspeedAccessibilityServiceMedia", "showMediaScrubber:dialog", e)
+                    mediaScrubberDialog = null
+                    mediaScrubberOverlayView = null
+                }
+                return@post
+            }
+
             val widthPx = (350 * d).toInt().coerceAtMost(resources.displayMetrics.widthPixels)
             val heightPx = (116 * d).toInt()
 
@@ -67,9 +128,6 @@ import com.sbf.lightspeed.system.defaultPrefs
                 }
             }
 
-            val overlay = LightspeedMediaScrubberOverlay(this) {
-                hideMediaScrubber()
-            }
             mediaScrubberOverlayView = overlay
             try {
                 windowManager?.addView(overlay, params)
@@ -79,11 +137,18 @@ import com.sbf.lightspeed.system.defaultPrefs
 
     fun LightspeedAccessibilityService.hideMediaScrubber() {
         handler.post {
-            mediaScrubberOverlayView?.let {
+            val dlg = mediaScrubberDialog
+            mediaScrubberDialog = null
+            val view = mediaScrubberOverlayView
+            mediaScrubberOverlayView = null
+            if (dlg != null) {
                 try {
-                    windowManager?.removeView(it)
+                    dlg.dismiss()
+                } catch (e: Exception) { logSwallowed("LightspeedAccessibilityServiceMedia", "hideMediaScrubber:dialog", e) }
+            } else if (view != null) {
+                try {
+                    windowManager?.removeView(view)
                 } catch (e: Exception) { logSwallowed("LightspeedAccessibilityServiceMedia", "hideMediaScrubber:78", e) }
-                mediaScrubberOverlayView = null
             }
         }
     }

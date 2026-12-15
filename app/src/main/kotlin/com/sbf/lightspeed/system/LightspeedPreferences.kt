@@ -45,7 +45,6 @@ object LightspeedPreferences :
     const val KEY_DEFLECTOR_PILL_STYLE = "pref_deflector_pill_style"
     const val KEY_DEFLECTOR_GLOW_ON_GESTURE_STEP = "pref_deflector_glow_on_gesture_step"
     const val KEY_DEFLECTOR_GLOW_DURATION = "pref_deflector_glow_duration"
-    const val KEY_CENTRAL_COMMAND_LONG_PRESS_ACTION = "pref_central_command_long_press_action"
 
     // Status Bar Keys (Top Sensor Area)
     const val KEY_STATUSBAR_ENABLED = "pref_statusbar_enabled"
@@ -457,8 +456,24 @@ object LightspeedPreferences :
     const val KEY_CONSCIOUS_DELAY_PACKAGES = "pref_conscious_delay_packages"
     const val KEY_CONSCIOUS_AIRLOCK_ABORT_MODE = "pref_conscious_airlock_abort_mode"
     const val KEY_CONSCIOUS_AIRLOCK_COLOR_MODE = "pref_conscious_airlock_color_mode"
+    const val KEY_CONSCIOUS_AIRLOCK_WINDOW_MODE = "pref_conscious_airlock_window_mode"
+    const val KEY_CONSCIOUS_AIRLOCK_GRACE_ENABLED = "pref_conscious_airlock_grace_enabled"
+    const val KEY_CONSCIOUS_AIRLOCK_GRACE_MINUTES = "pref_conscious_airlock_grace_minutes"
+    const val DEFAULT_AIRLOCK_GRACE_MINUTES = 10
+    val AIRLOCK_GRACE_PRESET_MINUTES = intArrayOf(2, 5, 10, 15, 30)
     const val AIRLOCK_ABORT_MODE_CLOSE_APP = "close_app"
     const val AIRLOCK_ABORT_MODE_GO_HOME = "go_home"
+    const val AIRLOCK_WINDOW_MODE_FIXED_TODAY = "fixed_today"
+    const val AIRLOCK_WINDOW_MODE_ROLLING_24H = "rolling_24h"
+
+    fun isAirlockGraceEnabled(prefs: android.content.SharedPreferences): Boolean =
+        prefs.getBoolean(KEY_CONSCIOUS_AIRLOCK_GRACE_ENABLED, true)
+
+    fun getAirlockGraceMinutes(prefs: android.content.SharedPreferences): Int =
+        prefs.getInt(KEY_CONSCIOUS_AIRLOCK_GRACE_MINUTES, DEFAULT_AIRLOCK_GRACE_MINUTES).coerceIn(1, 60)
+
+    fun getAirlockGracePeriodMs(prefs: android.content.SharedPreferences): Long =
+        if (isAirlockGraceEnabled(prefs)) getAirlockGraceMinutes(prefs).toLong() * 60_000L else 0L
 
     // Haptics Customization & Profiles
     const val KEY_HAPTIC_PROFILE = "pref_haptic_profile"
@@ -619,6 +634,8 @@ object LightspeedPreferences :
     const val KEY_CATEGORY_HUD_PAD_BOTTOM_DP = "pref_category_hud_pad_bottom_dp"
     const val KEY_FIREWALL_BLOCKED_PACKAGES = "pref_firewall_blocked_packages"
     const val KEY_FIREWALL_LAN_BLOCKED_PACKAGES = "pref_firewall_lan_blocked_packages"
+    const val KEY_FIREWALL_BG_DATA_BLOCKED_PACKAGES = "pref_firewall_bg_data_blocked_packages"
+    const val KEY_FIREWALL_ALL_BG_BLOCKED_PACKAGES = "pref_firewall_all_bg_blocked_packages"
     const val KEY_PRIVACY_MUTED_CHECKS = "pref_privacy_muted_checks"
     const val KEY_VITALS_SHOW_SYSTEM = "pref_vitals_show_system"
     const val KEY_CUSTOM_ICON_LISTS_JSON = "pref_custom_icon_lists_json"
@@ -631,6 +648,17 @@ object LightspeedPreferences :
     const val KEY_TIMELINE_COUNTDOWN_SLOT_PREFIX = "pref_timeline_countdown_slot_"
     const val KEY_SCREEN_TIME_IGNORED_PACKAGES = "pref_screen_time_ignored_packages"
     const val KEY_SCREEN_TIME_LOCAL_IGNORED_PACKAGES = "pref_screen_time_local_ignored_packages"
+    const val KEY_SCREEN_TIME_DEVICE_IGNORES_JSON = "pref_screen_time_device_ignores_json"
+    const val KEY_SCREEN_TIME_RECOMMENDED_EXCLUDED = "pref_screen_time_recommended_excluded"
+    const val KEY_LEFT_DEFLECTOR_EXCLUDED_APPS = "pref_left_deflector_excluded_apps"
+    const val KEY_RIGHT_DEFLECTOR_EXCLUDED_APPS = "pref_right_deflector_excluded_apps"
+    const val KEY_LEFT_DEFLECTOR_RESTORE_NATIVE_BACK = "pref_left_deflector_restore_native_back"
+    const val KEY_RIGHT_DEFLECTOR_RESTORE_NATIVE_BACK = "pref_right_deflector_restore_native_back"
+    const val KEY_STATUSBAR_SENSOR_EXCLUDED_APPS = "pref_statusbar_sensor_excluded_apps"
+    const val KEY_BOTTOM_SENSOR_EXCLUDED_APPS = "pref_bottom_sensor_excluded_apps"
+    const val KEY_SAF_SYNC_PENDING_DIRTY = "pref_saf_sync_pending_dirty"
+    const val KEY_CATEGORY_HUD_TIME_DEVICE_PREFIX = "pref_category_hud_time_device_"
+    const val KEY_CATEGORY_HUD_SLOT2_TIME_DEVICE_PREFIX = "pref_category_hud_slot2_time_device_"
     const val KEY_SCREEN_TIME_WEEK_CYCLE_MODE = "pref_screen_time_week_cycle_mode"
     const val WEEK_CYCLE_SATURDAY = "saturday"
     const val WEEK_CYCLE_SUNDAY = "sunday"
@@ -671,6 +699,7 @@ object LightspeedPreferences :
     const val KEY_SUB_BOTTOM_STATUSBAR_GESTURES = "pref_sub_bottom_statusbar_gestures"
     const val KEY_SUB_VOLUME_EXPANDED = "pref_sub_volume_expanded"
     const val KEY_SUB_HULLTAP_EXPANDED = "pref_sub_hulltap_expanded"
+    const val KEY_SUB_HULLTAP_DIAGNOSTICS_EXPANDED = "pref_sub_hulltap_diagnostics_expanded"
     const val KEY_SUB_NOTCH_MARQUEE = "pref_sub_notch_marquee"
     const val KEY_OEM_NOTCH_NOTICE_DEMOTED = "pref_oem_notch_notice_demoted"
     const val KEY_HAS_SEEN_EDGE_SOVEREIGNTY_TIP = "pref_has_seen_edge_sovereignty_tip"
@@ -728,9 +757,18 @@ object LightspeedPreferences :
     const val KEY_SAF_SYNC_ACTIONS_ENABLED = "pref_saf_sync_actions_enabled"
     const val KEY_SAF_SYNC_SCREENTIME_ENABLED = "pref_saf_sync_screentime_enabled"
     const val KEY_SAF_SYNC_VAULT_ENABLED = "pref_saf_sync_vault_enabled"
+    const val KEY_SAF_SYNC_SLICE_PREFIX = "pref_saf_sync_slice_"
+    const val KEY_SAF_SYNC_GEAR_SET_PREFIX = "pref_saf_sync_gear_set_"
+    const val KEY_SAF_SYNC_GROUP_EXPANDED_PREFIX = "pref_saf_sync_group_expanded_"
     const val KEY_SAF_SCREENTIME_UPDATED_AT = "pref_saf_screentime_updated_at"
     const val KEY_LIVE_SYNC_CARD_COLLAPSED = "pref_live_sync_card_collapsed"
     const val KEY_LIVE_SYNC_CARD_AT_BOTTOM = "pref_live_sync_card_at_bottom"
+
+    // Shizuku Wi-Fi Band Lock (System Override)
+    const val KEY_WIFI_BAND_LOCK_MODE = "pref_wifi_band_lock_mode"
+    const val WIFI_BAND_MODE_AUTO = "auto"
+    const val WIFI_BAND_MODE_5GHZ = "5ghz"
+    const val WIFI_BAND_MODE_24GHZ = "24ghz"
 
     // Defaults Initialization Delegate
     fun initializeDefaults(context: Context) = LightspeedPreferencesDefaults.initializeDefaults(context)

@@ -27,6 +27,22 @@ class V160ReleaseGateAndFirewallTest {
     }
 
     @Test
+    fun devDebugQuickTogglesGraduatedToStable() {
+        assertFalse(NightlyFeatures.IS_DEV_DEBUG_TOGGLES_TAGGED_NIGHTLY)
+        assertTrue(NightlyFeatures.isDevDebugTogglesEnabled)
+        assertTrue(NightlyFeatures.IS_WIFI_BAND_LOCK_TAGGED_NIGHTLY)
+
+        val inventory = NightlyFeatures.getNightlyFeatureInventory()
+        val devDebug = inventory.firstOrNull { it.name == "Shizuku Dev & Debug Quick Toggles" }
+        assertNotNull(devDebug)
+        assertFalse(devDebug!!.isNightlyOnly)
+        assertEquals("STABLE", devDebug.badge)
+
+        val wifiBand = inventory.firstOrNull { it.name == "Shizuku Wi-Fi Band Lock" }
+        assertTrue(wifiBand?.isNightlyOnly == true)
+    }
+
+    @Test
     fun netAndLanFirewallApiGatingMatchesOsSupport() {
         assertFalse(LightspeedCruiseHudPods.isNetFirewallSupported(30))
         assertTrue(LightspeedCruiseHudPods.isNetFirewallSupported(31))

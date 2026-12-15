@@ -21,6 +21,10 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -191,38 +195,71 @@ fun DeflectorOverridesDialog(
     if (!visible) return
     val scrimContext = androidx.compose.ui.platform.LocalContext.current
     val activeDensity = LocalDensity.current
-    Dialog(
+    val activeSnapshotForDialog = com.sbf.lightspeed.ui.theme.LocalDeckTheme.current
+    val blurModeForDialog by BackdropBlurModeManager.modeFlow.collectAsState()
+    val wm = remember(scrimContext) {
+        scrimContext.getSystemService(android.view.WindowManager::class.java)
+    }
+    val useBoundedNativeDialog = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+        BackdropBlurModeManager.shouldUseNativeBlur(wm, blurModeForDialog) &&
+        activeSnapshotForDialog.windowBlurRadiusPx > 0
+    val (cardWPx, cardHPx) = remember(scrimContext, scrimContext.resources.configuration.orientation) {
+        val (availW, availH) = BackdropBlurModeManager.computeUsableScreenBoundsPx(wm, scrimContext.resources)
+        val maxW = (440f * activeDensity.density).toInt().coerceAtLeast(1)
+        val w = (availW * 0.86f).toInt().coerceIn(1, maxW)
+        val h = (availH * 0.85f).toInt().coerceAtLeast(1)
+        w to h
+    }
+    val cornerPx = with(activeDensity) { activeSnapshotForDialog.cornerRadiusDp.dp.toPx() }
+    DeckWindowDialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        onConfigureWindow = { win ->
+            BackdropBlurModeManager.applyBoundedDeckDialogWindow(
+                window = win,
+                useBoundedNative = useBoundedNativeDialog,
+                widthPx = cardWPx,
+                heightPx = cardHPx,
+                blurRadiusPx = activeSnapshotForDialog.windowBlurRadiusPx,
+                cornerRadiusPx = cornerPx,
+                dimAmount = activeSnapshotForDialog.dimAmount
+            )
+        }
     ) {
         CompositionLocalProvider(LocalDensity provides activeDensity) {
         val activeSnapshot = com.sbf.lightspeed.ui.theme.LocalDeckTheme.current
-        val dialogWindow = (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
-        androidx.compose.runtime.SideEffect {
-            dialogWindow?.setLayout(
-                android.view.WindowManager.LayoutParams.MATCH_PARENT,
-                android.view.WindowManager.LayoutParams.MATCH_PARENT
-            )
-            dialogWindow?.setDimAmount(activeSnapshot.dimAmount)
-        }
-        androidx.compose.foundation.layout.Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = androidx.compose.ui.Alignment.Center
+        val dialogWindow = LocalDeckDialogWindow.current
+            ?: (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+        LaunchedEffect(
+            dialogWindow,
+            useBoundedNativeDialog,
+            cardWPx,
+            cardHPx,
+            activeSnapshot.windowBlurRadiusPx,
+            cornerPx,
+            activeSnapshot.dimAmount
         ) {
-            androidx.compose.foundation.layout.Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .overlayScrimDismiss(
-                        context = scrimContext,
-                        onTapOutside = onDismiss
-                    )
+            val win = dialogWindow ?: return@LaunchedEffect
+            BackdropBlurModeManager.applyBoundedDeckDialogWindow(
+                window = win,
+                useBoundedNative = useBoundedNativeDialog,
+                widthPx = cardWPx,
+                heightPx = cardHPx,
+                blurRadiusPx = activeSnapshot.windowBlurRadiusPx,
+                cornerRadiusPx = cornerPx,
+                dimAmount = activeSnapshot.dimAmount
             )
+        }
+        val overridesCard: @Composable () -> Unit = {
         DeckGlassCardSurface(
-            modifier = Modifier
-                .fillMaxWidth(0.86f)
-                .widthIn(max = 440.dp)
-                .fillMaxHeight(0.85f)
-                .blockScrimPassthrough()
+            modifier = (if (useBoundedNativeDialog) {
+                Modifier.fillMaxSize()
+            } else {
+                Modifier
+                    .fillMaxWidth(0.86f)
+                    .widthIn(max = 440.dp)
+                    .fillMaxHeight(0.85f)
+            }).blockScrimPassthrough()
         ) {
             Column(
                 modifier = Modifier
@@ -255,6 +292,24 @@ fun DeflectorOverridesDialog(
                 }
             }
         }
+        }
+        if (useBoundedNativeDialog) {
+            overridesCard()
+        } else {
+            androidx.compose.foundation.layout.Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = androidx.compose.ui.Alignment.Center
+            ) {
+                androidx.compose.foundation.layout.Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .overlayScrimDismiss(
+                            context = scrimContext,
+                            onTapOutside = onDismiss
+                        )
+                )
+                overridesCard()
+            }
         }
         }
     }

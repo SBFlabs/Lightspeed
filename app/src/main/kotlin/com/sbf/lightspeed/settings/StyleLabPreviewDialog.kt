@@ -103,12 +103,13 @@ fun StyleLabPreviewDialog(
     }
     val activeDensity = LocalDensity.current
 
-    Dialog(
+    DeckWindowDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         val dialogView = androidx.compose.ui.platform.LocalView.current
-        val dialogWindow = (dialogView.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+        val dialogWindow = LocalDeckDialogWindow.current
+            ?: (dialogView.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
         androidx.compose.runtime.DisposableEffect(dialogWindow) {
             CentralCommandBackdropBlur.registerHostWindow(dialogWindow)
             onDispose {

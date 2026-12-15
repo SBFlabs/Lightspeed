@@ -15,9 +15,9 @@ class LightspeedAppHygieneTest {
     @Test
     fun thresholdConstantsAndDistinctBitFlagsStayLocked() {
         assertEquals(31, LightspeedAppHygiene.LOW_SDK_BELOW)
-        assertEquals(18, LightspeedAppHygiene.STALE_MONTHS)
+        assertEquals(12, LightspeedAppHygiene.STALE_MONTHS)
         assertEquals(30, LightspeedAppHygiene.DORMANT_SOFT_DAYS)
-        assertEquals(90, LightspeedAppHygiene.DORMANT_HARD_DAYS)
+        assertEquals(60, LightspeedAppHygiene.DORMANT_HARD_DAYS)
         assertEquals(5f, LightspeedAppHygiene.HIGH_DRAIN_PCT_7D, 0.0001f)
 
         val flags = listOf(
@@ -34,7 +34,7 @@ class LightspeedAppHygieneTest {
     fun evaluatePackageHygieneEnforcesSdkStaleAndDormancyBoundaries() {
         val healthy = LightspeedAppHygiene.evaluatePackageHygiene(
             targetSdkVersion = 31,
-            lastUpdateTime = now - (18 * avgMonthMs), // equal to staleCutoff -> not strictly < staleCutoff
+            lastUpdateTime = now - (LightspeedAppHygiene.STALE_MONTHS * avgMonthMs), // equal to staleCutoff -> not strictly < staleCutoff
             firstInstallTime = now - 200 * dayMs,
             lastUsedTime = now - 29 * dayMs,
             usageReliable = true,
@@ -46,7 +46,7 @@ class LightspeedAppHygieneTest {
 
         val lowSdkAndStale = LightspeedAppHygiene.evaluatePackageHygiene(
             targetSdkVersion = 30,
-            lastUpdateTime = now - (18 * avgMonthMs) - 1L,
+            lastUpdateTime = now - (LightspeedAppHygiene.STALE_MONTHS * avgMonthMs) - 1L,
             firstInstallTime = now - 10 * dayMs,
             lastUsedTime = null,
             usageReliable = false,

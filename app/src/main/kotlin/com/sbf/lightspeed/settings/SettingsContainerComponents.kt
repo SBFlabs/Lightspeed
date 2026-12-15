@@ -37,6 +37,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import com.sbf.lightspeed.ui.theme.LocalDeckTheme
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -64,7 +65,6 @@ fun FloatingOverlayContainer(
     onDismiss: () -> Unit,
     headerControl: @Composable (RowScope.() -> Unit) = {},
     onTitleClick: (() -> Unit)? = null,
-    onTitleLongClick: (() -> Unit)? = null,
     titleBadge: (@Composable () -> Unit)? = null,
     footer: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit
@@ -90,14 +90,36 @@ fun FloatingOverlayContainer(
         { if (isJellyState.value) fluidDragOffsetYState.value else dragOffsetY.value }
     }
     var hasCrossedThreshold by remember { mutableStateOf(false) }
+    val isBoundedWindowBlur = CentralCommandActivity.isBoundedWindowBlurActive
+
+    LaunchedEffect(isBoundedWindowBlur) {
+        if (isBoundedWindowBlur) {
+            snapshotFlow { dragOffsetY.value.roundToInt() }
+                .distinctUntilChanged()
+                .collect { yPx ->
+                    CentralCommandActivity.updateAnyActiveWindowOffsetY(yPx)
+                }
+        } else {
+            CentralCommandActivity.updateAnyActiveWindowOffsetY(0)
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            CentralCommandActivity.updateAnyActiveWindowOffsetY(0)
+        }
+    }
 
     CompositionLocalProvider(LocalDeckCardDragOffsetY provides dragOffsetProvider) {
         DeckGlassCardSurface(
-            modifier = Modifier
-                .fillMaxSize()
-                .offset { IntOffset(0, dragOffsetY.value.roundToInt()) }
+            modifier = (if (isBoundedWindowBlur) {
+                Modifier.fillMaxSize()
+            } else {
+                Modifier
+                    .fillMaxSize()
+                    .offset { IntOffset(0, dragOffsetY.value.roundToInt()) }
+            })
                 .graphicsLayer {
-                    if (isJelly) {
+                    if (isJelly && !isBoundedWindowBlur) {
                         val stretch = (dragOffsetY.value / 550f).coerceIn(-0.06f, 0.12f)
                         scaleY = 1.0f + stretch
                         scaleX = 1.0f - stretch * 0.45f
@@ -204,16 +226,9 @@ fun FloatingOverlayContainer(
                             .weight(1f)
                             .padding(end = 4.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .combinedClickable(
-                                enabled = onTitleClick != null || onTitleLongClick != null,
-                                onClick = {
-                                    onTitleClick?.invoke()
-                                },
-                                onLongClick = {
-                                    LightspeedHapticEngine.heavyClick(context)
-                                    onTitleLongClick?.invoke()
-                                }
-                            )
+                            .clickable(enabled = onTitleClick != null) {
+                                onTitleClick?.invoke()
+                            }
                             .padding(vertical = 2.dp, horizontal = 2.dp)
                     ) {
                         BilingualTitleText(
@@ -227,7 +242,7 @@ fun FloatingOverlayContainer(
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
-                        if (onTitleClick != null || onTitleLongClick != null) {
+                        if (onTitleClick != null) {
                             Spacer(modifier = Modifier.width(2.dp))
                             Icon(
                                 imageVector = Icons.Default.ExpandMore,
@@ -371,7 +386,8 @@ fun CentralCommandFooter(
 
             // Lightspeed Infinity (Rocket Fuel Can) Button — routes through LightspeedInfinityDialog
             val unlockEpoch by LightspeedInfinityManager.unlockEpoch.collectAsState()
-            val isInfinityUnlocked = remember(unlockEpoch) { LightspeedInfinityManager.isUnlocked(context) }
+            val isPermanentlyUnlocked = remember(unlockEpoch) { LightspeedInfinityManager.isPermanentlyUnlocked(context) }
+            val trialStatus = remember(unlockEpoch) { LightspeedInfinityManager.getTrialStatus(context) }
             var showInfinityDialog by remember { mutableStateOf(false) }
             if (showInfinityDialog) {
                 LightspeedInfinityDialog(
@@ -382,7 +398,7 @@ fun CentralCommandFooter(
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
-                    .background(LightspeedTokens.StatusGoldAlt.copy(alpha = if (isInfinityUnlocked) 0.14f else 0.18f))
+                    .background(LightspeedTokens.StatusGoldAlt.copy(alpha = if (isPermanentlyUnlocked) 0.14f else 0.18f))
                     .border(0.9.dp, LightspeedTokens.StatusGoldAlt.copy(alpha = 0.50f), RoundedCornerShape(10.dp))
                     .clickable {
                         LightspeedHapticEngine.tick(context)
@@ -392,14 +408,18 @@ fun CentralCommandFooter(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                if (!isInfinityUnlocked) {
+                if (!isPermanentlyUnlocked) {
                     RocketFuelCanIcon(
                         modifier = Modifier.size(14.dp),
                         tint = LightspeedTokens.StatusGoldAlt
                     )
                 }
                 Text(
-                    text = if (isInfinityUnlocked) lsString(R.string.fc_inf_footer_unlocked) else lsString(R.string.fc_inf_footer_locked),
+                    text = when {
+                        isPermanentlyUnlocked -> lsString(R.string.fc_inf_footer_unlocked)
+                        trialStatus.isActive -> lsString(R.string.fc_inf_footer_trial, trialStatus.remainingDaysCeil)
+                        else -> lsString(R.string.fc_inf_footer_locked)
+                    },
                     fontSize = 10.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = LightspeedTokens.StatusGoldAlt,

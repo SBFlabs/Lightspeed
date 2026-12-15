@@ -1,6 +1,9 @@
 package com.sbf.lightspeed.search
 
 import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -12,11 +15,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -52,8 +61,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sbf.lightspeed.BuildConfig
@@ -66,14 +78,24 @@ import com.sbf.lightspeed.system.LightspeedHapticEngine
 import com.sbf.lightspeed.system.LightspeedPreferences
 import com.sbf.lightspeed.system.NightlyFeatures
 import com.sbf.lightspeed.system.defaultPrefs
+import com.sbf.lightspeed.system.logSwallowed
 import com.sbf.lightspeed.system.lsString
 import com.sbf.lightspeed.ui.theme.LightspeedStyle
 
 private enum class SlotEdge { TOP, BOTTOM }
 
 @Composable
-fun SearchHubSettingsScreen(onBack: () -> Unit) {
+fun SearchHubSettingsScreen(
+    onBack: () -> Unit,
+    hostTopInsetPx: Int = 0,
+    hostBottomInsetPx: Int = 0,
+    hostLeftInsetPx: Int = 0,
+    hostRightInsetPx: Int = 0,
+    hostImeBottomPx: Int = 0
+) {
     val context = LocalContext.current
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
     val colors = MaterialTheme.colorScheme
     val lsColors = LightspeedStyle.colors
     var version by remember { mutableIntStateOf(0) } // bump to re-read prefs after edits
@@ -122,13 +144,59 @@ fun SearchHubSettingsScreen(onBack: () -> Unit) {
     val top = SearchSlotConfig.top(context)
     val bottom = SearchSlotConfig.bottom(context)
     val historyMode = SearchHistoryStore.mode(context)
+    val globalTargetBrowser = SearchEngineCatalog.globalTargetBrowser(context)
+    val customTargetUrl = context.defaultPrefs().getString(LightspeedPreferences.KEY_SEARCH_CUSTOM_TARGET_URL, "").orEmpty()
+    val secondaryCal = SearchWeatherEngine.SecondaryCalendarSystem.fromPref(
+        context.defaultPrefs().getString(LightspeedPreferences.KEY_SEARCH_SECONDARY_CALENDAR, "off")
+    )
     val enabled = SearchEngineCatalog.enabledIds(context)
     val favoriteId = context.defaultPrefs().getString(LightspeedPreferences.KEY_SEARCH_FAVORITE_ENGINE, null)
     val categories = SearchEngineCatalog.allCategories(context)
     val allCollapsed = categories.isEmpty() || categories.none { it.id in expandedCategories }
     val hasCalendarPerm = LightspeedCalendarCountdownEngine.hasCalendarPermission(context)
     val selectedCalIds = getSelectedAgendaCalendarIds(context)
-    val hiddenEventIds = getHiddenAgendaEventIds(context)
+
+    fun openAppPermissionSettings() {
+        SearchHubOverlayHost.dismiss()
+        try {
+            context.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.fromParts("package", context.packageName, null)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            )
+        } catch (e: Exception) {
+            logSwallowed("SearchHubSettingsScreen", "openAppPermissionSettings", e)
+        }
+    }
+
+    val topInsetPx = maxOf(
+        WindowInsets.statusBars.getTop(density),
+        WindowInsets.displayCutout.getTop(density),
+        hostTopInsetPx
+    )
+    val rawLeftPx = maxOf(
+        WindowInsets.navigationBars.getLeft(density, layoutDirection),
+        WindowInsets.displayCutout.getLeft(density, layoutDirection),
+        hostLeftInsetPx
+    )
+    val rawRightPx = maxOf(
+        WindowInsets.navigationBars.getRight(density, layoutDirection),
+        WindowInsets.displayCutout.getRight(density, layoutDirection),
+        hostRightInsetPx
+    )
+    val startInsetDp = with(density) { (if (layoutDirection == LayoutDirection.Ltr) rawLeftPx else rawRightPx).toDp() }
+    val endInsetDp = with(density) { (if (layoutDirection == LayoutDirection.Ltr) rawRightPx else rawLeftPx).toDp() }
+    val topInsetDp = with(density) { topInsetPx.toDp() }
+    val bottomInsetDp = with(density) {
+        maxOf(
+            WindowInsets.navigationBars.getBottom(density),
+            WindowInsets.displayCutout.getBottom(density),
+            WindowInsets.ime.getBottom(density),
+            hostBottomInsetPx,
+            hostImeBottomPx
+        ).toDp()
+    }
 
     fun slotLabel(slot: OverscrollSlot) = when (slot) {
         OverscrollSlot.SearchHub -> lsString(R.string.search_slot_hub)
@@ -137,29 +205,40 @@ fun SearchHubSettingsScreen(onBack: () -> Unit) {
     }
 
     CompositionLocalProvider(LocalContentColor provides lsColors.textPrimary) {
-        Column(Modifier.fillMaxWidth()) {
-            Row(
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(start = startInsetDp, end = endInsetDp, bottom = bottomInsetDp)
+        ) {
+            // Entire status-bar + header strip acts as a full-width Back target (vital when deflectors are hidden)
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp)
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(12.dp))
                     .clickable(onClick = onBack)
-                    .padding(horizontal = 10.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(top = topInsetDp)
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
             ) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = lsString(R.string.search_back_cd),
-                    tint = lsColors.textPrimary
-                )
-                Text(
-                    lsString(R.string.search_settings_title) + if (NightlyFeatures.IS_SEARCH_HUB_TAGGED_NIGHTLY && BuildConfig.DEBUG) NightlyFeatures.BADGE_SUFFIX else "",
-                    color = lsColors.textPrimary,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = lsString(R.string.search_back_cd),
+                        tint = lsColors.textPrimary
+                    )
+                    Text(
+                        lsString(R.string.search_settings_title) + if (NightlyFeatures.IS_SEARCH_HUB_TAGGED_NIGHTLY && BuildConfig.DEBUG) NightlyFeatures.BADGE_SUFFIX else "",
+                        color = lsColors.textPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 20.sp
+                    )
+                }
             }
             LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item { SectionLabel(lsString(R.string.search_section_slots)) }
@@ -204,22 +283,20 @@ fun SearchHubSettingsScreen(onBack: () -> Unit) {
 
                 item { SectionLabel(lsString(R.string.search_section_target)) }
                 item {
-                    val target = SearchEngineCatalog.globalTargetBrowser(context)
                     ValueRow(
                         lsString(R.string.search_target_browser),
-                        when (target) {
+                        when (globalTargetBrowser) {
                             "" -> lsString(R.string.search_target_default)
                             SearchEngineCatalog.TARGET_CUSTOM_TABS -> lsString(R.string.search_target_custom_tabs)
                             SearchEngineCatalog.TARGET_CHOOSER -> lsString(R.string.search_target_chooser)
-                            else -> target
+                            else -> globalTargetBrowser
                         }
                     ) { browserPicker = true }
                 }
                 item {
-                    val customUrl = context.defaultPrefs().getString(LightspeedPreferences.KEY_SEARCH_CUSTOM_TARGET_URL, "").orEmpty()
                     ValueRow(
                         lsString(R.string.search_target_custom_url_label),
-                        customUrl.ifBlank { lsString(R.string.search_target_custom_url_unset) }
+                        customTargetUrl.ifBlank { lsString(R.string.search_target_custom_url_unset) }
                     ) { showCustomUrlDialog = true }
                 }
 
@@ -232,38 +309,26 @@ fun SearchHubSettingsScreen(onBack: () -> Unit) {
                     }
                     ValueRow(lsString(R.string.search_agenda_calendars_label), calValue) {
                         LightspeedHapticEngine.searchHubTick(context)
-                        if (!hasCalendarPerm && calPermLauncher != null) {
-                            calPermLauncher.launch(Manifest.permission.READ_CALENDAR)
-                        } else if (hasCalendarPerm) {
+                        if (!hasCalendarPerm) {
+                            if (calPermLauncher != null) {
+                                calPermLauncher.launch(Manifest.permission.READ_CALENDAR)
+                            } else {
+                                openAppPermissionSettings()
+                            }
+                        } else {
                             showCalendarPicker = true
                         }
                     }
                 }
                 item {
-                    val secCal = SearchWeatherEngine.SecondaryCalendarSystem.fromPref(
-                        context.defaultPrefs().getString(LightspeedPreferences.KEY_SEARCH_SECONDARY_CALENDAR, "off")
-                    )
                     ValueRow(
                         lsString(R.string.search_secondary_calendar_label),
-                        lsString(secCal.labelRes)
+                        lsString(secondaryCal.labelRes)
                     ) {
                         LightspeedHapticEngine.searchHubTick(context)
                         showSecondaryCalPicker = true
                     }
                 }
-                if (hiddenEventIds.isNotEmpty()) {
-                    item {
-                        ValueRow(
-                            lsString(R.string.search_agenda_restore_hidden),
-                            "${hiddenEventIds.size}"
-                        ) {
-                            LightspeedHapticEngine.searchHubTick(context)
-                            clearHiddenAgendaEventIds(context)
-                            version++
-                        }
-                    }
-                }
-
                 item { SectionLabel(lsString(R.string.search_section_weather)) }
                 item {
                     val statusValue = buildString {
@@ -277,8 +342,12 @@ fun SearchHubSettingsScreen(onBack: () -> Unit) {
                         breezyHasPermission = breezyDiag.hasReadPermission,
                         onGrantBreezyPermission = {
                             LightspeedHapticEngine.searchHubTick(context)
-                            if (breezyDiag.installedPackage != null && breezyPermLauncher != null) {
-                                breezyPermLauncher.launch("${breezyDiag.installedPackage}.READ_PROVIDER")
+                            if (breezyDiag.installedPackage != null) {
+                                if (breezyPermLauncher != null) {
+                                    breezyPermLauncher.launch("${breezyDiag.installedPackage}.READ_PROVIDER")
+                                } else {
+                                    openAppPermissionSettings()
+                                }
                             }
                         },
                         onRefresh = {
@@ -536,9 +605,6 @@ fun SearchHubSettingsScreen(onBack: () -> Unit) {
         )
     }
     if (showSecondaryCalPicker) {
-        val currentSec = SearchWeatherEngine.SecondaryCalendarSystem.fromPref(
-            context.defaultPrefs().getString(LightspeedPreferences.KEY_SEARCH_SECONDARY_CALENDAR, "off")
-        )
         DeckDialog(
             onDismissRequest = { showSecondaryCalPicker = false },
             title = { Text(lsString(R.string.search_secondary_calendar_label), color = lsColors.textPrimary) },
@@ -551,12 +617,13 @@ fun SearchHubSettingsScreen(onBack: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 SearchWeatherEngine.SecondaryCalendarSystem.entries.forEach { sys ->
                     DeckButton(
-                        isActive = sys == currentSec,
+                        isActive = sys == secondaryCal,
                         modifier = Modifier.fillMaxWidth(),
                         onClick = {
                             context.defaultPrefs().edit()
                                 .putString(LightspeedPreferences.KEY_SEARCH_SECONDARY_CALENDAR, sys.prefValue)
                                 .apply()
+                            SearchWeatherEngine.liveTickState.intValue++
                             version++
                             showSecondaryCalPicker = false
                         }

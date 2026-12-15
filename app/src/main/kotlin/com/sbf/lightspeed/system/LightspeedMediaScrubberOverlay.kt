@@ -20,6 +20,7 @@ class LightspeedMediaScrubberOverlay(
 ) : View(context) {
 
     private val handler = Handler(Looper.getMainLooper())
+    internal var isHostedInBoundedDialog: Boolean = false
     private var trackInfo = LightspeedMediaManager.getActiveTrackInfo(context)
 
     private var isSeeking = false
@@ -82,7 +83,7 @@ class LightspeedMediaScrubberOverlay(
         )
         val density = dm.density
         val cx = width / 2f
-        val topY = (10f * density)
+        val topY = if (isHostedInBoundedDialog) 0f else (10f * density)
         val prefs = context.defaultPrefs()
         val mode = LightspeedPreferences.resolveHudColorMode(prefs, actionToken = "system:media_scrubber")
         val useCentralTheme = mode != LightspeedPreferences.COCKPIT_COLOR_MODE_M3_DYNAMIC
@@ -107,7 +108,7 @@ class LightspeedMediaScrubberOverlay(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val density = resources.displayMetrics.density
         val cx = width / 2f
-        val topY = 10f * density
+        val topY = if (isHostedInBoundedDialog) 0f else (10f * density)
         val bounds = getMediaScrubberBarBounds(cx, topY, density)
         val touchPadBounds = RectF(bounds.left - 20f * density, bounds.top - 20f * density, bounds.right + 20f * density, bounds.bottom + 25f * density)
 

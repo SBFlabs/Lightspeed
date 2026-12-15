@@ -203,6 +203,160 @@ object LightspeedUsageStats {
             null
         }
     }
+
+    /**
+     * Returns local midnight (00:00:00.000) epoch millis for today.
+     */
+    fun startOfTodayMillis(): Long {
+        return java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+    }
+
+    /**
+     * Computes foreground app usage over either the rolling 24-hour window or fixed today (since midnight).
+     */
+    fun usageMillisForAirlockWindow(context: Context, rolling24h: Boolean): Map<String, Long> {
+        return if (rolling24h) {
+            val now = System.currentTimeMillis()
+            val start = (now - com.sbf.lightspeed.system.display.AirlockSessionEngine.ROLLING_WINDOW_24H_MS).coerceAtLeast(0L)
+            usageMillisSince(context, start)
+        } else {
+            usageMillisByPackage(context, days = 1)
+        }
+    }
+
+    /**
+     * Counts distinct opens of [targetPkg] over the rolling 24-hour window ending now.
+     * Ignores intra-app activity transitions and transient system/carrier/SIM popups.
+     */
+    fun countAppOpensLast24h(context: Context, targetPkg: String): Int =
+        countAppOpensForAirlockWindow(context, targetPkg, rolling24h = true)
+
+    /**
+     * Counts distinct opens of [targetPkg] over either the rolling 24-hour window
+     * or fixed today (since local midnight).
+     */
+    fun countAppOpensForAirlockWindow(
+        context: Context,
+        targetPkg: String,
+        rolling24h: Boolean,
+        sessionMergeWindowMs: Long = LightspeedPreferences.getAirlockGracePeriodMs(context.defaultPrefs())
+    ): Int {
+        if (targetPkg.isBlank() || !hasUsageAccess(context)) return 0
+        return try {
+            val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return 0
+            val now = System.currentTimeMillis()
+            val start = if (rolling24h) {
+                (now - com.sbf.lightspeed.system.display.AirlockSessionEngine.ROLLING_WINDOW_24H_MS).coerceAtLeast(0L)
+            } else {
+                startOfTodayMillis()
+            }
+            val usageEvents = usm.queryEvents(start, now) ?: return 0
+            val event = android.app.usage.UsageEvents.Event()
+            val mapped = ArrayList<com.sbf.lightspeed.system.display.AirlockSessionEngine.UsageOpenEvent>(128)
+            while (usageEvents.hasNextEvent()) {
+                usageEvents.getNextEvent(event)
+                when (event.eventType) {
+                    android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED -> {
+                        val pkg = event.packageName ?: continue
+                        mapped.add(
+                            com.sbf.lightspeed.system.display.AirlockSessionEngine.UsageOpenEvent(
+                                packageName = pkg,
+                                kind = com.sbf.lightspeed.system.display.AirlockSessionEngine.UsageOpenEvent.EventKind.ACTIVITY_RESUMED,
+                                timestampMs = event.timeStamp,
+                                className = event.className ?: ""
+                            )
+                        )
+                    }
+                    16, // SCREEN_NON_INTERACTIVE
+                    17, // KEYGUARD_SHOWN
+                    26 -> { // DEVICE_SHUTDOWN
+                        mapped.add(
+                            com.sbf.lightspeed.system.display.AirlockSessionEngine.UsageOpenEvent(
+                                packageName = event.packageName ?: "",
+                                kind = com.sbf.lightspeed.system.display.AirlockSessionEngine.UsageOpenEvent.EventKind.SESSION_BOUNDARY,
+                                timestampMs = event.timeStamp
+                            )
+                        )
+                    }
+                }
+            }
+            com.sbf.lightspeed.system.display.AirlockSessionEngine.countRollingOpens(
+                events = mapped,
+                targetPkg = targetPkg,
+                windowStartMs = start,
+                windowEndMs = now,
+                ownPackageName = context.packageName,
+                sessionMergeWindowMs = sessionMergeWindowMs
+            )
+        } catch (_: Throwable) {
+            0
+        }
+    }
+
+    /**
+     * Counts distinct opens for all non-transient apps over either the rolling 24-hour window
+     * or fixed today (since local midnight) in a single UsageEvents pass.
+     */
+    fun countAllAppOpensForAirlockWindow(
+        context: Context,
+        rolling24h: Boolean,
+        sessionMergeWindowMs: Long = LightspeedPreferences.getAirlockGracePeriodMs(context.defaultPrefs())
+    ): Map<String, Int> {
+        if (!hasUsageAccess(context)) return emptyMap()
+        return try {
+            val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return emptyMap()
+            val now = System.currentTimeMillis()
+            val start = if (rolling24h) {
+                (now - com.sbf.lightspeed.system.display.AirlockSessionEngine.ROLLING_WINDOW_24H_MS).coerceAtLeast(0L)
+            } else {
+                startOfTodayMillis()
+            }
+            val usageEvents = usm.queryEvents(start, now) ?: return emptyMap()
+            val event = android.app.usage.UsageEvents.Event()
+            val mapped = ArrayList<com.sbf.lightspeed.system.display.AirlockSessionEngine.UsageOpenEvent>(256)
+            while (usageEvents.hasNextEvent()) {
+                usageEvents.getNextEvent(event)
+                when (event.eventType) {
+                    android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED -> {
+                        val pkg = event.packageName ?: continue
+                        mapped.add(
+                            com.sbf.lightspeed.system.display.AirlockSessionEngine.UsageOpenEvent(
+                                packageName = pkg,
+                                kind = com.sbf.lightspeed.system.display.AirlockSessionEngine.UsageOpenEvent.EventKind.ACTIVITY_RESUMED,
+                                timestampMs = event.timeStamp,
+                                className = event.className ?: ""
+                            )
+                        )
+                    }
+                    16, // SCREEN_NON_INTERACTIVE
+                    17, // KEYGUARD_SHOWN
+                    26 -> { // DEVICE_SHUTDOWN
+                        mapped.add(
+                            com.sbf.lightspeed.system.display.AirlockSessionEngine.UsageOpenEvent(
+                                packageName = event.packageName ?: "",
+                                kind = com.sbf.lightspeed.system.display.AirlockSessionEngine.UsageOpenEvent.EventKind.SESSION_BOUNDARY,
+                                timestampMs = event.timeStamp
+                            )
+                        )
+                    }
+                }
+            }
+            com.sbf.lightspeed.system.display.AirlockSessionEngine.countAllRollingOpens(
+                events = mapped,
+                windowStartMs = start,
+                windowEndMs = now,
+                ownPackageName = context.packageName,
+                sessionMergeWindowMs = sessionMergeWindowMs
+            )
+        } catch (_: Throwable) {
+            emptyMap()
+        }
+    }
 }
 
 fun hasUsageAccess(context: Context): Boolean = LightspeedUsageStats.hasUsageAccess(context)

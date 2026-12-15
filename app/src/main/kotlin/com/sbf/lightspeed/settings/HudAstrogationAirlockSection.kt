@@ -70,6 +70,12 @@ fun HudAstrogationAirlockSection(
             ) ?: LightspeedPreferences.COCKPIT_COLOR_MODE_THEME_12
         )
     }
+    var airlockGraceEnabled by remember {
+        mutableStateOf(LightspeedPreferences.isAirlockGraceEnabled(prefs))
+    }
+    var airlockGraceMinutes by remember {
+        mutableIntStateOf(LightspeedPreferences.getAirlockGraceMinutes(prefs))
+    }
     var eyeRestEnabled by remember {
         mutableStateOf(prefs.getBoolean(LightspeedPreferences.KEY_EYE_REST_REMINDER_ENABLED, false))
     }
@@ -139,6 +145,51 @@ fun HudAstrogationAirlockSection(
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 9.dp),
                             maxLines = 1
                         )
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = lsString(R.string.airlock_grace_period_title),
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = lsColors.textPrimary
+                                )
+                                Text(
+                                    text = lsString(R.string.airlock_grace_period_sub),
+                                    fontSize = 9.5.sp,
+                                    color = lsColors.textSecondary.copy(alpha = 0.8f)
+                                )
+                            }
+                            DeckSwitch(
+                                checked = airlockGraceEnabled,
+                                onCheckedChange = { enabled ->
+                                    airlockGraceEnabled = enabled
+                                    prefs.edit().putBoolean(LightspeedPreferences.KEY_CONSCIOUS_AIRLOCK_GRACE_ENABLED, enabled).apply()
+                                    com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(context)
+                                },
+                                modifier = Modifier.height(24.dp)
+                            )
+                        }
+                        if (airlockGraceEnabled) {
+                            DeckSegmentedRow(
+                                options = LightspeedPreferences.AIRLOCK_GRACE_PRESET_MINUTES.map { mins ->
+                                    mins.toString() to lsString(R.string.airlock_grace_min_short, mins)
+                                },
+                                selectedKey = airlockGraceMinutes.toString(),
+                                onSelect = { raw ->
+                                    val nextMins = raw.toIntOrNull() ?: LightspeedPreferences.DEFAULT_AIRLOCK_GRACE_MINUTES
+                                    airlockGraceMinutes = nextMins
+                                    prefs.edit().putInt(LightspeedPreferences.KEY_CONSCIOUS_AIRLOCK_GRACE_MINUTES, nextMins).apply()
+                                    com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(context)
+                                }
+                            )
+                        }
                     }
 
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

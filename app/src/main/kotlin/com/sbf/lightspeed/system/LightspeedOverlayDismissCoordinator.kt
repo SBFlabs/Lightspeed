@@ -94,6 +94,7 @@ object LightspeedOverlayDismissCoordinator {
                 VistaDeckManager.dismiss()
             }
             LightspeedStatusBarOverlay.dismissActionHud(0L)
+            OverlaySurfaceRegistry.dismissAllParticipating()
 
             val snapshot = synchronized(activeActivities) {
                 activeActivities.toList().asReversed()

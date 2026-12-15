@@ -41,6 +41,7 @@ object LightspeedSafSyncEngine {
     const val AUTO_PULL_INTERACTIVE_COOLDOWN_MS = 15_000L
     private const val AUTO_PULL_OBSERVER_COOLDOWN_MS = 5_000L
     private const val AUTO_PULL_INFLIGHT_GUARD_MS = 4_000L
+    private const val SCREEN_TIME_PULL_COOLDOWN_MS = 30_000L
     private val TREE_WARMUP_BACKOFF_MS = longArrayOf(0L, 350L, 900L)
 
     enum class SyncState {
@@ -65,7 +66,9 @@ object LightspeedSafSyncEngine {
         val notesCount: Int = 0,
         val hasActions: Boolean = false,
         val hasScreenTime: Boolean = false,
-        val hasConfigVault: Boolean = false
+        val hasConfigVault: Boolean = false,
+        val vaultSliceCount: Int = 0,
+        val remoteGearSetIds: Set<String> = emptySet()
     ) {
         val hasAnyData: Boolean get() = hasNotes || hasActions || hasScreenTime || hasConfigVault
     }
@@ -80,6 +83,7 @@ object LightspeedSafSyncEngine {
     @Volatile private var pendingCoalescedSync = false
     @Volatile private var lastAutoPullSuccessMs = 0L
     @Volatile private var lastAutoPullDispatchMs = 0L
+    @Volatile private var lastScreenTimePullMs = 0L
 
     private val observerLock = Any()
     private var registeredTreeObserver: ContentObserver? = null
@@ -125,6 +129,72 @@ object LightspeedSafSyncEngine {
             .putBoolean(LightspeedPreferences.KEY_SAF_SYNC_SCREENTIME_ENABLED, syncScope.screenTime)
             .putBoolean(LightspeedPreferences.KEY_SAF_SYNC_VAULT_ENABLED, syncScope.configVault)
             .apply()
+    }
+
+    fun slicePrefKey(sliceId: String): String {
+        val gearSetId = SafSyncGranularVaultLogic.parseGearSetIdFromSliceId(sliceId)
+        return if (gearSetId != null) {
+            LightspeedPreferences.KEY_SAF_SYNC_GEAR_SET_PREFIX + gearSetId
+        } else {
+            LightspeedPreferences.KEY_SAF_SYNC_SLICE_PREFIX + sliceId
+        }
+    }
+
+    fun isVaultSliceEnabled(context: Context, sliceId: String): Boolean =
+        context.defaultPrefs().getBoolean(slicePrefKey(sliceId), false)
+
+    fun setVaultSliceEnabled(context: Context, sliceId: String, enabled: Boolean) {
+        context.defaultPrefs().edit()
+            .putBoolean(slicePrefKey(sliceId), enabled)
+            .apply()
+    }
+
+    fun discoverGearSetIds(context: Context): List<String> {
+        val prefs = context.defaultPrefs()
+        val ids = linkedSetOf<String>()
+        for (isLeft in listOf(false, true)) {
+            ids.addAll(com.sbf.lightspeed.system.CockpitGearRepository.getGearSetsOrder(context, isLeft))
+        }
+        for (key in prefs.all.keys) {
+            if (key.startsWith("gear_set_")) {
+                val rest = key.removePrefix("gear_set_")
+                val id = rest.substringBefore("_")
+                if (id.isNotBlank() && id.all { it.isLetterOrDigit() || it == '-' }) {
+                    ids.add(id)
+                }
+            }
+        }
+        ids.addAll(_remoteInventory.value.remoteGearSetIds)
+        if (ids.isEmpty()) {
+            ids.add("0")
+            ids.add("1")
+        }
+        return ids.sortedWith(compareBy<String>({ it.toIntOrNull() ?: Int.MAX_VALUE }, { it }))
+    }
+
+    fun getEnabledVaultSlices(
+        context: Context,
+        gearSetIds: Collection<String> = discoverGearSetIds(context)
+    ): Set<String> {
+        val prefs = context.defaultPrefs()
+        val out = linkedSetOf<String>()
+        for (slice in SafSyncGranularVaultLogic.VaultSlice.entries) {
+            if (prefs.getBoolean(slicePrefKey(slice.id), false)) {
+                out.add(slice.id)
+            }
+        }
+        for (setId in gearSetIds) {
+            val sliceId = SafSyncGranularVaultLogic.gearSetSliceId(setId)
+            if (prefs.getBoolean(slicePrefKey(sliceId), false)) {
+                out.add(sliceId)
+            }
+        }
+        return out
+    }
+
+    fun hasAnySyncTargetEnabled(context: Context): Boolean {
+        val s = getSyncScope(context)
+        return s.notes || s.actions || s.screenTime || getEnabledVaultSlices(context).isNotEmpty()
     }
 
     fun getOrCreateDeviceId(context: Context): String {
@@ -466,6 +536,9 @@ object LightspeedSafSyncEngine {
         if (!LightspeedInfinityManager.isUnlocked(appCtx)) return
         if (!isSyncEnabled(appCtx)) return
         val uri = getTreeUri(appCtx) ?: return
+        appCtx.defaultPrefs().edit()
+            .putBoolean(LightspeedPreferences.KEY_SAF_SYNC_PENDING_DIRTY, true)
+            .apply()
         if (isSyncActivelyRunning()) {
             pendingCoalescedSync = true
             return
@@ -492,7 +565,8 @@ object LightspeedSafSyncEngine {
         if (!isSyncEnabled(appCtx)) return
         val uri = getTreeUri(appCtx) ?: return
         val now = System.currentTimeMillis()
-        if (now - lastAutoPullSuccessMs < minIntervalMs) return
+        val hasPendingDirty = appCtx.defaultPrefs().getBoolean(LightspeedPreferences.KEY_SAF_SYNC_PENDING_DIRTY, false)
+        if (!hasPendingDirty && now - lastAutoPullSuccessMs < minIntervalMs) return
         if (now - lastAutoPullDispatchMs < AUTO_PULL_INFLIGHT_GUARD_MS) return
         if (isSyncActivelyRunning()) {
             pendingCoalescedSync = true
@@ -510,6 +584,25 @@ object LightspeedSafSyncEngine {
         }
     }
 
+    /**
+     * Light trigger for Category Cruise enter-view: one Screen-Time-only pass (no notes/actions/vault),
+     * throttled to [SCREEN_TIME_PULL_COOLDOWN_MS], fire-and-forget on IO. No timers, no idle cost.
+     */
+    fun requestScreenTimePull(context: Context) {
+        val appCtx = context.applicationContext
+        if (!LightspeedInfinityManager.isUnlocked(appCtx)) return
+        if (!isSyncEnabled(appCtx)) return
+        if (!getSyncScope(appCtx).screenTime) return
+        val uri = getTreeUri(appCtx) ?: return
+        val now = System.currentTimeMillis()
+        if (now - lastScreenTimePullMs < SCREEN_TIME_PULL_COOLDOWN_MS) return
+        if (isSyncActivelyRunning()) return
+        lastScreenTimePullMs = now
+        scope.launch {
+            executeSyncPass(appCtx, uri, isBackgroundAutoPull = true, screenTimeOnly = true)
+        }
+    }
+
     suspend fun syncNow(context: Context): SyncStatusInfo = withContext(Dispatchers.IO) {
         val appCtx = context.applicationContext
         if (!LightspeedInfinityManager.isUnlocked(appCtx)) {
@@ -523,7 +616,8 @@ object LightspeedSafSyncEngine {
     private suspend fun executeSyncPass(
         context: Context,
         treeUri: Uri,
-        isBackgroundAutoPull: Boolean
+        isBackgroundAutoPull: Boolean,
+        screenTimeOnly: Boolean = false
     ): SyncStatusInfo = withContext(Dispatchers.IO) {
         val currentJob = coroutineContext[Job]
         val myRunId: Long
@@ -581,7 +675,8 @@ object LightspeedSafSyncEngine {
                     val resolver = context.contentResolver
                     val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
                     val syncScope = getSyncScope(context)
-                    if (!syncScope.hasAnyEnabled()) {
+                    val enabledVaultSlices = getEnabledVaultSlices(context)
+                    if (!syncScope.notes && !syncScope.actions && !syncScope.screenTime && enabledVaultSlices.isEmpty()) {
                         val inv = SafSyncDomainWorkers.inspectRemoteFolderLocked(resolver, treeUri)
                         if (activeRunId == myRunId) _remoteInventory.value = inv
                         val ready = SyncStatusInfo(SyncState.READY, folderLabel = folderName, lastSyncMs = lastSavedTs)
@@ -593,7 +688,7 @@ object LightspeedSafSyncEngine {
                     val deviceId = getOrCreateDeviceId(context)
                     val domainErrors = mutableListOf<String>()
 
-                    if (syncScope.notes) {
+                    if (syncScope.notes && !screenTimeOnly) {
                         try {
                             if (SafSyncDomainWorkers.syncNotes(context, resolver, treeUri, syncRootId, deviceId)) {
                                 anyLocalChange = true
@@ -607,7 +702,7 @@ object LightspeedSafSyncEngine {
                             domainErrors.add("Notes: ${e.message?.take(60) ?: e.javaClass.simpleName}")
                         }
                     }
-                    if (syncScope.actions) {
+                    if (syncScope.actions && !screenTimeOnly) {
                         try {
                             if (SafSyncDomainWorkers.syncActions(context, resolver, treeUri, syncRootId)) {
                                 anyLocalChange = true
@@ -649,9 +744,19 @@ object LightspeedSafSyncEngine {
                             domainErrors.add("Screen Time: ${e.message?.take(60) ?: e.javaClass.simpleName}")
                         }
                     }
-                    if (syncScope.configVault) {
+                    if (enabledVaultSlices.isNotEmpty() && !screenTimeOnly) {
                         try {
-                            SafSyncDomainWorkers.syncConfigVault(context, resolver, treeUri, syncRootId, deviceId)
+                            if (SafSyncDomainWorkers.syncConfigVault(
+                                    context = context,
+                                    resolver = resolver,
+                                    treeUri = treeUri,
+                                    syncRootId = syncRootId,
+                                    deviceId = deviceId,
+                                    enabledSliceIds = enabledVaultSlices
+                                )
+                            ) {
+                                anyLocalChange = true
+                            }
                         } catch (e: SecurityException) {
                             throw e
                         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -660,6 +765,11 @@ object LightspeedSafSyncEngine {
                             Log.e(TAG, "Config Vault sync failed", e)
                             domainErrors.add("Vault: ${e.message?.take(60) ?: e.javaClass.simpleName}")
                         }
+                    }
+
+                    if (syncScope.screenTime && activeRunId == myRunId) {
+                        // Repaint any visible Screen Time HUD so freshly pulled remote snapshots show immediately.
+                        com.sbf.lightspeed.LightspeedCruiseHudPods.onSnapshotUpdated?.invoke()
                     }
 
                     val inv = try {
@@ -683,6 +793,11 @@ object LightspeedSafSyncEngine {
                         context.defaultPrefs().edit()
                             .putLong(LightspeedPreferences.KEY_SAF_SYNC_LAST_TS, now)
                             .putString(LightspeedPreferences.KEY_SAF_SYNC_LAST_STATUS, "ok")
+                            .apply {
+                                if (!screenTimeOnly) {
+                                    putBoolean(LightspeedPreferences.KEY_SAF_SYNC_PENDING_DIRTY, false)
+                                }
+                            }
                             .apply()
 
                         val done = SyncStatusInfo(SyncState.SYNCED, folderLabel = folderName, lastSyncMs = now)
@@ -745,13 +860,21 @@ object LightspeedSafSyncEngine {
     }
 
     fun getRemoteScreenTimeSnapshots(context: Context): List<SafSyncMergeLogic.DailyScreenTimeSnapshot> {
-        val current = _remoteScreenTimeSnapshots.value
-        if (current.isNotEmpty()) return current
-        val cached = SafSyncIoHelpers.readCachedRemoteScreenTimeSnapshots(context)
-        if (cached.isNotEmpty()) {
-            _remoteScreenTimeSnapshots.value = cached
+        val todayDateKey = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            .format(java.util.Date(System.currentTimeMillis()))
+        val ownDeviceId = getOrCreateDeviceId(context)
+        val raw = _remoteScreenTimeSnapshots.value.ifEmpty {
+            SafSyncIoHelpers.readCachedRemoteScreenTimeSnapshots(context)
         }
-        return cached
+        val fresh = SafSyncMergeLogic.deduplicateAndFilterRemoteSnapshots(
+            snapshots = raw,
+            ownDeviceId = ownDeviceId,
+            requiredDateKey = todayDateKey
+        )
+        if (fresh != _remoteScreenTimeSnapshots.value) {
+            _remoteScreenTimeSnapshots.value = fresh
+        }
+        return fresh
     }
 
     suspend fun inspectRemoteFolder(

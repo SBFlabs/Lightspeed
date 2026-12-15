@@ -110,6 +110,8 @@ fun rememberCentralCommandState(
     val isSubPowerExpandedState = rememberSaveable { mutableStateOf(prefs.getBoolean(LightspeedPreferences.KEY_SUB_POWER_EXPANDED, true)) }
     val isSubHullTapExpandedState = rememberSaveable { mutableStateOf(prefs.getBoolean(LightspeedPreferences.KEY_SUB_HULLTAP_EXPANDED, false)) }
     val isSubHullTapExpanded by isSubHullTapExpandedState
+    val isSubHullTapDiagnosticsExpandedState = rememberSaveable { mutableStateOf(prefs.getBoolean(LightspeedPreferences.KEY_SUB_HULLTAP_DIAGNOSTICS_EXPANDED, false)) }
+    val isSubHullTapDiagnosticsExpanded by isSubHullTapDiagnosticsExpandedState
 
     val showOemShieldDialogState = rememberSaveable { mutableStateOf(false) }
     val showBatteryWarningDialogState = rememberSaveable { mutableStateOf(false) }
@@ -142,19 +144,24 @@ fun rememberCentralCommandState(
 
     val pagerState = rememberPagerState(initialPage = 1, pageCount = { 3 })
 
-    // Accelerometer sampling hook
+    // Accelerometer sampling hook (active only when Diagnostics & Calibration is expanded)
     val isHullTapMeterActive by remember {
         derivedStateOf {
-            isTacticalHardwareExpanded && isSubHullTapExpanded && (pagerState.currentPage == 1)
+            isTacticalHardwareExpanded && isSubHullTapExpanded && isSubHullTapDiagnosticsExpanded && (pagerState.currentPage == 1)
         }
     }
     DisposableEffect(isHullTapMeterActive) {
         if (isHullTapMeterActive) {
+            var lastMeterUpdateMs = 0L
             LightspeedBackTapEngine.startLiveSampling(context)
             LightspeedBackTapEngine.onLiveImpulseListener = { zVal, thresh, isCrossed ->
-                currentZImpulse = zVal
-                currentThreshold = thresh
-                thresholdCrossedFlash = isCrossed
+                val now = android.os.SystemClock.uptimeMillis()
+                if (isCrossed || now - lastMeterUpdateMs >= 66L) {
+                    lastMeterUpdateMs = now
+                    currentZImpulse = zVal
+                    currentThreshold = thresh
+                    thresholdCrossedFlash = isCrossed
+                }
             }
         } else {
             currentZImpulse = 0f
@@ -448,6 +455,7 @@ fun rememberCentralCommandState(
             isSubVolumeExpandedState = isSubVolumeExpandedState,
             isSubPowerExpandedState = isSubPowerExpandedState,
             isSubHullTapExpandedState = isSubHullTapExpandedState,
+            isSubHullTapDiagnosticsExpandedState = isSubHullTapDiagnosticsExpandedState,
             isStatusBarGeoExpandedState = isStatusBarGeoExpandedState,
             isStatusBarScrubExpandedState = isStatusBarScrubExpandedState,
             isStatusBarGesturesExpandedState = isStatusBarGesturesExpandedState,

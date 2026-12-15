@@ -61,8 +61,6 @@ interface LightspeedPreferencesAccessorsContract {
     fun getDeflectorGlowDurationMs(context: Context): Long
     fun isFlightNotificationEnabled(context: Context): Boolean
     fun setFlightNotificationEnabled(context: Context, enabled: Boolean)
-    fun getCentralCommandLongPressAction(context: Context): String
-    fun setCentralCommandLongPressAction(context: Context, action: String)
     fun isHudBrightnessEnabled(context: Context): Boolean
     fun isHudVolumeEnabled(context: Context): Boolean
     fun isVolumeShowNativeSlider(context: Context): Boolean

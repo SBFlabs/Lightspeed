@@ -43,9 +43,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import android.widget.Toast
-import com.sbf.lightspeed.LightspeedAccessibilityService
-import com.sbf.lightspeed.system.LightspeedFlightNotificationManager
 import com.sbf.lightspeed.system.defaultPrefs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -55,7 +52,10 @@ import kotlinx.coroutines.launch
  * Manages presentation animations, expand/collapse toggles, and matrix config views.
  */
 @Composable
-fun MainSettingsScreen() {
+fun MainSettingsScreen(
+    launchIntent: android.content.Intent? = null,
+    onDismissHost: (() -> Unit)? = null
+) {
     val context = LocalContext.current
     val prefs = remember { context.defaultPrefs() }
     val colorScheme = MaterialTheme.colorScheme
@@ -103,12 +103,12 @@ fun MainSettingsScreen() {
                 initialPhase == "CORE_SETUP"
         )
     }
-    LaunchedEffect(Unit) {
-        val launchIntent = (context as? Activity)?.intent
-        if (launchIntent?.getBooleanExtra(EXTRA_OPEN_FLIGHT_DECK, false) == true) {
+    LaunchedEffect(launchIntent) {
+        val effectiveIntent = launchIntent ?: (context as? Activity)?.intent
+        if (effectiveIntent?.getBooleanExtra(EXTRA_OPEN_FLIGHT_DECK, false) == true) {
             showCentralCommandDeck = true
         }
-        if (launchIntent?.getBooleanExtra(EXTRA_OPEN_TRACKPAD_STYLES, false) == true) {
+        if (effectiveIntent?.getBooleanExtra(EXTRA_OPEN_TRACKPAD_STYLES, false) == true) {
             CentralCommandTabNavigator.triggerTrackpadShowcase()
         }
     }
@@ -136,6 +136,27 @@ fun MainSettingsScreen() {
             )
         }
     }
+    // Pre-warm Central Command silently in the background while Welcome or Core Setup is open
+    // so first-time and upgrading users never hit a separate post-setup Warm-Up loading wall.
+    LaunchedEffect(slideSettled, launchGatePhase) {
+        if (slideSettled &&
+            (launchGatePhase == "WHATS_NEW" || launchGatePhase == "CORE_SETUP") &&
+            !CentralCommandWarmupCoordinator.isUiWarmed
+        ) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                DeckThemeManager.getSnapshot(context)
+                val activeTokens = prefs.all
+                    .filterKeys { it.startsWith("pref_macro_action_") || it.startsWith("pref_key_") }
+                    .values
+                    .mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotBlank() } }
+                LightspeedActionRegistry.initializeAsync(context, activeTokens)
+                com.sbf.lightspeed.system.InstalledTacticalToolsScanner.scan(context)
+            }
+            mountMatrixDeck = true
+            repeat(3) { withFrameNanos { } }
+            CentralCommandWarmupCoordinator.markUiWarmed()
+        }
+    }
     var supporterReminderBadge by rememberSaveable {
         mutableStateOf<String?>(null)
     }
@@ -143,6 +164,11 @@ fun MainSettingsScreen() {
     var replayWelcomeFromGuidebook by rememberSaveable { mutableStateOf(false) }
     var coreSetupPreviewMode by rememberSaveable { mutableStateOf(false) }
     var showSupporterInfinityDialog by rememberSaveable { mutableStateOf(false) }
+    val infinityUnlockEpoch by com.sbf.lightspeed.system.LightspeedInfinityManager.unlockEpoch.collectAsState()
+    val showTrialExpiredDialog = remember(infinityUnlockEpoch, launchGatePhase) {
+        launchGatePhase == "READY" &&
+            com.sbf.lightspeed.system.LightspeedInfinityManager.shouldShowTrialExpiredNotice(context)
+    }
     LaunchedEffect(launchGatePhase, showWhatsNewMorph, showSupporterInfinityDialog) {
         if (launchGatePhase == "READY" &&
             !hadInitialLaunchGate &&
@@ -162,8 +188,13 @@ fun MainSettingsScreen() {
             }
         }
     }
-    val initialTargetSection = remember { (context as? android.app.Activity)?.intent?.getStringExtra("target_section") }
-    val initialTargetTab = remember { (context as? android.app.Activity)?.intent?.getIntExtra("target_tab", if (initialTargetSection != null) 1 else -1) ?: -1 }
+    val initialTargetSection = remember(launchIntent) {
+        (launchIntent ?: (context as? android.app.Activity)?.intent)?.getStringExtra("target_section")
+    }
+    val initialTargetTab = remember(launchIntent) {
+        (launchIntent ?: (context as? android.app.Activity)?.intent)
+            ?.getIntExtra("target_tab", if (initialTargetSection != null) 1 else -1) ?: -1
+    }
     var targetJumpTab by remember { mutableIntStateOf(initialTargetTab) }
     var targetJumpSection by remember { mutableStateOf<String?>(initialTargetSection) }
     var isAllExpanded by remember { mutableStateOf(false) }
@@ -188,7 +219,11 @@ fun MainSettingsScreen() {
         safeReloadPreferences()
         scope.launch {
             delay(200)
-            (context as? Activity)?.finishAndRemoveTask()
+            if (onDismissHost != null) {
+                onDismissHost()
+            } else {
+                (context as? Activity)?.finishAndRemoveTask()
+            }
         }
     }
 
@@ -213,33 +248,51 @@ fun MainSettingsScreen() {
         label = "scrim_alpha"
     )
 
+    val isBoundedWindowBlur = CentralCommandActivity.isBoundedWindowBlurActive
+
     Box(
         modifier = Modifier.fillMaxSize()
     ) {
+        if (!isBoundedWindowBlur) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = animatedScrimAlpha))
+                    .overlayScrimDismiss(
+                        context = context,
+                        onTapOutside = { dismissAction() }
+                    )
+            )
+        }
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = animatedScrimAlpha))
-                .overlayScrimDismiss(
-                    context = context,
-                    onTapOutside = { dismissAction() }
-                )
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 20.dp)
-                .statusBarsPadding()
-                .navigationBarsPadding(),
+            modifier = if (isBoundedWindowBlur) {
+                Modifier.fillMaxSize()
+            } else {
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 20.dp)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+            },
             contentAlignment = Alignment.Center
         ) {
             Box(
-                modifier = Modifier
-                    .fillMaxWidth(0.96f)
-                    .fillMaxHeight(0.94f)
+                modifier = (if (isBoundedWindowBlur) {
+                    Modifier.fillMaxSize()
+                } else {
+                    Modifier
+                        .fillMaxWidth(0.96f)
+                        .fillMaxHeight(0.94f)
+                })
                     .graphicsLayer {
-                        translationY = size.height * entrySlideFraction.value
-                        alpha = if (!isVisible && isCapturingBackdrop) 0f else 1f
+                        if (isBoundedWindowBlur) {
+                            // Keep bounded-blur window stationary so Compose never clips/slides inside a pre-blurred box
+                            translationY = 0f
+                            alpha = if (!isVisible && isCapturingBackdrop) 0f else (1f - entrySlideFraction.value).coerceIn(0f, 1f)
+                        } else {
+                            translationY = size.height * entrySlideFraction.value
+                            alpha = if (!isVisible && isCapturingBackdrop) 0f else 1f
+                        }
                     }
                     .onGloballyPositioned { coords ->
                         typographyRootTopLeft = coords.positionInWindow()
@@ -260,6 +313,12 @@ fun MainSettingsScreen() {
                     }
                     val navigateToTrackpadStylesCallback = remember {
                         { CentralCommandTabNavigator.triggerTrackpadShowcase() }
+                    }
+                    val navigateToConfigVaultCallback = remember {
+                        {
+                            targetJumpTab = 1
+                            targetJumpSection = "config_vault"
+                        }
                     }
                     val openWhatsNewCallback = remember {
                         {
@@ -298,6 +357,7 @@ fun MainSettingsScreen() {
                     CompositionLocalProvider(
                         LocalOpenFlightControlDeck provides openFlightControlDeckCallback,
                         LocalNavigateToTrackpadStyles provides navigateToTrackpadStylesCallback,
+                        LocalNavigateToConfigVault provides navigateToConfigVaultCallback,
                         LocalOpenWhatsNew provides openWhatsNewCallback,
                         LocalTestCoreSetupGate provides testCoreSetupGateCallback,
                         LocalTestWarmupGate provides testWarmupGateCallback
@@ -315,46 +375,6 @@ fun MainSettingsScreen() {
                         onDismiss = { dismissAction() },
                         onTitleClick = {
                             showCentralCommandDeck = true
-                        },
-                        onTitleLongClick = {
-                            val action = LightspeedPreferences.getCentralCommandLongPressAction(context)
-                            when (action) {
-                                "toggle_master_flight" -> {
-                                    val current = LightspeedPreferences.isMasterFlightArmed(context)
-                                    val next = !current
-                                    LightspeedPreferences.setMasterFlightArmed(context, next)
-                                    LightspeedAccessibilityService.instance?.updateOverlaysVisibility()
-                                    LightspeedFlightNotificationManager.update(context)
-                                    Toast.makeText(context, if (next) lsString(R.string.ls_toast_flight_armed) else lsString(R.string.ls_toast_flight_standby), Toast.LENGTH_SHORT).show()
-                                }
-                                "toggle_all_deflectors" -> {
-                                    val leftOn = LightspeedPreferences.isLeftDeflectorEnabled(context)
-                                    val rightOn = LightspeedPreferences.isRightDeflectorEnabled(context)
-                                    val next = !(leftOn || rightOn)
-                                    LightspeedPreferences.setLeftDeflectorEnabled(context, next)
-                                    LightspeedPreferences.setRightDeflectorEnabled(context, next)
-                                    LightspeedAccessibilityService.instance?.updateOverlaysVisibility()
-                                    LightspeedFlightNotificationManager.update(context)
-                                    Toast.makeText(context, if (next) lsString(R.string.ls_toast_all_deflectors_on) else lsString(R.string.ls_toast_all_deflectors_off), Toast.LENGTH_SHORT).show()
-                                }
-                                "toggle_left_deflector" -> {
-                                    val next = !LightspeedPreferences.isLeftDeflectorEnabled(context)
-                                    LightspeedPreferences.setLeftDeflectorEnabled(context, next)
-                                    LightspeedAccessibilityService.instance?.updateOverlaysVisibility()
-                                    LightspeedFlightNotificationManager.update(context)
-                                    Toast.makeText(context, if (next) lsString(R.string.ls_toast_left_flank_on) else lsString(R.string.ls_toast_left_flank_off), Toast.LENGTH_SHORT).show()
-                                }
-                                "toggle_right_deflector" -> {
-                                    val next = !LightspeedPreferences.isRightDeflectorEnabled(context)
-                                    LightspeedPreferences.setRightDeflectorEnabled(context, next)
-                                    LightspeedAccessibilityService.instance?.updateOverlaysVisibility()
-                                    LightspeedFlightNotificationManager.update(context)
-                                    Toast.makeText(context, if (next) lsString(R.string.ls_toast_right_flank_on) else lsString(R.string.ls_toast_right_flank_off), Toast.LENGTH_SHORT).show()
-                                }
-                                else -> {
-                                    showCentralCommandDeck = true
-                                }
-                            }
                         },
                         headerControl = {
                             Row(
@@ -516,10 +536,13 @@ fun MainSettingsScreen() {
                             isFreshInstallGate = initialGateType == CentralCommandLaunchGate.FRESH_INSTALL.name && !showWhatsNewMorph,
                             onDismiss = {
                                 if (launchGatePhase == "WHATS_NEW") {
-                                    launchGatePhase = if (!LightspeedWatchdogEngine.isAccessibilityServiceEnabled(context)) {
-                                        "CORE_SETUP"
-                                    } else {
-                                        "WARMING_UP"
+                                    launchGatePhase = when {
+                                        !LightspeedWatchdogEngine.isAccessibilityServiceEnabled(context) -> "CORE_SETUP"
+                                        CentralCommandWarmupCoordinator.isUiWarmed -> {
+                                            mountMatrixDeck = true
+                                            "READY"
+                                        }
+                                        else -> "WARMING_UP"
                                     }
                                 }
                                 startWelcomeForInitialGate = false
@@ -528,10 +551,13 @@ fun MainSettingsScreen() {
                             },
                             onOpenInfinityUnlock = {
                                 if (launchGatePhase == "WHATS_NEW") {
-                                    launchGatePhase = if (!LightspeedWatchdogEngine.isAccessibilityServiceEnabled(context)) {
-                                        "CORE_SETUP"
-                                    } else {
-                                        "WARMING_UP"
+                                    launchGatePhase = when {
+                                        !LightspeedWatchdogEngine.isAccessibilityServiceEnabled(context) -> "CORE_SETUP"
+                                        CentralCommandWarmupCoordinator.isUiWarmed -> {
+                                            mountMatrixDeck = true
+                                            "READY"
+                                        }
+                                        else -> "WARMING_UP"
                                     }
                                 }
                                 startWelcomeForInitialGate = false
@@ -605,6 +631,18 @@ fun MainSettingsScreen() {
                             onProceedAnyway = {
                                 mountMatrixDeck = true
                                 launchGatePhase = "READY"
+                            }
+                        )
+                    }
+
+                    if (showTrialExpiredDialog && !showSupporterInfinityDialog) {
+                        InfinityTrialExpiredDialog(
+                            onContinueFree = {
+                                com.sbf.lightspeed.system.LightspeedInfinityManager.dismissTrialExpiredNotice(context)
+                            },
+                            onOpenUnlock = {
+                                com.sbf.lightspeed.system.LightspeedInfinityManager.dismissTrialExpiredNotice(context)
+                                showSupporterInfinityDialog = true
                             }
                         )
                     }

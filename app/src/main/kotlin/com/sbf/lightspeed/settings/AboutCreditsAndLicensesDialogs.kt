@@ -48,6 +48,7 @@ private const val SBF_SUPPORT_EMAIL = "sbflabs@gmail.com"
 
 private data class CreditProjectEntry(
     val name: String,
+    val tag: String? = null,
     val note: String? = null,
     val primaryUrl: String? = null,
     val links: List<Pair<String, String>> = emptyList()
@@ -76,6 +77,7 @@ internal fun openSbfSupportEmail(context: Context, versionLine: String) {
 
 /** Opens an external project/store URL via standard ACTION_VIEW (zero INTERNET permission). */
 private fun openExternalCreditUrl(context: Context, url: String) {
+    CentralCommandOverlayHost.dismiss()
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (_: Exception) {
@@ -171,7 +173,7 @@ fun LightspeedCreditsDialog(onDismiss: () -> Unit) {
                         ),
                         CreditProjectEntry(
                             name = "WebLibre",
-                            note = "Gecko",
+                            tag = "Gecko / Firefox-based",
                             links = listOf(
                                 "GitHub" to "https://github.com/FaFre/WebLibre",
                                 "F-Droid" to "https://f-droid.org/packages/eu.weblibre.gecko/",
@@ -180,6 +182,7 @@ fun LightspeedCreditsDialog(onDismiss: () -> Unit) {
                         ),
                         CreditProjectEntry(
                             name = "Brave",
+                            tag = "Chromium",
                             note = lsString(R.string.about_credits_note_brave),
                             links = listOf(
                                 "GitHub" to "https://github.com/brave/brave-browser",
@@ -290,6 +293,7 @@ fun LightspeedCreditsDialog(onDismiss: () -> Unit) {
                             name = "MiXplorer",
                             links = listOf(
                                 "Website" to "https://mixplorer.com/",
+                                "Beta" to "https://mixplorer.com/beta/",
                                 "Play Store (Silver)" to "https://play.google.com/store/apps/details?id=com.mixplorer.silver"
                             )
                         )
@@ -461,25 +465,80 @@ private fun CreditsCategoryBlock(
                         .padding(horizontal = 4.dp, vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = entry.name,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = lsColors.textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp)
-                        )
+                    if (entry.links.size > 1) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = entry.name,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = lsColors.textPrimary
+                            )
+                            if (!entry.tag.isNullOrBlank()) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(5.dp))
+                                        .background(lsColors.textPrimary.copy(alpha = 0.08f))
+                                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                                ) {
+                                    Text(
+                                        text = entry.tag,
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = lsColors.textSecondary,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        }
                         FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                        entry.links.forEach { (label, url) ->
+                            entry.links.forEach { (label, url) ->
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable { onOpenUrl(url) }
+                                        .padding(horizontal = 3.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = accentTint,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                        contentDescription = null,
+                                        tint = accentTint.copy(alpha = 0.8f),
+                                        modifier = Modifier.size(11.dp)
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = entry.name,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = lsColors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp)
+                            )
+                            val (label, url) = entry.links.first()
                             Row(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
@@ -500,7 +559,6 @@ private fun CreditsCategoryBlock(
                                     tint = accentTint.copy(alpha = 0.8f),
                                     modifier = Modifier.size(11.dp)
                                 )
-                                }
                             }
                         }
                     }

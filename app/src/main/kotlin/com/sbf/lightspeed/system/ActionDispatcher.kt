@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Build
 import android.util.Log
 import com.sbf.lightspeed.LightspeedAccessibilityService
+import com.sbf.lightspeed.openCulpritHunterDirectly
 import com.sbf.lightspeed.settings.LightspeedActionRegistry
 
 object ActionDispatcher {
@@ -104,22 +105,40 @@ object ActionDispatcher {
                 service?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_POWER_DIALOG)
             }
             token == "system:perimeter_watchdog" -> {
-                val intent = Intent(context, LightspeedPerimeterActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                if (service != null) {
+                    com.sbf.lightspeed.settings.CentralCommandStandaloneDeckHost.show(
+                        service,
+                        com.sbf.lightspeed.settings.CentralCommandStandaloneDeck.PERIMETER_WATCHDOG
+                    )
+                } else {
+                    val intent = Intent(context, LightspeedPerimeterActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    }
+                    try { context.startActivity(intent, LightspeedShortcutManager.createLaunchBundle(context)) } catch (e: Exception) { logSwallowed(TAG, "execute:73", e) }
                 }
-                try { context.startActivity(intent, LightspeedShortcutManager.createLaunchBundle(context)) } catch (e: Exception) { logSwallowed(TAG, "execute:73", e) }
             }
             token == "system:core_watchdog" -> {
-                val intent = Intent(context, LightspeedCoreWatchdogActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                if (service != null) {
+                    com.sbf.lightspeed.settings.CentralCommandStandaloneDeckHost.show(
+                        service,
+                        com.sbf.lightspeed.settings.CentralCommandStandaloneDeck.CORE_WATCHDOG
+                    )
+                } else {
+                    val intent = Intent(context, LightspeedCoreWatchdogActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    }
+                    try { context.startActivity(intent, LightspeedShortcutManager.createLaunchBundle(context)) } catch (e: Exception) { logSwallowed(TAG, "execute:79", e) }
                 }
-                try { context.startActivity(intent, LightspeedShortcutManager.createLaunchBundle(context)) } catch (e: Exception) { logSwallowed(TAG, "execute:79", e) }
             }
             token == "system:central_command" -> {
-                val intent = Intent(context, com.sbf.lightspeed.MainActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                if (service != null) {
+                    com.sbf.lightspeed.settings.CentralCommandOverlayHost.show(service)
+                } else {
+                    val intent = Intent(context, com.sbf.lightspeed.MainActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    }
+                    try { context.startActivity(intent, LightspeedShortcutManager.createLaunchBundle(context)) } catch (e: Exception) { logSwallowed(TAG, "execute:85", e) }
                 }
-                try { context.startActivity(intent, LightspeedShortcutManager.createLaunchBundle(context)) } catch (e: Exception) { logSwallowed(TAG, "execute:85", e) }
             }
             com.sbf.lightspeed.search.SearchHubTarget.isSearchHubToken(token) -> {
                 if (NightlyFeatures.isSearchHubEnabled) {
@@ -137,10 +156,17 @@ object ActionDispatcher {
                 }
             }
             token == "system:battery_exemption" -> {
-                val intent = Intent(context, LightspeedBatteryExemptionActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                if (service != null) {
+                    com.sbf.lightspeed.settings.CentralCommandStandaloneDeckHost.show(
+                        service,
+                        com.sbf.lightspeed.settings.CentralCommandStandaloneDeck.BATTERY_EXEMPTION
+                    )
+                } else {
+                    val intent = Intent(context, LightspeedBatteryExemptionActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    }
+                    try { context.startActivity(intent, LightspeedShortcutManager.createLaunchBundle(context)) } catch (e: Exception) { logSwallowed(TAG, "execute:91", e) }
                 }
-                try { context.startActivity(intent, LightspeedShortcutManager.createLaunchBundle(context)) } catch (e: Exception) { logSwallowed(TAG, "execute:91", e) }
             }
             token == "system:native_wifi_settings" -> {
                 NativeSettingsLauncher.openWifiSettings(context)
@@ -261,6 +287,9 @@ object ActionDispatcher {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
                 }
                 try { context.startActivity(intent, LightspeedShortcutManager.createLaunchBundle(context)) } catch (e: Exception) { logSwallowed(TAG, "execute:164", e) }
+            }
+            token == "system:culprit_hunter" -> {
+                com.sbf.lightspeed.LightspeedCruiseOverlay.instance?.openCulpritHunterDirectly()
             }
             token == "system:glow_deflectors" -> {
                 LightspeedAccessibilityService.instance?.triggerDeflectorsGlow()

@@ -6,8 +6,8 @@ import kotlin.math.abs
 import kotlin.math.hypot
 
 /**
- * Maps horizontal inward pull past the Search Hub scrub origin onto the 3 dashboard tabs
- * (`0 = Agenda`, `1 = Tasks`, `2 = Notes`), independent of flank side.
+ * Maps horizontal inward pull past the Search Hub scrub origin onto the 4 dashboard stops
+ * (`0 = Agenda`, `1 = Tasks`, `2 = Notes`, `3 = Quick Note`), independent of flank side.
  */
 internal fun computeSearchHubScrubTabIndex(
     flankDistance: Float,
@@ -16,7 +16,7 @@ internal fun computeSearchHubScrubTabIndex(
 ): Int {
     if (stepPx <= 0f) return 0
     val inwardDelta = (flankDistance - scrubStartFlankDist).coerceAtLeast(0f)
-    return (inwardDelta / stepPx).toInt().coerceIn(0, 2)
+    return (inwardDelta / stepPx).toInt().coerceIn(0, 3)
 }
 
 internal fun LightspeedCruiseOverlay.evaluateSpatialMetrics(rawX: Float, rawY: Float, localX: Float, localY: Float) {
@@ -52,7 +52,7 @@ internal fun LightspeedCruiseOverlay.evaluateSpatialMetrics(rawX: Float, rawY: F
             val nextTab = computeSearchHubScrubTabIndex(
                 flankDistance = flankDistance,
                 scrubStartFlankDist = searchHubScrubStartFlankDist,
-                stepPx = 44f * density
+                stepPx = 38f * density
             )
             if (nextTab != activeSearchHubTabIndex) {
                 activeSearchHubTabIndex = nextTab

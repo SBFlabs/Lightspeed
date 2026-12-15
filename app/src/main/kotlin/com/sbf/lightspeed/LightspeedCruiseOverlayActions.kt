@@ -19,6 +19,13 @@ internal fun LightspeedCruiseOverlay.resolveCleanAppLabel(itemToken: String): St
 
 internal fun LightspeedCruiseOverlay.launchLauncherSettings() {
     dismissOverlay()
+    val svc = LightspeedAccessibilityService.instance
+    if (svc != null) {
+        uiHandler.postDelayed({
+            com.sbf.lightspeed.settings.CentralCommandOverlayHost.show(svc)
+        }, 45L)
+        return
+    }
     uiHandler.postDelayed({
         try {
             val settingsIntent = Intent(context, MainActivity::class.java).apply {
@@ -35,6 +42,7 @@ internal fun LightspeedCruiseOverlay.launchLauncherSettings() {
 }
 
 internal fun LightspeedCruiseOverlay.dismissOverlay() {
+    com.sbf.lightspeed.settings.ScreenTimeIgnoreOverlayHost.dismiss()
     stopGearAutoRepeat()
     sparkPreviewCancelRunnable?.let { uiHandler.removeCallbacks(it) }
     sparkPreviewCancelRunnable = null
@@ -64,6 +72,8 @@ internal fun LightspeedCruiseOverlay.dismissOverlay() {
     isTouchingFocusedCog = false
     isStickyPinned = false
     isCruising = false
+    isVitalsModalOpen = false
+    isVitalsModalStandalone = false
     cruiseMultiTouch.reset()
     allTipsOverlaySurface = null
     allTipsState.reset()

@@ -161,6 +161,7 @@ object ActionTokenResolver {
             token == "system:perimeter_watchdog" -> LightspeedLanguageEngine.resolve(LightspeedVocabulary.Key.PERIMETER_DEFENSE)
             token == "system:core_watchdog" -> LightspeedLanguageEngine.resolve(LightspeedVocabulary.Key.CORE_WATCHDOG)
             token == "system:battery_exemption" -> LightspeedLanguageEngine.resolve(LightspeedVocabulary.Key.BATTERY_EXEMPTION)
+            token == "system:culprit_hunter" -> "Culprit Hunter"
             token == "system:native_wifi_settings" -> lsString(R.string.act_native_wifi)
             token == "system:native_bluetooth_settings" -> lsString(R.string.act_native_bluetooth)
             token == "system:native_battery_settings" -> lsString(R.string.act_native_battery)

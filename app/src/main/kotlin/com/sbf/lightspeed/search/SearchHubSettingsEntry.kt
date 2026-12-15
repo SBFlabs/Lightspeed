@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sbf.lightspeed.LightspeedAccessibilityService
 import com.sbf.lightspeed.R
 import com.sbf.lightspeed.system.NightlyFeatures
 import com.sbf.lightspeed.system.lsString
@@ -45,7 +46,12 @@ fun SearchHubSettingsEntryCard() {
             .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.45f))
             .border(1.dp, lsColors.textPrimary.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
             .clickable {
-                context.startActivity(Intent(context, SearchHubSettingsActivity::class.java))
+                val svc = LightspeedAccessibilityService.instance
+                if (svc != null) {
+                    SearchHubOverlayHost.showSettings(svc)
+                } else {
+                    context.startActivity(Intent(context, SearchHubSettingsActivity::class.java))
+                }
             }
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

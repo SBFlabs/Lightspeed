@@ -1,11 +1,19 @@
 package com.sbf.lightspeed
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
 import android.view.MotionEvent
+import android.widget.Toast
+import com.sbf.lightspeed.system.AlertsHistoryStore
 import com.sbf.lightspeed.system.LightspeedNotificationListener
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -31,12 +39,16 @@ internal fun LightspeedCruiseOverlay.openAlertsHistoryModal(preselectPkg: String
     alertsHistorySelectedPkg = preselectPkg
     alertsHistoryScrollOffset = 0f
     alertsHistoryDraggingRail = false
+    alertsHistoryExpandedEntry = null
+    alertsHistoryDetailScrollOffset = 0f
     invalidate()
 }
 
 internal fun LightspeedCruiseOverlay.closeAlertsHistoryModal() {
     isAlertsHistoryModalOpen = false
     alertsHistoryDraggingRail = false
+    alertsHistoryExpandedEntry = null
+    alertsHistoryDetailScrollOffset = 0f
     restorePinnedCategoryGridAfterModalClose()
     invalidate()
 }
@@ -279,10 +291,19 @@ internal fun LightspeedCruiseOverlay.drawAlertsHistoryModal(
     canvas.drawLine(midDivX, listTop, midDivX, listBottom, highlightPaint)
 
     // Scrollable dual-column list
+    alertsHistoryEntryRects.clear()
+    alertsHistoryListBounds.set(listLeft, listTop, listRight, listBottom)
     val listLayerCount = canvas.saveLayer(listLeft, listTop, listRight, listBottom, null)
     canvas.clipRect(listLeft, listTop, listRight, listBottom)
     canvas.save()
     canvas.translate(0f, -alertsHistoryScrollOffset)
+
+    fun fitSingleLine(raw: String, maxWidthPx: Float): String {
+        if (textPaint.measureText(raw) <= maxWidthPx) return raw
+        val ellW = textPaint.measureText("...")
+        val count = textPaint.breakText(raw, true, (maxWidthPx - ellW).coerceAtLeast(10f), null)
+        return if (count > 0 && count < raw.length) raw.substring(0, count).trimEnd() + "..." else raw
+    }
 
     fun drawColumnEntries(entries: List<LightspeedNotificationListener.RecentAlertEntry>, cLeft: Float, kindColor: Int) {
         if (entries.isEmpty()) {
@@ -299,6 +320,8 @@ internal fun LightspeedCruiseOverlay.drawAlertsHistoryModal(
             if (rBot < listTop + alertsHistoryScrollOffset - 20f || rTop > listBottom + alertsHistoryScrollOffset + 20f) continue
 
             val cardRect = RectF(cLeft, rTop, cLeft + colW, rBot)
+            val screenRect = RectF(cLeft, rTop - alertsHistoryScrollOffset, cLeft + colW, rBot - alertsHistoryScrollOffset)
+            alertsHistoryEntryRects.add(screenRect to entry)
             highlightPaint.style = Paint.Style.FILL
             highlightPaint.color = Color.argb(24, Color.red(kindColor), Color.green(kindColor), Color.blue(kindColor))
             canvas.drawRoundRect(cardRect, 5f * dp, 5f * dp, highlightPaint)
@@ -313,12 +336,12 @@ internal fun LightspeedCruiseOverlay.drawAlertsHistoryModal(
                 val sameDay = dayKeyFmt.format(firstDate) == dayKeyFmt.format(lastDate)
                 val firstStr = timeFmt.format(firstDate)
                 val lastStr = if (sameDay) hourFmt.format(lastDate) else timeFmt.format(lastDate)
-                "$firstStr→$lastStr"
+                "$firstStr->$lastStr"
             } else {
                 timeFmt.format(Date(entry.timestampMs))
             }
 
-            // Package name (left) + ×N repeat badge (if count > 1)
+            // Package name (left) + xN repeat badge (if count > 1) + LINK dot if embedded URL present
             textPaint.textAlign = Paint.Align.LEFT
             textPaint.typeface = Typeface.DEFAULT_BOLD
             textPaint.textSize = 7.4f * dp
@@ -326,12 +349,12 @@ internal fun LightspeedCruiseOverlay.drawAlertsHistoryModal(
             val pkgLabel = shortPkg.take(if (entry.count > 1) 8 else 11)
             canvas.drawText(pkgLabel, cLeft + 6f * dp, rTop + 11f * dp, textPaint)
 
+            var badgeRightX = cLeft + 6f * dp + textPaint.measureText(pkgLabel)
             if (entry.count > 1) {
-                val pkgW = textPaint.measureText(pkgLabel)
-                val countStr = "×${entry.count}"
+                val countStr = "x${entry.count}"
                 textPaint.textSize = 6.6f * dp
                 val cW = max(16f * dp, textPaint.measureText(countStr) + 6f * dp)
-                val cLeftX = cLeft + 8f * dp + pkgW
+                val cLeftX = badgeRightX + 2f * dp
                 val cRect = RectF(cLeftX, rTop + 3.5f * dp, cLeftX + cW, rTop + 13.5f * dp)
                 highlightPaint.style = Paint.Style.FILL
                 highlightPaint.color = kindColor
@@ -340,9 +363,24 @@ internal fun LightspeedCruiseOverlay.drawAlertsHistoryModal(
                 textPaint.color = Color.BLACK
                 val cFm = textPaint.fontMetrics
                 canvas.drawText(countStr, cRect.centerX(), cRect.centerY() - ((cFm.descent + cFm.ascent) / 2f), textPaint)
+                badgeRightX = cRect.right
+            }
+            if (entry.links.isNotEmpty() && badgeRightX + 18f * dp < cLeft + colW - 42f * dp) {
+                val linkTag = "URL"
+                textPaint.textSize = 5.8f * dp
+                val lW = textPaint.measureText(linkTag) + 5f * dp
+                val lRect = RectF(badgeRightX + 3f * dp, rTop + 4f * dp, badgeRightX + 3f * dp + lW, rTop + 13f * dp)
+                highlightPaint.style = Paint.Style.FILL
+                highlightPaint.color = Color.argb(70, Color.red(accent), Color.green(accent), Color.blue(accent))
+                canvas.drawRoundRect(lRect, 3f * dp, 3f * dp, highlightPaint)
+                textPaint.textAlign = Paint.Align.CENTER
+                textPaint.color = accent
+                val lFm = textPaint.fontMetrics
+                canvas.drawText(linkTag, lRect.centerX(), lRect.centerY() - ((lFm.descent + lFm.ascent) / 2f), textPaint)
             }
 
-            // Time or firstTime → lastTime on second line right, or top-right if single
+            // Time or firstTime -> lastTime + measured single-line preview (tap card to expand full text)
+            val maxMsgW = (colW - 11f * dp).coerceAtLeast(36f * dp)
             if (entry.count > 1 && entry.firstTimestampMs < entry.timestampMs) {
                 textPaint.textAlign = Paint.Align.LEFT
                 textPaint.typeface = Typeface.MONOSPACE
@@ -354,9 +392,7 @@ internal fun LightspeedCruiseOverlay.drawAlertsHistoryModal(
                 textPaint.typeface = Typeface.DEFAULT
                 textPaint.textSize = 7.6f * dp
                 textPaint.color = Color.argb(235, 235, 242, 255)
-                val maxChars = ((colW - 11f * dp) / (4.3f * dp)).toInt().coerceAtLeast(10)
-                val msg = if (entry.summary.length > maxChars) entry.summary.take(maxChars - 2) + ".." else entry.summary
-                canvas.drawText(msg, cLeft + 6f * dp, rTop + 32f * dp, textPaint)
+                canvas.drawText(fitSingleLine(entry.summary, maxMsgW), cLeft + 6f * dp, rTop + 32f * dp, textPaint)
             } else {
                 textPaint.textAlign = Paint.Align.RIGHT
                 textPaint.typeface = Typeface.MONOSPACE
@@ -368,9 +404,7 @@ internal fun LightspeedCruiseOverlay.drawAlertsHistoryModal(
                 textPaint.typeface = Typeface.DEFAULT
                 textPaint.textSize = 7.8f * dp
                 textPaint.color = Color.argb(235, 235, 242, 255)
-                val maxChars = ((colW - 11f * dp) / (4.4f * dp)).toInt().coerceAtLeast(10)
-                val msg = if (entry.summary.length > maxChars) entry.summary.take(maxChars - 2) + ".." else entry.summary
-                canvas.drawText(msg, cLeft + 6f * dp, rTop + 26f * dp, textPaint)
+                canvas.drawText(fitSingleLine(entry.summary, maxMsgW), cLeft + 6f * dp, rTop + 26f * dp, textPaint)
             }
         }
     }
@@ -392,11 +426,242 @@ internal fun LightspeedCruiseOverlay.drawAlertsHistoryModal(
         seed = 8404
     )
     canvas.restoreToCount(listLayerCount)
+
+    // Tap-to-Expand Detail Card overlay (full text + tappable links + Open Notification/App + Copy)
+    alertsHistoryExpandedEntry?.let { entry ->
+        drawExpandedAlertDetailCard(canvas, entry, dp, accent, notifColor, toastColor)
+    }
+}
+
+private fun LightspeedCruiseOverlay.drawExpandedAlertDetailCard(
+    canvas: Canvas,
+    entry: LightspeedNotificationListener.RecentAlertEntry,
+    dp: Float,
+    accent: Int,
+    notifColor: Int,
+    toastColor: Int
+) {
+    // Dim modal interior behind detail card
+    highlightPaint.style = Paint.Style.FILL
+    highlightPaint.color = Color.argb(175, 4, 7, 14)
+    canvas.drawRoundRect(alertsHistoryModalRect, 14f * dp, 14f * dp, highlightPaint)
+
+    val kindColor = if (entry.kind == "TOAST") toastColor else notifColor
+    val cardPad = 14f * dp
+    val cardLeft = alertsHistoryModalRect.left + cardPad
+    val cardRight = alertsHistoryModalRect.right - cardPad
+    val cardW = (cardRight - cardLeft).coerceAtLeast(180f * dp)
+    val maxCardH = (alertsHistoryModalRect.height() - 36f * dp).coerceAtLeast(200f * dp)
+    val innerPad = 12f * dp
+    val textW = (cardW - innerPad * 2f).toInt().coerceAtLeast(100)
+
+    val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(242, 238, 244, 255)
+        textSize = 11.5f * dp
+        typeface = Typeface.DEFAULT
+    }
+    val fullBody = entry.fullText.ifBlank { entry.summary }
+    val staticLayout = StaticLayout.Builder
+        .obtain(fullBody, 0, fullBody.length, bodyPaint, textW)
+        .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+        .setLineSpacing(2f * dp, 1.12f)
+        .build()
+
+    val headerH = 44f * dp
+    val links = entry.links.take(3)
+    val linkBtnH = 26f * dp
+    val linkGap = 6f * dp
+    val linksBlockH = if (links.isEmpty()) 0f else (links.size * linkBtnH + (links.size - 1) * linkGap + 10f * dp)
+    val actionsRowH = 32f * dp
+    val footerH = linksBlockH + actionsRowH + 18f * dp
+    val availBodyH = (maxCardH - headerH - footerH - 12f * dp).coerceAtLeast(72f * dp)
+    val actualBodyH = staticLayout.height.toFloat()
+    val shownBodyH = actualBodyH.coerceAtMost(availBodyH)
+    alertsHistoryDetailMaxScroll = max(0f, actualBodyH - shownBodyH)
+    alertsHistoryDetailScrollOffset = alertsHistoryDetailScrollOffset.coerceIn(0f, alertsHistoryDetailMaxScroll)
+
+    val cardH = (headerH + shownBodyH + footerH + 12f * dp).coerceAtMost(maxCardH)
+    val cardTop = alertsHistoryModalRect.centerY() - cardH * 0.5f
+    alertsHistoryDetailCardRect.set(cardLeft, cardTop, cardRight, cardTop + cardH)
+
+    highlightPaint.style = Paint.Style.FILL
+    highlightPaint.color = Color.argb(252, 14, 19, 30)
+    canvas.drawRoundRect(alertsHistoryDetailCardRect, 12f * dp, 12f * dp, highlightPaint)
+    highlightPaint.style = Paint.Style.STROKE
+    highlightPaint.strokeWidth = 1.4f * dp
+    highlightPaint.color = kindColor
+    canvas.drawRoundRect(alertsHistoryDetailCardRect, 12f * dp, 12f * dp, highlightPaint)
+
+    // Header: App icon + package + kind + timestamp + close [X]
+    val hdrY = cardTop + 22f * dp
+    val closeSz = 22f * dp
+    alertsHistoryDetailCloseRect.set(
+        cardRight - innerPad - closeSz,
+        hdrY - closeSz * 0.5f,
+        cardRight - innerPad,
+        hdrY + closeSz * 0.5f
+    )
+    highlightPaint.style = Paint.Style.FILL
+    highlightPaint.color = Color.argb(120, 40, 50, 70)
+    canvas.drawRoundRect(alertsHistoryDetailCloseRect, 5f * dp, 5f * dp, highlightPaint)
+    textPaint.textAlign = Paint.Align.CENTER
+    textPaint.typeface = Typeface.DEFAULT_BOLD
+    textPaint.textSize = 10f * dp
+    textPaint.color = Color.WHITE
+    val cFm = textPaint.fontMetrics
+    canvas.drawText("X", alertsHistoryDetailCloseRect.centerX(), alertsHistoryDetailCloseRect.centerY() - ((cFm.descent + cFm.ascent) / 2f), textPaint)
+
+    val appLabel = try {
+        val ai = context.packageManager.getApplicationInfo(entry.packageName, 0)
+        context.packageManager.getApplicationLabel(ai).toString()
+    } catch (_: Exception) {
+        entry.packageName.substringAfterLast('.')
+    }
+    textPaint.textAlign = Paint.Align.LEFT
+    textPaint.typeface = Typeface.DEFAULT_BOLD
+    textPaint.textSize = 11f * dp
+    textPaint.color = kindColor
+    val kindPrefix = if (entry.kind == "TOAST") "TOAST" else "NOTIFICATION"
+    val hdrTitle = "$appLabel · $kindPrefix" + if (entry.count > 1) " (x${entry.count})" else ""
+    canvas.drawText(hdrTitle.take(36), cardLeft + innerPad, cardTop + 19f * dp, textPaint)
+
+    val tsLabel = if (entry.count > 1 && entry.firstTimestampMs < entry.timestampMs) {
+        "${timeFmt.format(Date(entry.firstTimestampMs))} -> ${timeFmt.format(Date(entry.timestampMs))}"
+    } else {
+        timeFmt.format(Date(entry.timestampMs))
+    }
+    textPaint.typeface = Typeface.MONOSPACE
+    textPaint.textSize = 8f * dp
+    textPaint.color = Color.argb(175, 190, 205, 225)
+    canvas.drawText(tsLabel, cardLeft + innerPad, cardTop + 34f * dp, textPaint)
+
+    // Scrollable wrapped body text
+    val bodyTop = cardTop + headerH
+    val bodyBot = bodyTop + shownBodyH
+    canvas.save()
+    canvas.clipRect(cardLeft + innerPad, bodyTop, cardRight - innerPad, bodyBot)
+    canvas.translate(cardLeft + innerPad, bodyTop - alertsHistoryDetailScrollOffset)
+    staticLayout.draw(canvas)
+    canvas.restore()
+
+    // Embedded tappable link chips
+    alertsHistoryDetailLinkRects.clear()
+    var cursorY = bodyBot + 10f * dp
+    for (url in links) {
+        val lRect = RectF(cardLeft + innerPad, cursorY, cardRight - innerPad, cursorY + linkBtnH)
+        alertsHistoryDetailLinkRects.add(lRect to url)
+        highlightPaint.style = Paint.Style.FILL
+        highlightPaint.color = Color.argb(46, Color.red(accent), Color.green(accent), Color.blue(accent))
+        canvas.drawRoundRect(lRect, 6f * dp, 6f * dp, highlightPaint)
+        highlightPaint.style = Paint.Style.STROKE
+        highlightPaint.strokeWidth = 0.9f * dp
+        highlightPaint.color = accent
+        canvas.drawRoundRect(lRect, 6f * dp, 6f * dp, highlightPaint)
+
+        textPaint.textAlign = Paint.Align.LEFT
+        textPaint.typeface = Typeface.DEFAULT_BOLD
+        textPaint.textSize = 8.8f * dp
+        textPaint.color = Color.WHITE
+        val displayUrl = "OPEN LINK: " + url.removePrefix("https://").removePrefix("http://")
+        val maxUrlW = (lRect.width() - 16f * dp).coerceAtLeast(40f * dp)
+        val count = textPaint.breakText(displayUrl, true, maxUrlW, null)
+        val safeUrl = if (count < displayUrl.length) displayUrl.take(count.coerceAtLeast(1) - 1) + "..." else displayUrl
+        val uFm = textPaint.fontMetrics
+        canvas.drawText(safeUrl, lRect.left + 8f * dp, lRect.centerY() - ((uFm.descent + uFm.ascent) / 2f), textPaint)
+        cursorY += linkBtnH + linkGap
+    }
+    if (links.isNotEmpty()) cursorY += 4f * dp
+
+    // Bottom action row: [OPEN NOTIFICATION / OPEN APP] | [COPY]
+    val btnGap = 8f * dp
+    val openW = (cardW - innerPad * 2f - btnGap) * 0.62f
+    alertsHistoryDetailOpenRect.set(cardLeft + innerPad, cursorY, cardLeft + innerPad + openW, cursorY + actionsRowH)
+    alertsHistoryDetailCopyRect.set(alertsHistoryDetailOpenRect.right + btnGap, cursorY, cardRight - innerPad, cursorY + actionsRowH)
+
+    val hasLiveIntent = AlertsHistoryStore.hasLiveContentIntent(entry)
+    val openLabel = if (hasLiveIntent) "OPEN NOTIFICATION" else "OPEN APP"
+    highlightPaint.style = Paint.Style.FILL
+    highlightPaint.color = Color.argb(205, Color.red(kindColor), Color.green(kindColor), Color.blue(kindColor))
+    canvas.drawRoundRect(alertsHistoryDetailOpenRect, 7f * dp, 7f * dp, highlightPaint)
+    textPaint.textAlign = Paint.Align.CENTER
+    textPaint.typeface = Typeface.DEFAULT_BOLD
+    textPaint.textSize = 9.2f * dp
+    textPaint.color = Color.BLACK
+    val oFm = textPaint.fontMetrics
+    canvas.drawText(openLabel, alertsHistoryDetailOpenRect.centerX(), alertsHistoryDetailOpenRect.centerY() - ((oFm.descent + oFm.ascent) / 2f), textPaint)
+
+    highlightPaint.style = Paint.Style.FILL
+    highlightPaint.color = Color.argb(50, 255, 255, 255)
+    canvas.drawRoundRect(alertsHistoryDetailCopyRect, 7f * dp, 7f * dp, highlightPaint)
+    highlightPaint.style = Paint.Style.STROKE
+    highlightPaint.strokeWidth = 0.9f * dp
+    highlightPaint.color = Color.argb(120, 255, 255, 255)
+    canvas.drawRoundRect(alertsHistoryDetailCopyRect, 7f * dp, 7f * dp, highlightPaint)
+    textPaint.color = Color.WHITE
+    canvas.drawText("COPY", alertsHistoryDetailCopyRect.centerX(), alertsHistoryDetailCopyRect.centerY() - ((oFm.descent + oFm.ascent) / 2f), textPaint)
 }
 
 internal fun LightspeedCruiseOverlay.handleAlertsHistoryModalTouch(event: MotionEvent): Boolean {
     val x = event.x
     val y = event.y
+    val expanded = alertsHistoryExpandedEntry
+    if (expanded != null) {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                touchDownX = x; touchDownY = y; lastTouchY = y
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dy = y - lastTouchY
+                lastTouchY = y
+                if (alertsHistoryDetailMaxScroll > 0f) {
+                    alertsHistoryDetailScrollOffset = (alertsHistoryDetailScrollOffset - dy)
+                        .coerceIn(0f, alertsHistoryDetailMaxScroll)
+                    invalidate()
+                }
+                return true
+            }
+            MotionEvent.ACTION_UP -> {
+                val isTap = hypot((x - touchDownX).toDouble(), (y - touchDownY).toDouble()) < 18f
+                if (isTap) {
+                    if (!alertsHistoryDetailCardRect.contains(x, y) || alertsHistoryDetailCloseRect.contains(x, y)) {
+                        triggerHardwareHaptic(16, 80)
+                        alertsHistoryExpandedEntry = null
+                        alertsHistoryDetailScrollOffset = 0f
+                        invalidate()
+                        return true
+                    }
+                    for ((rect, url) in alertsHistoryDetailLinkRects) {
+                        if (rect.contains(x, y)) {
+                            triggerHardwareHaptic(18, 90)
+                            closeAlertsHistoryModal()
+                            dismissOverlay()
+                            AlertsHistoryStore.openUrl(context, url)
+                            return true
+                        }
+                    }
+                    if (alertsHistoryDetailOpenRect.contains(x, y)) {
+                        triggerHardwareHaptic(18, 90)
+                        closeAlertsHistoryModal()
+                        dismissOverlay()
+                        AlertsHistoryStore.openEntryIntentOrApp(context, expanded)
+                        return true
+                    }
+                    if (alertsHistoryDetailCopyRect.contains(x, y)) {
+                        triggerHardwareHaptic(16, 80)
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        cm?.setPrimaryClip(ClipData.newPlainText("Alert", expanded.fullText.ifBlank { expanded.summary }))
+                        Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+                        return true
+                    }
+                }
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> return true
+        }
+        return true
+    }
+
     when (event.actionMasked) {
         MotionEvent.ACTION_DOWN -> {
             touchDownX = x; touchDownY = y; lastTouchY = y
@@ -453,6 +718,17 @@ internal fun LightspeedCruiseOverlay.handleAlertsHistoryModalTouch(event: Motion
                         alertsHistoryScrollOffset = 0f
                         invalidate()
                         return true
+                    }
+                }
+                if (alertsHistoryListBounds.contains(x, y)) {
+                    for ((rect, entry) in alertsHistoryEntryRects) {
+                        if (rect.contains(x, y)) {
+                            triggerHardwareHaptic(16, 80)
+                            alertsHistoryExpandedEntry = entry
+                            alertsHistoryDetailScrollOffset = 0f
+                            invalidate()
+                            return true
+                        }
                     }
                 }
             }

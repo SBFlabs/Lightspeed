@@ -102,25 +102,10 @@ internal fun buildUnifiedDeckOpticalCache(
         }
     } else if (isCard) {
         maxOf(snapshot.panelAlpha * 0.38f, 0.28f).coerceIn(0.28f, 0.42f)
+    } else if (isBlurAvailable) {
+        BackdropBlurModeManager.resolveNativeBlurPanelAlpha(styleId, snapshot.panelAlpha)
     } else if (isFlyout) {
         (snapshot.panelAlpha * 1.06f).coerceIn(0.15f, 0.98f)
-    } else if (isBlurAvailable) {
-        val styleAlphaFactor = when (styleId) {
-            "glassmorphism" -> 0.42f / 0.55f
-            "jelly" -> 0.48f / 0.80f
-            "frosted" -> 0.52f / 0.65f
-            "gaussian" -> 0.56f / 0.70f
-            "acrylic" -> 0.62f / 0.76f
-            "progressive" -> 0.64f / 0.78f
-            "prism" -> 0.66f / 0.85f
-            "adaptive" -> 0.68f / 0.82f
-            "neon" -> 0.76f / 0.84f
-            "depth" -> 0.76f / 0.86f
-            "blur" -> 0.84f / 0.90f
-            "dark" -> 0.86f / 0.92f
-            else -> 0.80f
-        }
-        (snapshot.panelAlpha * styleAlphaFactor).coerceIn(0.0f, 0.98f)
     } else {
         // When backdrop blur is off (0px) or not yet captured, still respect user's Surface Opacity slider
         snapshot.panelAlpha.coerceIn(0.0f, 0.98f)

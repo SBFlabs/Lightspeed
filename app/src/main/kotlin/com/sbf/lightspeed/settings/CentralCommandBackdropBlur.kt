@@ -187,6 +187,7 @@ object CentralCommandBackdropBlur {
      */
     fun prepareForHudOnly(
         windowManager: WindowManager?,
+        forceScreenshot: Boolean = false,
         onReady: (() -> Unit)? = null
     ) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
@@ -201,7 +202,7 @@ object CentralCommandBackdropBlur {
         }
         val service = LightspeedAccessibilityService.instance
         val mode = if (service != null) BackdropBlurModeManager.getMode(service) else BackdropBlurModeManager.modeFlow.value
-        val shouldScreenshot = BackdropBlurModeManager.shouldUseScreenshotBlur(windowManager, mode)
+        val shouldScreenshot = forceScreenshot || BackdropBlurModeManager.shouldUseScreenshotBlur(windowManager, mode)
         if (!shouldScreenshot || service == null) {
             isHudCapturing = false
             onReady?.invoke()
@@ -663,32 +664,29 @@ object CentralCommandBackdropBlur {
     }
 
     /**
-     * Applies 12-theme Backdrop Blur Engine (Native, Screenshot, Shader, or Automatic)
-     * to standalone floating activities such as Watchdog & Perimeter decks.
+     * Synchronizes cross-window blur state for standalone floating host activities
+     * (Watchdog, Perimeter, Battery Exemption) while keeping the host Activity window itself
+     * transparent and free of full-screen `FLAG_BLUR_BEHIND` / double-dimming so the child
+     * `DeckWindowDialog` owns the sole bounded floating window and bounded native blur.
      */
     fun applyStandaloneActivityBlur(activity: android.app.Activity) {
         val window = activity.window ?: return
         val wm = activity.windowManager ?: return
-        val snapshot = DeckThemeManager.getSnapshot(activity)
         val blurMode = BackdropBlurModeManager.getMode(activity)
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val nativeSupported = BackdropBlurModeManager.isNativeBlurSupported(wm)
-            val useNative = BackdropBlurModeManager.shouldUseNativeBlur(wm, blurMode)
-            val useScreenshot = BackdropBlurModeManager.shouldUseScreenshotBlur(wm, blurMode)
             CentralCommandActivity.updateCrossWindowBlurState(nativeSupported && blurMode != BackdropBlurMode.SCREENSHOT)
-            if (useNative) {
-                window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-            } else {
-                window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-            }
+            window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
             val lp = window.attributes
-            lp.blurBehindRadius = if (useNative) snapshot.windowBlurRadiusPx.coerceIn(0, 150) else 0
-            window.attributes = lp
-            BackdropBlurModeManager.applyWindowDimAmount(window, if (useScreenshot && backdropBitmap != null) 0f else snapshot.dimAmount)
+            if (lp.blurBehindRadius != 0) {
+                lp.blurBehindRadius = 0
+                window.attributes = lp
+            }
+            BackdropBlurModeManager.applyBoundedWindowBackgroundBlur(window, 0)
         } else {
             CentralCommandActivity.updateCrossWindowBlurState(false)
-            BackdropBlurModeManager.applyWindowDimAmount(window, snapshot.dimAmount)
         }
+        BackdropBlurModeManager.applyWindowDimAmount(window, 0f)
     }
 }

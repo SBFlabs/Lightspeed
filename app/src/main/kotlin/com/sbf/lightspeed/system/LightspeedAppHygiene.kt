@@ -19,9 +19,9 @@ import kotlin.concurrent.thread
  */
 object LightspeedAppHygiene {
     const val LOW_SDK_BELOW = 31
-    const val STALE_MONTHS = 18
+    const val STALE_MONTHS = 12
     const val DORMANT_SOFT_DAYS = 30
-    const val DORMANT_HARD_DAYS = 90
+    const val DORMANT_HARD_DAYS = 60
     /** 7-day battery drain share (Shizuku drain store) above which an app is flagged HIGH DRAIN. */
     const val HIGH_DRAIN_PCT_7D = 5f
 

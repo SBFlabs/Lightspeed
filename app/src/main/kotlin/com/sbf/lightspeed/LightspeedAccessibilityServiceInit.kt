@@ -192,14 +192,14 @@ internal fun LightspeedAccessibilityService.initializeServiceSession() {
     // 5. Register System State & Dock Receivers
     registerSystemStateReceiver()
     CallStateTracker.register(this)
+    try {
+        rikka.shizuku.Shizuku.addBinderReceivedListenerSticky(shizukuBinderReceivedListener)
+    } catch (_: Exception) {}
     val isSonicEnabled = prefs.getBoolean(LightspeedPreferences.KEY_SONIC_DECK_ENABLED, false)
     if (isSonicEnabled) {
         SonicAppVolumeEngine.startMonitoring(this)
         SonicVoiceIsolationEngine.initialize(this)
         SonicChannelRouter.applyRoutingRules(this)
-        try {
-            rikka.shizuku.Shizuku.addBinderReceivedListenerSticky(shizukuBinderReceivedListener)
-        } catch (_: Exception) {}
     }
     LightspeedEyeCareEngine.init(this)
     LightspeedSmartPixelsOverlay.init(this)

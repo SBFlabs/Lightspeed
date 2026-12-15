@@ -402,9 +402,10 @@ internal fun LightspeedAccessibilityService.updateWindowLayoutInternal(expand: B
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val blurMode = com.sbf.lightspeed.settings.BackdropBlurModeManager.getMode(this)
             val isBlurEnabled = com.sbf.lightspeed.settings.BackdropBlurModeManager.shouldUseNativeBlur(windowManager, blurMode)
-            if (isBlurEnabled) {
+            val themeBlurRadius = com.sbf.lightspeed.settings.DeckThemeManager.snapshotFlow.value.windowBlurRadiusPx.coerceIn(0, 150)
+            if (isBlurEnabled && themeBlurRadius > 0) {
                 windowParams.flags = windowParams.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-                windowParams.blurBehindRadius = 75
+                windowParams.blurBehindRadius = themeBlurRadius
             } else {
                 windowParams.flags = windowParams.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
                 windowParams.blurBehindRadius = 0
@@ -452,6 +453,25 @@ internal fun LightspeedAccessibilityService.setOverlaysVisible(visible: Boolean)
     notchOverlayView?.visibility = v
 }
 
+private var lastRestoredLeftNativeBackState: Boolean = false
+private var lastRestoredRightNativeBackState: Boolean = false
+
+private fun applyNativeBackEdgeInsetScale(context: Context, isLeft: Boolean, restored: Boolean) {
+    val settingKey = if (isLeft) "back_gesture_inset_scale_left" else "back_gesture_inset_scale_right"
+    val targetFloat = if (restored) 1.0f else 0.0f
+    try {
+        android.provider.Settings.Secure.putFloat(context.contentResolver, settingKey, targetFloat)
+        return
+    } catch (_: SecurityException) {
+        // Fall back to Shizuku if WRITE_SECURE_SETTINGS is not granted
+    } catch (_: Exception) {
+    }
+    if (com.sbf.lightspeed.system.ElevatedTaskCloser.isShizukuActive) {
+        val targetStr = if (restored) "1.0" else "0"
+        com.sbf.lightspeed.system.ElevatedTaskCloser.execShizuku("settings put secure $settingKey $targetStr")
+    }
+}
+
 internal fun LightspeedAccessibilityService.updateOverlaysVisibilityInternal(isLocked: Boolean? = null, currentPkg: String? = null) {
     val prefs = defaultPrefs()
 
@@ -463,7 +483,11 @@ internal fun LightspeedAccessibilityService.updateOverlaysVisibilityInternal(isL
         bottomSensorTouchOverlayView?.visibility = View.GONE
         overlayView?.visibility = View.GONE
         leftWingOverlayView?.visibility = View.GONE
-        mediaScrubberOverlayView?.visibility = View.GONE
+        if (mediaScrubberDialog != null) {
+            hideMediaScrubber()
+        } else {
+            mediaScrubberOverlayView?.visibility = View.GONE
+        }
         com.sbf.lightspeed.system.bot.LightspeedBotTrackpadOverlay.resyncGeometryAndVisibility(this)
         return
     }
@@ -494,16 +518,31 @@ internal fun LightspeedAccessibilityService.updateOverlaysVisibilityInternal(isL
     val hideRailOnLock = effectiveLocked && (lockscreenMode == "full_lockdown" || lockscreenRailMode == "hide")
     val hideSensorOnLock = effectiveLocked && (lockscreenMode == "full_lockdown" || lockscreenSensorMode == "hide")
 
-    // Dynamic Native Back Gesture Restoration on Lockscreen (debounced on state change)
-    val shouldRestoreNativeBack = hideDeflectorsOnLock || hideDeflectorsOnCall
-    if (lastRestoredNativeBackState != shouldRestoreNativeBack) {
-        lastRestoredNativeBackState = shouldRestoreNativeBack
-        if (com.sbf.lightspeed.system.ElevatedTaskCloser.isShizukuActive) {
-            val userScale = prefs.getFloat("sys_override_edge_gesture", -1.0f)
-            if (userScale == 0.0f) {
-                val targetScale = if (shouldRestoreNativeBack) "1.0" else "0"
-                com.sbf.lightspeed.system.ElevatedTaskCloser.execShizuku("settings put secure back_gesture_inset_scale_left $targetScale && settings put secure back_gesture_inset_scale_right $targetScale")
-            }
+    // Per-app exclusions for Deflectors and Top/Bottom Sensor Areas
+    val activeFgPkg = LightspeedAccessibilityService.lastAppPackage
+    val isTopSensorExcludedByApp = activeFgPkg != null &&
+        (prefs.getStringSet(LightspeedPreferences.KEY_STATUSBAR_SENSOR_EXCLUDED_APPS, emptySet())?.contains(activeFgPkg) == true)
+    val isBottomSensorExcludedByApp = activeFgPkg != null &&
+        (prefs.getStringSet(LightspeedPreferences.KEY_BOTTOM_SENSOR_EXCLUDED_APPS, emptySet())?.contains(activeFgPkg) == true)
+    val isLeftExcludedByApp = activeFgPkg != null &&
+        (prefs.getStringSet(LightspeedPreferences.KEY_LEFT_DEFLECTOR_EXCLUDED_APPS, emptySet())?.contains(activeFgPkg) == true)
+    val isRightExcludedByApp = activeFgPkg != null &&
+        (prefs.getStringSet(LightspeedPreferences.KEY_RIGHT_DEFLECTOR_EXCLUDED_APPS, emptySet())?.contains(activeFgPkg) == true)
+
+    // Dynamic Native Back Gesture Restoration (per-side: lockscreen, call, or excluded app when enabled)
+    val restoreLeftNativeBack = hideDeflectorsOnLock || hideDeflectorsOnCall ||
+        (isLeftExcludedByApp && prefs.getBoolean(LightspeedPreferences.KEY_LEFT_DEFLECTOR_RESTORE_NATIVE_BACK, true))
+    val restoreRightNativeBack = hideDeflectorsOnLock || hideDeflectorsOnCall ||
+        (isRightExcludedByApp && prefs.getBoolean(LightspeedPreferences.KEY_RIGHT_DEFLECTOR_RESTORE_NATIVE_BACK, true))
+    val userScale = prefs.getFloat("sys_override_edge_gesture", -1.0f)
+    if (userScale == 0.0f) {
+        if (lastRestoredLeftNativeBackState != restoreLeftNativeBack) {
+            lastRestoredLeftNativeBackState = restoreLeftNativeBack
+            applyNativeBackEdgeInsetScale(this, isLeft = true, restored = restoreLeftNativeBack)
+        }
+        if (lastRestoredRightNativeBackState != restoreRightNativeBack) {
+            lastRestoredRightNativeBackState = restoreRightNativeBack
+            applyNativeBackEdgeInsetScale(this, isLeft = false, restored = restoreRightNativeBack)
         }
     }
 
@@ -511,14 +550,14 @@ internal fun LightspeedAccessibilityService.updateOverlaysVisibilityInternal(isL
     val isCruiseOverlayIdle = overlayView == null ||
         overlayView?.currentLayer == CruiseLayer.HIDDEN ||
         overlayView?.currentLayer == CruiseLayer.NEUTRAL
-    val isSearchHubShowing = com.sbf.lightspeed.search.SearchHubOverlayHost.isShowing()
-    val hideSensorWhileOverlayExpanded = !isCruiseOverlayIdle || overlayView?.isHudEditMode == true || isSearchHubShowing
+    val isComposeOverlaySuppressingSensors = com.sbf.lightspeed.system.OverlaySurfaceRegistry.anySuppressingStatusBarSensors()
+    val hideSensorWhileOverlayExpanded = !isCruiseOverlayIdle || overlayView?.isHudEditMode == true || isComposeOverlaySuppressingSensors
     val shouldHideTopHud = hideTopHudOnLock || isRefueling || isInfinixStandby || isDoze || isSuppressedByOrientation()
 
     statusBarOverlayView?.visibility = if (hideRailOnLock || isRefueling || isInfinixStandby || isDoze || isSuppressedByOrientation()) View.GONE else View.VISIBLE
     notchOverlayView?.visibility = if (shouldHideTopHud) View.GONE else View.VISIBLE
-    sensorTouchOverlayView?.visibility = if (shouldHideTopHud || hideSensorOnLock || hideSensorWhileOverlayExpanded) View.GONE else View.VISIBLE
-    bottomSensorTouchOverlayView?.visibility = if (hideSensorOnLock || isRefueling || isInfinixStandby || isDoze || isSuppressedByOrientation() || hideSensorWhileOverlayExpanded) View.GONE else View.VISIBLE
+    sensorTouchOverlayView?.visibility = if (shouldHideTopHud || hideSensorOnLock || hideSensorWhileOverlayExpanded || isTopSensorExcludedByApp) View.GONE else View.VISIBLE
+    bottomSensorTouchOverlayView?.visibility = if (hideSensorOnLock || isRefueling || isInfinixStandby || isDoze || isSuppressedByOrientation() || hideSensorWhileOverlayExpanded || isBottomSensorExcludedByApp) View.GONE else View.VISIBLE
 
     val isPillOnlyLock = effectiveLocked && lockscreenMode == "hide_deflectors"
     val isFullLockdown = effectiveLocked && lockscreenMode == "full_lockdown"
@@ -537,14 +576,14 @@ internal fun LightspeedAccessibilityService.updateOverlaysVisibilityInternal(isL
     val isInModalPicker = CockpitDialogActivity.isActive ||
         CockpitGearPickerActivity.isActive ||
         com.sbf.lightspeed.search.SearchHubActivity.isActive ||
-        com.sbf.lightspeed.search.SearchHubOverlayHost.isShowing() ||
+        com.sbf.lightspeed.system.OverlaySurfaceRegistry.anySuppressingEdgeDeflectors() ||
         com.sbf.lightspeed.search.SearchHubSettingsActivity.isActive ||
         LightspeedRefuelingActivity.isActive ||
         com.sbf.lightspeed.widget.LightspeedHomeStackOverlayActivity.isActive
     val suppressDeflectorsForModal = isInModalPicker && isCruiseOverlayIdle
 
-    val leftVisibility = if ((isLeftDeflectorEnabled || isLeftPreview) && !isOrientationSuppressed && !isFullLockdown && !suppressDeflectorsForModal) View.VISIBLE else View.GONE
-    val rightVisibility = if ((isRightDeflectorEnabled || isRightPreview) && !isOrientationSuppressed && !isFullLockdown && !suppressDeflectorsForModal) View.VISIBLE else View.GONE
+    val leftVisibility = if ((isLeftDeflectorEnabled || isLeftPreview) && !isOrientationSuppressed && !isFullLockdown && !suppressDeflectorsForModal && !isLeftExcludedByApp) View.VISIBLE else View.GONE
+    val rightVisibility = if ((isRightDeflectorEnabled || isRightPreview) && !isOrientationSuppressed && !isFullLockdown && !suppressDeflectorsForModal && !(isRightExcludedByApp && isCruiseOverlayIdle)) View.VISIBLE else View.GONE
 
 
     overlayView?.visibility = rightVisibility

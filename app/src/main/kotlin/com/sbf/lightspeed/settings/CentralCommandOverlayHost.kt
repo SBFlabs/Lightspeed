@@ -1,0 +1,500 @@
+package com.sbf.lightspeed.settings
+
+import android.accessibilityservice.AccessibilityService
+import android.app.Activity
+import android.app.Dialog
+import android.content.Intent
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.WindowManager
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.OnBackPressedDispatcherOwner
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.core.app.ActivityOptionsCompat
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import java.util.concurrent.ConcurrentHashMap
+import com.sbf.lightspeed.LightspeedAccessibilityService
+import com.sbf.lightspeed.system.FlightLog
+import com.sbf.lightspeed.system.LightspeedIconManager
+import com.sbf.lightspeed.system.LightspeedLocaleEngine
+import com.sbf.lightspeed.system.LightspeedPreferences
+import com.sbf.lightspeed.system.LightspeedShortcutManager
+import com.sbf.lightspeed.system.LightspeedWatchdogEngine
+import com.sbf.lightspeed.system.OverlayLifecycleOwner
+import com.sbf.lightspeed.system.ShizukuGate
+import com.sbf.lightspeed.system.LightspeedHudWindowHost
+import com.sbf.lightspeed.system.bot.LightspeedBotContract
+import com.sbf.lightspeed.system.bot.LightspeedBotTrackpadOverlay
+import com.sbf.lightspeed.system.defaultPrefs
+import com.sbf.lightspeed.system.logSwallowed
+import com.sbf.lightspeed.system.safeReloadPreferences
+import com.sbf.lightspeed.ui.theme.DeckTheme
+import com.sbf.lightspeed.ui.theme.LightspeedTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import rikka.shizuku.Shizuku
+import java.util.function.Consumer
+
+/**
+ * Hosts Central Command inside a bounded `TYPE_ACCESSIBILITY_OVERLAY` [Dialog] when
+ * [LightspeedAccessibilityService] is active so `Window.setBackgroundBlurRadius` composites
+ * cleanly on Android 16+ devices (e.g. TCL) where Activity windows do not blur.
+ */
+object CentralCommandOverlayHost {
+
+    internal const val EXTRA_OVERLAY_RESULT_PROXY_CODE = "extra_overlay_result_proxy_code"
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val pendingProxyIntents = ConcurrentHashMap<Int, Intent>()
+    private var hiddenForProxyResult: Boolean = false
+    private var dialog: Dialog? = null
+    private var composeView: ComposeView? = null
+    private var windowManager: WindowManager? = null
+    private var lifecycleOwner: OverlayLifecycleOwner? = null
+    private var hostService: AccessibilityService? = null
+    private var crossWindowBlurListener: Consumer<Boolean>? = null
+
+    private var livePreviewBlurRadiusPx: Int? = null
+    private var lastAppliedUseNative: Boolean? = null
+    private var lastAppliedBlurRadius: Int = -1
+    private var lastAppliedCornerPx: Float = -1f
+    private var lastAppliedPanelW: Int = -1
+    private var lastAppliedPanelH: Int = -1
+    private var activeLaunchIntent: Intent? = null
+
+    private val overlayActivityResultRegistry: ActivityResultRegistry = object : ActivityResultRegistry() {
+        override fun <I, O> onLaunch(
+            requestCode: Int,
+            contract: ActivityResultContract<I, O>,
+            input: I,
+            options: ActivityOptionsCompat?
+        ) {
+            val service = hostService
+            if (service == null) {
+                dispatchResult(requestCode, Activity.RESULT_CANCELED, null)
+                return
+            }
+            val targetIntent = try {
+                contract.createIntent(service, input)
+            } catch (e: Exception) {
+                logSwallowed("CentralCommandOverlayHost", "onLaunch.createIntent", e)
+                dispatchResult(requestCode, Activity.RESULT_CANCELED, null)
+                return
+            }
+            pendingProxyIntents[requestCode] = targetIntent
+            mainHandler.post {
+                val dlg = dialog
+                if (dlg != null && dlg.isShowing) {
+                    hiddenForProxyResult = true
+                    try {
+                        dlg.hide()
+                    } catch (e: Exception) {
+                        logSwallowed("CentralCommandOverlayHost", "onLaunch.hideDialog", e)
+                    }
+                }
+                try {
+                    val proxyIntent = Intent(service, CentralCommandActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        putExtra(EXTRA_OVERLAY_RESULT_PROXY_CODE, requestCode)
+                    }
+                    service.startActivity(proxyIntent)
+                } catch (e: Exception) {
+                    logSwallowed("CentralCommandOverlayHost", "onLaunch.startProxy", e)
+                    pendingProxyIntents.remove(requestCode)
+                    restoreAfterProxyResult()
+                    dispatchResult(requestCode, Activity.RESULT_CANCELED, null)
+                }
+            }
+        }
+    }
+
+    private val overlayActivityResultOwner = object : ActivityResultRegistryOwner {
+        override val activityResultRegistry: ActivityResultRegistry
+            get() = overlayActivityResultRegistry
+    }
+
+    internal fun consumePendingProxyIntent(requestCode: Int): Intent? =
+        pendingProxyIntents.remove(requestCode)
+
+    internal fun deliverProxyResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        mainHandler.post {
+            restoreAfterProxyResult()
+            overlayActivityResultRegistry.dispatchResult(requestCode, resultCode, data)
+        }
+    }
+
+    private fun restoreAfterProxyResult() {
+        if (!hiddenForProxyResult) return
+        hiddenForProxyResult = false
+        val dlg = dialog ?: return
+        try {
+            if (!dlg.isShowing) {
+                dlg.show()
+                resetAppliedWindowCache()
+                applyWindowBlur()
+            }
+        } catch (e: Exception) {
+            logSwallowed("CentralCommandOverlayHost", "restoreAfterProxyResult", e)
+        }
+    }
+
+    fun isShowing(): Boolean = composeView != null && (dialog?.isShowing == true || hiddenForProxyResult)
+
+    internal fun updateLiveWindowBlur(): Int {
+        if (!isShowing()) return 0
+        return applyWindowBlur()
+    }
+
+    internal fun previewLiveBlurRadius(radiusPx: Int?) {
+        val normalized = radiusPx?.coerceIn(0, 150)
+        if (livePreviewBlurRadiusPx == normalized) return
+        livePreviewBlurRadiusPx = normalized
+        if (isShowing()) {
+            applyWindowBlur()
+        }
+    }
+
+    internal fun updateWindowVerticalOffset(offsetYPx: Int) {
+        val win = dialog?.window ?: return
+        val lp = win.attributes
+        if (lp.y != offsetYPx) {
+            lp.y = offsetYPx
+            win.attributes = lp
+        }
+    }
+
+    fun show(service: AccessibilityService, launchIntent: Intent? = null) {
+        mainHandler.post {
+            if (isShowing()) {
+                launchIntent?.let { handleNewIntent(it) }
+                return@post
+            }
+
+            val wm = service.getSystemService(WindowManager::class.java) ?: return@post
+            hostService = service
+            windowManager = wm
+            activeLaunchIntent = launchIntent
+            resetAppliedWindowCache()
+
+            LightspeedPreferences.migrateLegacyPreferences(service.defaultPrefs())
+            LightspeedLocaleEngine.init(service)
+            CentralCommandBackdropBlur.prepareForCentralCommand(wm)
+
+            val view = ComposeView(service)
+            val owner = OverlayLifecycleOwner()
+            owner.attachToView(view)
+            owner.onCreate()
+            owner.onStart()
+            owner.onResume()
+            lifecycleOwner = owner
+
+            val backOwner = object : OnBackPressedDispatcherOwner {
+                override val lifecycle: Lifecycle get() = owner.lifecycle
+                override val onBackPressedDispatcher: OnBackPressedDispatcher =
+                    OnBackPressedDispatcher { dismiss() }
+            }
+
+            view.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            view.setContent {
+                val snapshot by DeckThemeManager.snapshotFlow.collectAsState()
+                val liveBackdropOverride by DeckThemeManager.liveBackdropOpacityOverride.collectAsState()
+                val blurMode by BackdropBlurModeManager.modeFlow.collectAsState()
+                val fallbackBitmap = CentralCommandBackdropBlur.backdropBitmap
+                val blurActive = CentralCommandActivity.isCrossWindowBlurActive
+                LaunchedEffect(snapshot, liveBackdropOverride, fallbackBitmap, blurActive, blurMode) {
+                    applyWindowBlur()
+                }
+
+                CompositionLocalProvider(
+                    LocalOnBackPressedDispatcherOwner provides backOwner,
+                    LocalViewModelStoreOwner provides owner,
+                    LocalActivityResultRegistryOwner provides overlayActivityResultOwner
+                ) {
+                    LightspeedTheme {
+                        DeckTheme {
+                            MainSettingsScreen(
+                                launchIntent = activeLaunchIntent,
+                                onDismissHost = { dismiss() }
+                            )
+                        }
+                    }
+                }
+            }
+            composeView = view
+
+            val dlg = LightspeedHudWindowHost.createAccessibilityOverlayDialog(
+                context = service,
+                contentView = view,
+                touchable = true
+            )
+            dlg.window?.let { win ->
+                win.clearFlags(
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                        WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                        WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
+                )
+                win.addFlags(
+                    WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
+                        WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+                )
+                @Suppress("DEPRECATION")
+                win.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+                CentralCommandBackdropBlur.registerHostWindow(win)
+            }
+            dlg.setCancelable(true)
+            dlg.setCanceledOnTouchOutside(true)
+            dlg.setOnCancelListener { dismiss() }
+            dlg.setOnKeyListener { _, keyCode, event ->
+                if (keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
+                    backOwner.onBackPressedDispatcher.onBackPressed()
+                    true
+                } else {
+                    false
+                }
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val listener = Consumer<Boolean> { applyWindowBlur() }
+                crossWindowBlurListener = listener
+                try {
+                    wm.addCrossWindowBlurEnabledListener(listener)
+                } catch (e: Exception) {
+                    logSwallowed("CentralCommandOverlayHost", "addCrossWindowBlurEnabledListener", e)
+                }
+            }
+
+            dialog = dlg
+            val initialRadius = applyWindowBlur()
+            val initialStyleId = DeckThemeManager.getStyleId(service)
+            CentralCommandActivity.setOverlayHostActive(true)
+            FlightLog.log(
+                "central_command",
+                CentralCommandActivity.isCrossWindowBlurActive,
+                "Central Command overlay opened: api=${Build.VERSION.SDK_INT}, crossWindowBlur=${CentralCommandActivity.isCrossWindowBlurActive}, radius=${initialRadius}px, style=$initialStyleId"
+            )
+
+            try {
+                dlg.show()
+            } catch (e: Exception) {
+                logSwallowed("CentralCommandOverlayHost", "show.dialog", e)
+                dismiss()
+                return@post
+            }
+
+            // Re-apply bounded window blur once after Dialog.show() so DecorView/BackgroundBlurDrawable
+            // is attached to WindowManager on Android 16+ (e.g. TCL) without redundant post-frame flashes.
+            dlg.window?.let { BackdropBlurModeManager.invalidateAppliedBlurState(it) }
+            resetAppliedWindowCache()
+            applyWindowBlur()
+
+            owner.lifecycleScope.launch(Dispatchers.IO) {
+                CentralCommandWarmupCoordinator.warmImmediatelyAsync(service.applicationContext)
+                checkAndRequestShizuku(service)
+            }
+        }
+    }
+
+    private fun handleNewIntent(intent: Intent) {
+        activeLaunchIntent = intent
+        val openFlightDeck = intent.getBooleanExtra(EXTRA_OPEN_FLIGHT_DECK, false)
+        val openTrackpadStyles = intent.getBooleanExtra(EXTRA_OPEN_TRACKPAD_STYLES, false)
+        if (openFlightDeck) {
+            CentralCommandTabNavigator.triggerFlightDeck()
+        }
+        if (openTrackpadStyles) {
+            CentralCommandTabNavigator.triggerTrackpadShowcase()
+        }
+        val targetTab = intent.getIntExtra("target_tab", -1)
+        if (targetTab in 0..2) {
+            CentralCommandTabNavigator.triggerJump(targetTab)
+        }
+    }
+
+    private fun applyWindowBlur(): Int {
+        val service = hostService ?: return 0
+        val win = dialog?.window ?: return 0
+        val wm = windowManager ?: return 0
+        val snapshot = DeckThemeManager.getSnapshot(service)
+        val effectiveBlurPx = (livePreviewBlurRadiusPx ?: snapshot.windowBlurRadiusPx).coerceIn(0, 150)
+        val effectiveDimAmount = (DeckThemeManager.liveBackdropOpacityOverride.value ?: snapshot.dimAmount).coerceIn(0f, 0.95f)
+        val hasFallbackBackdrop = CentralCommandBackdropBlur.backdropBitmap != null
+        val blurMode = BackdropBlurModeManager.getMode(service)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val nativeSupported = BackdropBlurModeManager.isNativeBlurSupported(wm)
+            val useNative = BackdropBlurModeManager.shouldUseNativeBlur(wm, blurMode) && effectiveBlurPx > 0
+            val useScreenshot = BackdropBlurModeManager.shouldUseScreenshotBlur(wm, blurMode) && effectiveBlurPx > 0
+
+            CentralCommandActivity.updateCrossWindowBlurState(nativeSupported && blurMode != BackdropBlurMode.SCREENSHOT)
+            CentralCommandActivity.updateBoundedWindowBlurState(useNative)
+            val targetRadius = if (useNative) effectiveBlurPx else 0
+
+            win.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            val lp = win.attributes
+            if (lp.blurBehindRadius != 0) {
+                lp.blurBehindRadius = 0
+                win.attributes = lp
+            }
+
+            if (useNative) {
+                val dm = service.resources.displayMetrics
+                val (availW, availH) = BackdropBlurModeManager.computeUsableScreenBoundsPx(wm, service.resources)
+                val horizontalPadPx = (32f * dm.density).toInt()
+                val verticalPadPx = (40f * dm.density).toInt()
+                val panelW = ((availW - horizontalPadPx).coerceAtLeast(1) * 0.96f).toInt().coerceAtLeast(1)
+                val panelH = ((availH - verticalPadPx).coerceAtLeast(1) * 0.94f).toInt().coerceAtLeast(1)
+                val cornerPx = snapshot.cornerRadiusDp * dm.density
+
+                if (lastAppliedUseNative != true || panelW != lastAppliedPanelW || panelH != lastAppliedPanelH) {
+                    win.setLayout(panelW, panelH)
+                    win.setGravity(Gravity.CENTER)
+                    lastAppliedPanelW = panelW
+                    lastAppliedPanelH = panelH
+                }
+                if (lastAppliedUseNative != true || lastAppliedBlurRadius != targetRadius || kotlin.math.abs(lastAppliedCornerPx - cornerPx) > 0.5f) {
+                    BackdropBlurModeManager.applyBoundedWindowBackgroundBlur(
+                        window = win,
+                        targetRadius = targetRadius,
+                        cornerRadiusPx = cornerPx
+                    )
+                    lastAppliedBlurRadius = targetRadius
+                    lastAppliedCornerPx = cornerPx
+                }
+                lastAppliedUseNative = true
+            } else {
+                if (lastAppliedUseNative != false) {
+                    val resetLp = win.attributes
+                    if (resetLp.y != 0) {
+                        resetLp.y = 0
+                        win.attributes = resetLp
+                    }
+                    win.setLayout(
+                        WindowManager.LayoutParams.MATCH_PARENT,
+                        WindowManager.LayoutParams.MATCH_PARENT
+                    )
+                    win.setGravity(Gravity.CENTER)
+                    BackdropBlurModeManager.applyBoundedWindowBackgroundBlur(
+                        window = win,
+                        targetRadius = 0
+                    )
+                    lastAppliedUseNative = false
+                    lastAppliedBlurRadius = 0
+                    lastAppliedCornerPx = 0f
+                    lastAppliedPanelW = -1
+                    lastAppliedPanelH = -1
+                }
+            }
+
+            val targetWindowDim = if (useScreenshot && hasFallbackBackdrop) 0f else effectiveDimAmount
+            BackdropBlurModeManager.applyWindowDimAmount(win, targetWindowDim)
+            return targetRadius
+        } else {
+            CentralCommandActivity.updateCrossWindowBlurState(false)
+            CentralCommandActivity.updateBoundedWindowBlurState(false)
+            BackdropBlurModeManager.applyWindowDimAmount(win, effectiveDimAmount)
+            return 0
+        }
+    }
+
+    fun dismiss() {
+        mainHandler.post {
+            val service = hostService
+            val wm = windowManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                crossWindowBlurListener?.let { listener ->
+                    try {
+                        wm?.removeCrossWindowBlurEnabledListener(listener)
+                    } catch (e: Exception) {
+                        logSwallowed("CentralCommandOverlayHost", "removeCrossWindowBlurEnabledListener", e)
+                    }
+                }
+                crossWindowBlurListener = null
+            }
+
+            if (service != null) {
+                service.defaultPrefs().edit()
+                    .putBoolean(LightspeedPreferences.KEY_STATUSBAR_PREVIEW, false)
+                    .putBoolean(LightspeedPreferences.KEY_SIDEBAR_RIGHT_PREVIEW, false)
+                    .putBoolean(LightspeedPreferences.KEY_SIDEBAR_LEFT_PREVIEW, false)
+                    .putBoolean(LightspeedBotContract.KEY_BOT_TRACKPAD_PREVIEW_LEFT, false)
+                    .putBoolean(LightspeedBotContract.KEY_BOT_TRACKPAD_PREVIEW_RIGHT, false)
+                    .apply()
+                LightspeedBotTrackpadOverlay.reload(service)
+                safeReloadPreferences()
+            }
+
+            val dlg = dialog
+            dialog = null
+            dlg?.window?.let { win ->
+                CentralCommandBackdropBlur.unregisterHostWindow(win)
+            }
+            composeView?.let { view ->
+                try {
+                    lifecycleOwner?.onPause()
+                    lifecycleOwner?.onStop()
+                    lifecycleOwner?.onDestroy()
+                    lifecycleOwner = null
+                    view.setContent {}
+                } catch (e: Exception) {
+                    logSwallowed("CentralCommandOverlayHost", "dismiss.composeView", e)
+                }
+            }
+            composeView = null
+            try {
+                dlg?.dismiss()
+            } catch (e: Exception) {
+                logSwallowed("CentralCommandOverlayHost", "dismiss.dialog", e)
+            }
+
+            LightspeedIconManager.temporaryPickerCache.clear()
+            LightspeedShortcutManager.temporaryPickerCache.clear()
+            CentralCommandBackdropBlur.onWindowHidden(false)
+            CentralCommandActivity.setOverlayHostActive(false)
+            CentralCommandActivity.updateBoundedWindowBlurState(false)
+            pendingProxyIntents.clear()
+            hiddenForProxyResult = false
+            livePreviewBlurRadiusPx = null
+            activeLaunchIntent = null
+            hostService = null
+            windowManager = null
+            resetAppliedWindowCache()
+        }
+    }
+
+    private fun resetAppliedWindowCache() {
+        lastAppliedUseNative = null
+        lastAppliedBlurRadius = -1
+        lastAppliedCornerPx = -1f
+        lastAppliedPanelW = -1
+        lastAppliedPanelH = -1
+    }
+
+    private fun checkAndRequestShizuku(service: AccessibilityService) {
+        try {
+            if (Shizuku.pingBinder()) {
+                if (Shizuku.checkSelfPermission() != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    ShizukuGate.requestIfAllowed()
+                } else if (LightspeedAccessibilityService.instance == null || !LightspeedWatchdogEngine.isAccessibilityServiceEnabled(service)) {
+                    LightspeedWatchdogEngine.reviveAccessibilityService(service)
+                }
+            }
+        } catch (e: Exception) {
+            logSwallowed("CentralCommandOverlayHost", "checkAndRequestShizuku", e)
+        }
+    }
+}

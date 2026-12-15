@@ -1,8 +1,8 @@
 package com.sbf.lightspeed.system
 
 import android.accessibilityservice.AccessibilityService
+import android.app.Dialog
 import android.content.Context
-import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -16,6 +16,7 @@ import com.sbf.lightspeed.settings.BackdropBlurMode
 import com.sbf.lightspeed.settings.BackdropBlurModeManager
 import com.sbf.lightspeed.settings.CentralCommandActivity
 import com.sbf.lightspeed.settings.CentralCommandBackdropBlur
+import com.sbf.lightspeed.settings.DeckThemeManager
 import com.sbf.lightspeed.system.sonic.SonicAppVolumeEngine
 import com.sbf.lightspeed.system.sonic.SonicChannelRouter
 import com.sbf.lightspeed.system.sonic.SonicVoiceIsolationEngine
@@ -34,34 +35,29 @@ enum class SystemDeckMode {
 object UnifiedSystemDeckHost {
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var dialog: Dialog? = null
     private var composeView: ComposeView? = null
     private var windowManager: WindowManager? = null
     private var lifecycleOwner: OverlayLifecycleOwner? = null
-    private var windowParams: WindowManager.LayoutParams? = null
 
     private val activeModeState = mutableStateOf(SystemDeckMode.VISTA)
     private val continuumEntranceState = mutableStateOf(false)
+    private val boundedNativeDialogState = mutableStateOf(false)
     private var activeBackHandler: (() -> Boolean)? = null
 
-    fun isShowing(): Boolean = composeView != null
+    fun isShowing(): Boolean = composeView != null && dialog?.isShowing == true
 
     fun isShowingMode(mode: SystemDeckMode): Boolean =
-        composeView != null && activeModeState.value == mode
+        isShowing() && activeModeState.value == mode
 
     fun updateWindowFocusable(focusable: Boolean) {
         mainHandler.post {
             val view = composeView ?: return@post
-            val wm = windowManager ?: return@post
-            val params = windowParams ?: return@post
+            val win = dialog?.window ?: return@post
             if (focusable) {
-                params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+                win.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
             } else {
-                params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-            }
-            try {
-                wm.updateViewLayout(view, params)
-            } catch (e: Exception) {
-                logSwallowed("UnifiedSystemDeckHost", "updateWindowFocusable", e)
+                win.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
             }
             if (focusable) {
                 view.isFocusableInTouchMode = true
@@ -100,6 +96,12 @@ object UnifiedSystemDeckHost {
             CentralCommandBackdropBlur.prepareForCentralCommand(wm, ignoreZeroThemeBlur = true)
             val blurMode = BackdropBlurModeManager.getMode(service)
             val nativeSupported = BackdropBlurModeManager.isNativeBlurSupported(wm)
+            val snapshot = DeckThemeManager.getSnapshot(service)
+            val blurRadius = snapshot.windowBlurRadiusPx.coerceIn(0, 150)
+            val useBoundedNative = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                BackdropBlurModeManager.shouldUseNativeBlur(wm, blurMode) &&
+                blurRadius > 0
+            boundedNativeDialogState.value = useBoundedNative
             CentralCommandActivity.updateCrossWindowBlurState(
                 nativeSupported && blurMode != BackdropBlurMode.SCREENSHOT
             )
@@ -120,6 +122,7 @@ object UnifiedSystemDeckHost {
                             service = service,
                             mode = activeModeState.value,
                             fromContinuum = continuumEntranceState.value,
+                            useBoundedNativeDialog = boundedNativeDialogState.value,
                             onSelectMode = { nextMode ->
                                 activeModeState.value = nextMode
                                 continuumEntranceState.value = false
@@ -131,36 +134,60 @@ object UnifiedSystemDeckHost {
             }
             composeView = view
 
-            val params = WindowManager.LayoutParams(
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                    WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS,
-                PixelFormat.TRANSLUCENT
-            ).apply {
-                gravity = Gravity.CENTER
-                dimAmount = 0f
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            val dlg = LightspeedHudWindowHost.createAccessibilityOverlayDialog(
+                context = service,
+                contentView = view,
+                touchable = true
+            )
+            dlg.window?.let { win ->
+                if (useBoundedNative) {
+                    val dm = service.resources.displayMetrics
+                    val density = dm.density
+                    val (availW, _) = BackdropBlurModeManager.computeUsableScreenBoundsPx(wm, service.resources)
+                    val maxWPx = (480f * density).toInt().coerceAtLeast(1)
+                    val minWPx = (320f * density).toInt().coerceAtMost(availW)
+                    val cardWPx = (availW * 0.92f).toInt().coerceIn(minWPx, maxWPx)
+                    win.setLayout(cardWPx, WindowManager.LayoutParams.WRAP_CONTENT)
+                    win.setGravity(Gravity.CENTER)
+                    win.addFlags(
+                        WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                            WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+                    )
+                    dlg.setCanceledOnTouchOutside(true)
+                    dlg.setCancelable(true)
+                    dlg.setOnCancelListener { dismiss() }
+                    val cornerPx = snapshot.cornerRadiusDp * density
+                    BackdropBlurModeManager.applyBoundedWindowBackgroundBlur(
+                        window = win,
+                        targetRadius = blurRadius,
+                        cornerRadiusPx = cornerPx
+                    )
+                    BackdropBlurModeManager.applyWindowDimAmount(win, snapshot.dimAmount)
+                } else {
+                    win.setLayout(
+                        WindowManager.LayoutParams.MATCH_PARENT,
+                        WindowManager.LayoutParams.MATCH_PARENT
+                    )
+                    win.setGravity(Gravity.CENTER)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        win.attributes = win.attributes.apply {
+                            setFitInsetsTypes(0)
+                            setFitInsetsSides(0)
+                            setFitInsetsIgnoringVisibility(true)
+                        }
+                    }
+                    BackdropBlurModeManager.applyBoundedWindowBackgroundBlur(win, 0)
+                    BackdropBlurModeManager.applyWindowDimAmount(win, 0f)
                 }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    setFitInsetsTypes(0)
-                    setFitInsetsSides(0)
-                    setFitInsetsIgnoringVisibility(true)
-                }
+                CentralCommandBackdropBlur.registerHostWindow(win)
             }
-            windowParams = params
+            dialog = dlg
 
             try {
-                wm.addView(view, params)
-                CentralCommandBackdropBlur.registerHostOverlayView(view)
+                dlg.show()
+                com.sbf.lightspeed.LightspeedAccessibilityService.instance?.updateOverlaysVisibility()
             } catch (e: Exception) {
-                logSwallowed("UnifiedSystemDeckHost", "show.addView", e)
+                logSwallowed("UnifiedSystemDeckHost", "show.dialog", e)
                 dismiss()
             }
         }
@@ -169,25 +196,36 @@ object UnifiedSystemDeckHost {
     fun dismiss() {
         mainHandler.post {
             activeBackHandler = null
+            boundedNativeDialogState.value = false
+            val dlg = dialog
+            dialog = null
+            dlg?.window?.let { win ->
+                CentralCommandBackdropBlur.unregisterHostWindow(win)
+            }
             composeView?.let { view ->
-                CentralCommandBackdropBlur.unregisterHostOverlayView(view)
                 try {
                     lifecycleOwner?.onPause()
                     lifecycleOwner?.onStop()
                     lifecycleOwner?.onDestroy()
                     lifecycleOwner = null
                     view.setContent {}
-                    windowManager?.removeView(view)
                 } catch (e: Exception) {
-                    logSwallowed("UnifiedSystemDeckHost", "dismiss.removeView", e)
+                    logSwallowed("UnifiedSystemDeckHost", "dismiss.lifecycle", e)
                 }
                 composeView = null
-                windowParams = null
+            }
+            if (dlg != null) {
+                try {
+                    dlg.dismiss()
+                } catch (e: Exception) {
+                    logSwallowed("UnifiedSystemDeckHost", "dismiss.dialog", e)
+                }
             }
             windowManager = null
             if (!CentralCommandActivity.isActive) {
                 CentralCommandBackdropBlur.onWindowHidden(false)
             }
+            com.sbf.lightspeed.LightspeedAccessibilityService.instance?.updateOverlaysVisibility()
         }
     }
 

@@ -45,6 +45,7 @@ fun rememberWeatherSnapshot(refreshSignal: Int = 0): SearchWeatherEngine.Weather
     val tick by SearchWeatherEngine.liveTickState
     var snapshot by remember(context) { mutableStateOf(SearchWeatherEngine.resolve(context)) }
     LaunchedEffect(context, tick, refreshSignal) {
+        snapshot = SearchWeatherEngine.resolve(context)
         withContext(Dispatchers.IO) {
             SearchWeatherEngine.refreshFromBreezyProviderSync(context)
         }
@@ -74,74 +75,108 @@ fun rememberWeatherSnapshot(refreshSignal: Int = 0): SearchWeatherEngine.Weather
 @Composable
 fun WeatherDateMorph(
     curtain: Float,
+    invokedFromLeft: Boolean,
+    fullWidth: Dp,
+    railWidth: Dp = 38.dp,
     onHeaderClick: (SearchWeatherEngine.WeatherSnapshot) -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
     val lsColors = LightspeedStyle.colors
     val snap = rememberWeatherSnapshot()
-    val fullBodyAlpha = (1f - curtain * 1.85f).coerceIn(0f, 1f)
+    val fullBodyAlpha = (1f - curtain * 1.6f).coerceIn(0f, 1f)
+    val compactRailAlpha = ((curtain - 0.2f) / 0.8f).coerceIn(0f, 1f)
 
-    if (fullBodyAlpha <= 0.01f) return
-
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .graphicsLayer { alpha = fullBodyAlpha }
-            .clickable { onHeaderClick(snap) }
-            .padding(horizontal = 4.dp, vertical = 4.dp)
-    ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .height(46.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                SearchWeatherEngine.iconFor(snap),
-                contentDescription = null,
-                tint = colors.primary,
-                modifier = Modifier.size(24.dp)
-            )
-            Spacer(Modifier.size(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    snap.tempLabel ?: snap.date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault()),
-                    color = lsColors.textPrimary,
-                    fontSize = if (snap.tempLabel != null) 21.sp else 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    snap.subtitle,
-                    color = lsColors.textSecondary,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+    Box(Modifier.fillMaxWidth()) {
+        if (fullBodyAlpha > 0.01f) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer { alpha = fullBodyAlpha }
+                    .clickable(enabled = curtain < 0.5f) { onHeaderClick(snap) }
+                    .padding(horizontal = 4.dp, vertical = 4.dp)
+            ) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(46.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        SearchWeatherEngine.iconFor(snap),
+                        contentDescription = null,
+                        tint = colors.primary,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Spacer(Modifier.size(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            snap.tempLabel ?: snap.date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault()),
+                            color = lsColors.textPrimary,
+                            fontSize = if (snap.tempLabel != null) 21.sp else 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            snap.subtitle,
+                            color = lsColors.textSecondary,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            snap.date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()),
+                            color = lsColors.textPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp
+                        )
+                        Text(
+                            "${snap.date.dayOfMonth} ${snap.date.month.getDisplayName(TextStyle.SHORT, Locale.getDefault())}",
+                            color = lsColors.textSecondary,
+                            fontSize = 12.sp
+                        )
+                        snap.hijriLabel.takeIf { it.isNotBlank() }?.let { secDate ->
+                            Text(
+                                secDate,
+                                color = lsColors.textSecondary.copy(alpha = 0.8f),
+                                fontSize = 10.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
             }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    snap.date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()),
-                    color = lsColors.textPrimary,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp
-                )
-                Text(
-                    "${snap.date.dayOfMonth} ${snap.date.month.getDisplayName(TextStyle.SHORT, Locale.getDefault())}",
-                    color = lsColors.textSecondary,
-                    fontSize = 12.sp
-                )
-                snap.hijriLabel.takeIf { it.isNotBlank() }?.let { secDate ->
+        }
+        if (compactRailAlpha > 0.01f) {
+            Column(
+                Modifier
+                    .align(if (invokedFromLeft) Alignment.TopEnd else Alignment.TopStart)
+                    .width(railWidth)
+                    .graphicsLayer { alpha = compactRailAlpha }
+                    .clickable(enabled = curtain >= 0.5f) { onHeaderClick(snap) }
+                    .padding(horizontal = 2.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Icon(SearchWeatherEngine.iconFor(snap), contentDescription = null, tint = colors.primary, modifier = Modifier.size(20.dp))
+                if (snap.tempLabel != null) {
                     Text(
-                        secDate,
-                        color = lsColors.textSecondary.copy(alpha = 0.8f),
-                        fontSize = 10.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        snap.tempLabel,
+                        color = lsColors.textPrimary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        maxLines = 1
                     )
                 }
+                Spacer(Modifier.height(6.dp))
+                Text("${snap.date.dayOfMonth}", color = lsColors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(snap.date.month.getDisplayName(TextStyle.SHORT, Locale.getDefault()), color = lsColors.textSecondary, fontSize = 9.sp, maxLines = 1)
+                Text(snap.date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()), color = lsColors.textSecondary, fontSize = 9.sp, maxLines = 1)
             }
         }
     }

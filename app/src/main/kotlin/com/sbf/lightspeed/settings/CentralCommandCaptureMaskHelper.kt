@@ -277,7 +277,7 @@ internal object CentralCommandCaptureMaskHelper {
             }
         }
         if (hadWindows) {
-            CentralCommandActivity.activeInstance?.updateLiveWindowBlur()
+            CentralCommandActivity.updateAnyActiveWindowBlur()
         }
     }
 

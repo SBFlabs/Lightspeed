@@ -188,7 +188,7 @@ object DeckThemeManager {
 
         if (nextBlurRadius <= 0 || !useScreenshot) {
             CentralCommandBackdropBlur.clearBitmap()
-            CentralCommandActivity.activeInstance?.updateLiveWindowBlur()
+            CentralCommandActivity.updateAnyActiveWindowBlur()
         } else {
             CentralCommandBackdropBlur.prepareForCentralCommand(
                 windowManager = wm,
@@ -196,7 +196,7 @@ object DeckThemeManager {
                 settleDelayMs = 0L,
                 hideActiveHosts = true
             ) {
-                CentralCommandActivity.activeInstance?.updateLiveWindowBlur()
+                CentralCommandActivity.updateAnyActiveWindowBlur()
             }
         }
     }

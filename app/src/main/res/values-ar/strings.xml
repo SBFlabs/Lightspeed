@@ -84,7 +84,7 @@
     <string name="wn_welcome_title">أهلا بك على متن المكوك</string>
     <string name="wn_whats_new_version">ما الجديد في Lightspeed · v%1$s</string>
     <string name="wn_welcome_subtitle">مشغّل إضافي وطبقة تحكم لنظام Android</string>
-    <string name="wn_release_tagline">🔍 البحث الأفقي واستمرارية المزامنة</string>
+    <string name="wn_release_tagline">🛠️ صقل دقيق، مزامنة تفصيلية وإصلاحات</string>
     <string name="wn_cd_close_welcome">إغلاق الترحيب</string>
     <string name="wn_cd_close_whats_new">إغلاق ما الجديد</string>
     <string name="wn_milestone_30d">30 يوما بسرعة الضوء</string>
@@ -95,21 +95,14 @@
     <string name="wn_dont_show_again">عدم الإظهار مجددا</string>
     <string name="wn_mission_unlocked">شكرا لتفعيل Lightspeed ∞ — أنت تساهم في بقاء Lightspeed مجانيا ودون اتصال ومتاح المصدر على GitHub.</string>
     <string name="wn_mission_locked">يفتح Lightspeed ∞ (دفعة واحدة $5 عبر Buy Me a Coffee · Google Pay) جميع السمات المميزة والمزامنة الحية ومجموعات تروس قمرة القيادة غير المحدودة. اضغط هنا لعرض المزايا أو إدخال مفتاح.</string>
-    <string name="wn_hl_cruise_title">🔍 مركز البحث المحلي والعجلة الدوارة</string>
-    <string name="wn_hl_cruise_b1">مركز بحث محلي يضم 46 محرك بحث ومحرر روابط ذكية وعجلة دوارة ثنائية المحور لسرعة الاستخدام بيد واحدة.</string>
-    <string name="wn_hl_cruise_b2">لوحة جانبية بتبويبات الأجندة والمهام والملاحظات، مع اختصارات قابلة للتخصيص في أعلى وأسفل التحليق الفئوي.</string>
-    <string name="wn_hl_cruise_b3">طقس محلي من تطبيقات الطقس أو الإشعارات أو طور الشمس والقمر، مع تقاويم ثانوية اختيارية.</string>
-    <string name="wn_hl_refuel_title">☁️ المزامنة الحية عبر SAF (تجريبي)</string>
-    <string name="wn_hl_refuel_b1">زامن الملاحظات والإجراءات ووقت الشاشة وخزنة الإعدادات بين الأجهزة عبر أي مجلد SAF أو WebDAV دون خوادم أو حسابات.</string>
-    <string name="wn_hl_refuel_b2">تتضمن مفاتيح لكل فئة وتأكيدًا قبل المزامنة ودمجًا يحفظ التعارضات ومسحًا للبيانات البعيدة فقط.</string>
-    <string name="wn_hl_refuel_b3">تتضمن تجربة Infinity مجانية لمدة 7 أيام لاختبار المزامنة الحية والأنماط المنحوتة وجميع السمات الـ 13.</string>
-    <string name="wn_hl_display_title">🩺 صائد المستنزفات والجدار الناري</string>
-    <string name="wn_hl_display_b1">تبويب التطبيقات القديمة (Low SDK وغير المحدثة والخاملة) مع الأحجام الحقيقية للتطبيقات وفاحص الخصوصية ومعلومات صحة بطاقة SD.</string>
-    <string name="wn_hl_display_b2">ضوابط واضحة للشبكة والشبكة المحلية في الجدار الناري مع استعادة الكل بنقرة واحدة وأسماء التطبيقات الحقيقية في الرسم البياني.</string>
-    <string name="wn_supporter_title_unlocked">💙 شكرا لك، داعم Lightspeed ∞</string>
+    <string name="wn_hl_b1">مزامنة حية تفصيلية عبر 7 فئات قابلة للطي (بتخطيطات منفصلة للهاتف واللوحي)، مع فترة سماح اختيارية لغرفة الضغط (2–30 دقيقة) وعدّاد علامات فتح دقيق.</string>
+    <string name="wn_hl_b2">مصفوفة أزرار صوت مُعاد بناؤها لاستجابة أدق في الضغط المزدوج والنقر المتعدد والتكرار التلقائي، مع المرحلة الثانية من النقر الخلفي ومعايرة تفاعلية للهيكل.</string>
+    <string name="wn_hl_b3">تفتح القيادة المركزية وإعدادات مركز البحث الآن في مكانها دون تفعيل نافذة الفيديو العائمة (PiP) ومع تمويه حي أصلي سلس ومحدود.</string>
+    <string name="wn_hl_b4">سجل تنبيهات ورسائل منبثقة قابل للتوسيع بروابط مباشرة، ومفاتيح سريعة لخيارات المطور عبر Shizuku، واستثناءات سريعة لوقت الشاشة، وإعداد Co-Pilot من خطوتين.</string>
+    <string name="wn_supporter_title_unlocked">💙 شكرا لك، مؤسس Lightspeed ∞</string>
     <string name="wn_supporter_title_locked">💙 ادعم التطوير المستقل</string>
-    <string name="wn_supporter_body_unlocked" formatted="false">يتطلب بناء واختبار مشغّل إضافي وطبقة تحكم لنظام Android دون اتصال وقتا وعناية حقيقيين. دعمك يساعد على بقاء Lightspeed مجانيا للأبد، دون اتصال، بلا إعلانات، ومتاح المصدر على GitHub.\n\nوضع نجمة على GitHub أو الانضمام إلينا في منتديات XDA (وكذلك Reddit وYouTube) يساعد الآخرين على اكتشاف Lightspeed أيضا.</string>
-    <string name="wn_supporter_body_locked" formatted="false">يتطلب بناء واختبار مشغّل إضافي وطبقة تحكم لنظام Android دون اتصال وقتا وعناية حقيقيين. يبقى Lightspeed مجانيا للأبد، ويعمل دون اتصال، وخاليا تماما من الإعلانات أو التتبع.\n\nإذا كان يوفر لك الوقت يوميا، فإن وضع نجمة للمشروع على GitHub أو الانضمام إلينا في منتديات XDA وReddit وYouTube يساعد كثيرا — أو يمكنك دعم التطوير المستقل في أي وقت أدناه.</string>
+    <string name="wn_supporter_body_unlocked" formatted="false">شكرا لدعمك التطوير المستقل ودون اتصال لنظام Android. دعمك يبقي نواة Lightspeed مجانية وبلا إعلانات ومتاحة المصدر على GitHub.\n\nوضع نجمة على GitHub أو الانضمام إلينا في منتديات XDA (وكذلك Reddit وYouTube) يساعد الآخرين على اكتشاف Lightspeed أيضا.</string>
+    <string name="wn_supporter_body_locked" formatted="false">طُوّر Lightspeed على يد مطور مستقل — وتبقى نواته مجانية، دون اتصال، وبلا إعلانات، ومتاحة المصدر على GitHub.\n\nإذا كان يوفر لك الوقت يوميا، فإن وضع نجمة للمشروع على GitHub أو الانضمام إلينا في منتديات XDA وReddit وYouTube يساعد كثيرا — أو يمكنك دعم التطوير المستقل في أي وقت أدناه.</string>
     <string name="core_toast_restricted">اضغط ⋮ (أعلى اليمين) ← السماح بالإعدادات المقيدة</string>
     <string name="core_toast_app_info_err">تعذر فتح شاشة معلومات التطبيق</string>
     <string name="core_restore_success_note">تمت استعادة %1$d من الإعدادات والاختصارات من النسخة الاحتياطية.</string>
@@ -950,6 +943,28 @@
     <string name="sys_lp_sub">تجاوز زمن استجابة اللمس على مستوى النظام (Settings.Secure.LONG_PRESS_TIMEOUT)</string>
     <string name="sys_anim_title">سرعات الحركة</string>
     <string name="sys_anim_sub">المقياس العام الرئيسي &amp; النطاقات الفرعية للنافذة/الانتقال/المحرّك</string>
+    <string name="sys_wifi_band_title">قفل نطاق الواي فاي</string>
+    <string name="sys_wifi_band_sub">منع شبكات الواي فاي ثنائية النطاق من الهبوط إلى 2.4 GHz عبر حارس قنوات أندرويد</string>
+    <string name="sys_wifi_band_auto">تلقائي</string>
+    <string name="sys_wifi_band_5g">5 GHz فقط</string>
+    <string name="sys_wifi_band_24g">2.4 GHz فقط</string>
+    <string name="sys_wifi_band_shizuku_needed">فعّل Shizuku لتطبيق قفل نطاق الواي فاي</string>
+    <string name="sys_wifi_band_api_needed">يتطلب أندرويد 12 أو أحدث</string>
+    <string name="sys_wifi_band_applied_5g">قفل 5 GHz نشط (تم حجب قنوات 2.4 GHz)</string>
+    <string name="sys_wifi_band_applied_24g">قفل 2.4 GHz نشط (تم حجب قنوات 5 GHz)</string>
+    <string name="sys_wifi_band_applied_auto">تمت استعادة التبديل التلقائي للنطاقين</string>
+    <string name="sys_dev_debug_title">المطور والتصحيح</string>
+    <string name="sys_dev_debug_sub">تبديل خيارات المطور وتصحيح USB وتصحيح Wi-Fi بسرعة عبر Shizuku</string>
+    <string name="sys_dev_opt_label">خيارات المطور</string>
+    <string name="sys_usb_debug_label">تصحيح USB</string>
+    <string name="sys_wifi_debug_label">تصحيح Wi-Fi</string>
+    <string name="sys_toggle_on">مفعّل</string>
+    <string name="sys_toggle_off">متوقف</string>
+    <string name="sys_dev_debug_warn">ملاحظة: إيقاف خيارات المطور أو تصحيح Wi-Fi قد يفصل Shizuku اللاسلكي</string>
+    <string name="sys_dev_debug_shizuku_needed">فعّل Shizuku لتبديل خيارات المطور والتصحيح</string>
+    <string name="sys_shizuku_pill_ok">SHIZUKU</string>
+    <string name="sys_shizuku_pill_off">متوقف</string>
+    <string name="sys_shizuku_token_info">اضغط مطولاً على مربع إخفاء Lightspeed في الإعدادات السريعة لفتح إعداداته ولصق رمز Shizuku-Next أو Shevery. اضغط للإغلاق.</string>
     <string name="sys_disp_title">مقاييس العرض</string>
     <string name="sys_disp_sub">ضبط PPI / DPI فوراً</string>
     <string name="sys_font_title">حجم الخط</string>
@@ -1073,6 +1088,23 @@
     <string name="hw_scope_always">دائماً (استهلاك عالٍ)</string>
     <string name="hw_scope_hdr">نطاق التفعيل</string>
     <string name="hw_bat_failsafe" formatted="false">الحماية الذكية للبطارية نشطة: يتوقف مستشعر الشاشة المطفأة تلقائياً ويُحرَّر قفل الاستيقاظ إذا انخفضت البطارية إلى ≤ 20% أو عند تفعيل توفير البطارية.</string>
+    <string name="hw_btap_calibrate">معايرة: انقر على الخلف 5 مرات</string>
+    <string name="hw_btap_calibrating">انقر على الخلف الآن… %1$d / %2$d (انقر للإلغاء)</string>
+    <string name="hw_btap_calibrated">تمت المعايرة: العتبة %1$s م/ث²</string>
+    <string name="hw_btap_diag_title">التشخيص والمعايرة</string>
+    <string name="hw_btap_diag_sub">مقياس النبض المباشر والمعايرة وسجل التتبع</string>
+    <string name="hw_btap_live_meter">مقياس النبض المباشر</string>
+    <string name="hw_btap_thresh_breached">تم تجاوز العتبة</string>
+    <string name="hw_btap_thresh_fmt">العتبة: %1$s م/ث²</string>
+    <string name="ck_gear_deleted">تم حذف مجموعة المعدات</string>
+    <string name="ck_gear_undo">تراجع</string>
+    <string name="hud_span_mode_roll">متحرك</string>
+    <string name="hud_span_mode_fixed">ثابت</string>
+    <string name="hud_st_info_day">• اليوم: منذ منتصف الليل حتى الآن.</string>
+    <string name="hud_st_info_span">• أسبوع / شهر / سنة: الفترة التي تختارها. انقر على النصف الأيسر من الشارة لتغيير الفترة، والنصف الأيمن للتبديل بين ثابت / متحرك.</string>
+    <string name="hud_st_info_fix_roll">• ثابت = هذا الأسبوع / الشهر / السنة حتى الآن. متحرك = آخر 7 / 30 / 365 يومًا.</string>
+    <string name="hud_st_info_recorded">• المسجل حتى الآن: %1$d من %2$d يومًا%3$s. تكتمل الفترات الطويلة مع الوقت.</string>
+    <string name="hud_st_info_since"> (منذ %1$s)</string>
     <string name="hw_strike_thresh">عتبة قوة الضربة</string>
     <string name="hw_double_btap">نقر خلفي مزدوج (250-450ms)</string>
     <string name="hw_triple_btap">نقر خلفي ثلاثي (≤ 700ms)</string>
@@ -1191,8 +1223,16 @@
     <string name="airlock_usage_needed">مطلوب إذن الوصول إلى الاستخدام لعرض أوقات القطاعات والتطبيقات</string>
     <string name="airlock_app_time">وقت التطبيق: %1$s</string>
     <string name="airlock_sector_time">وقت القطاع (%1$s): %2$s</string>
-    <string name="airlock_prompt_wait">خذ نفسا عميقا... هل أنت متأكد أنك تريد فتح هذا التطبيق؟</string>
-    <string name="airlock_prompt_ready">اكتملت وقفة الوعي. جاهز للانطلاق.</string>
+    <string name="airlock_opens_24h">مرات الفتح (24س)</string>
+    <string name="airlock_prompt_wait">توقف لحظة. هل هذا قرار واعٍ أم طيار آلي؟</string>
+    <string name="airlock_prompt_wait_2">فحص الطيار الآلي: ما الذي جئت هنا من أجله فعلاً؟</string>
+    <string name="airlock_prompt_wait_3">خمس ثوانٍ لتقرر إن كان هذا يستحق العشرين دقيقة القادمة.</string>
+    <string name="airlock_prompt_wait_4">أنت تعرف مسبقاً ما بالداخل. هل لا يزال يستحق؟</string>
+    <string name="airlock_prompt_wait_5">إطلاق متعمد أم ذاكرة عضلية؟</string>
+    <string name="airlock_prompt_wait_6">بدّد الاندفاع. حافظ على المهمة.</string>
+    <string name="airlock_prompt_ready">تم فصل الطيار الآلي. القرار لك.</string>
+    <string name="airlock_prompt_ready_2">بوابة العبور مفتوحة. تابع فقط بنيّة واعية.</string>
+    <string name="airlock_prompt_ready_3">زال الاندفاع. ادخل بوعي.</string>
     <string name="airlock_ready">✦ جاهز</string>
     <string name="airlock_ready_wide">✦  جاهز  ✦</string>
     <string name="airlock_abort">✕ إلغاء</string>
@@ -1200,6 +1240,9 @@
     <string name="airlock_proceed_btn">✦ متابعة</string>
     <string name="airlock_time_hm_today">%1$dس %2$dد اليوم</string>
     <string name="airlock_time_m_today">%1$dد اليوم</string>
+    <string name="airlock_time_hm_24h">%1$dس %2$dد آخر 24س</string>
+    <string name="airlock_time_m_24h">%1$dد آخر 24س</string>
+    <string name="airlock_info_hint">اضغط على الوقت للتبديل بين اليوم (من منتصف الليل) و24س (متحرك). وقت التطبيق ووقت القطاع وخدوش المخالب الجانبية (4 خدوش + خط قاطع = 5 مرات فتح) تتبع هذا النطاق.</string>
     <string name="airlock_other_sector">أخرى</string>
     <string name="picker_gated_title">اختيار التطبيقات المحجوبة</string>
     <string name="picker_gated_sub">المحدد: %1$d تطبيقات محجوبة بحجرة عزل 5 ثوان</string>
@@ -1320,12 +1363,6 @@
     <string name="gb_xda_chip">موضوع XDA</string>
     <string name="fc_deck_title">منصة التحكم بالطيران</string>
     <string name="fc_deck_subtitle">أنظمة الطيران الرئيسية والاختصارات العامة</string>
-    <string name="fc_lp_title">إجراء سريع بالضغط المطول على العنوان</string>
-    <string name="fc_lp_sub">الضغط المطول على \'%1$s ▾\' ينفذ هذا الاختصار الفوري مع اهتزاز لمسي قوي:</string>
-    <string name="fc_lp_opt_flight">تبديل المكوك بالكامل (وضع الطيران)</string>
-    <string name="fc_lp_opt_all_def">تبديل كل الدروع</string>
-    <string name="fc_lp_opt_left_def">تبديل الدرع الأيسر</string>
-    <string name="fc_lp_opt_right_def">تبديل الدرع الأيمن</string>
     <string name="fc_master_deck">منصة الطيران الرئيسية</string>
     <string name="fc_reactor_armed">المفاعل مسلح // كل الأنظمة نشطة</string>
     <string name="fc_reactor_cutoff">المفاعل مقطوع // إيقاف بارد (اضغط للإحياء)</string>
@@ -1339,7 +1376,7 @@
     <string name="fc_banner_open_deck_sub">نشط: %1$s · المفتاح الرئيسي والسمات والاختصارات</string>
     <string name="fc_browse_13_themes">استعراض 13 سمة ▸</string>
     <string name="fc_inf_footer_locked">Lightspeed ∞</string>
-    <string name="fc_inf_footer_unlocked">★ مؤسس ∞</string>
+    <string name="fc_inf_footer_unlocked">★ مؤسس</string>
     <string name="fc_inf_upgrade_gold">افتح LIGHTSPEED ∞ · $5</string>
     <string name="fc_inf_perks_short">10 سمات + منصات ∞ ▸</string>
     <string name="wd_sec_hdr">مناعة النظام والحراس</string>
@@ -1625,6 +1662,8 @@
     <string name="hud_bat_shizuku_req_title">Shizuku مطلوب</string>
     <string name="hud_bat_shizuku_req_body">يتطلب استهلاك البطارية الحقيقي لكل تطبيق بالنسبة المئوية دون شحن وجود Shizuku.</string>
     <string name="hud_bat_open_native_usage">فتح استخدام البطارية</string>
+    <string name="hud_bat_grant_shizuku">تفعيل Shizuku</string>
+    <string name="hud_bat_open_shizuku">فتح Shizuku</string>
     <string name="hud_bat_reading_shizuku">جارٍ قراءة الاستهلاك دون شحن...</string>
     <string name="hud_bat_no_drain_yet">لا يوجد استهلاك دون شحن مسجل بعد</string>
     <string name="ed_tune_wk_cycle">دورة تقدم WK</string>
@@ -1680,7 +1719,7 @@
     <string name="dcall_default_label_prefix">اتصال %1$s</string>
     <string name="dcall_perm_denied_note">رُفض إذن الاتصال — سيفتح الإجراء لوحة الاتصال حتى يُمنح الإذن</string>
     <string name="cc_tip_all_title">نصائح مركز القيادة</string>
-    <string name="cc_tip_tap_outside">انقر المساحة الفارغة خارج أي نافذة عائمة (أو اسحب المقبض العلوي للأسفل) لإغلاق النوافذ المتراكبة.</string>
+    <string name="cc_tip_tap_outside">انقر خارج أي نافذة عائمة (أو اسحب المقبض العلوي للأسفل) لإغلاقها، أو اضغط مطولا بالخارج لإغلاق جميع النوافذ المفتوحة.</string>
     <string name="cc_tip_guidebook_hold">اضغط مطولا على أيقونة الدليل: اسحب جانبيا لوضع المصطلحات، أو للأسفل للغة التطبيق والوضع ثنائي اللغة.</string>
     <string name="cc_tip_tab_blueprint">انقر اسم التبويب النشط (أو انقر مرتين / اضغط مطولا على أي تبويب) لفتح المخطط الهيكلي وضبط القوائم والتثبيت.</string>
     <string name="cc_tip_header_deck">انقر مركز القيادة بالأعلى لفتح منصة التحكم بالطيران ومعاينة جميع السمات الـ 13 مباشرة.</string>
@@ -1689,7 +1728,7 @@
     <string name="cc_tip_right_deflector">الدرع الأيمن: افتح بطاقة الهندسة لمعاينة منطقة الحافة على الشاشة، أو خصص أنماط HUD لكل إيماءة.</string>
     <string name="cc_tip_window_blueprint">وضع المخطط الهيكلي: انقر أيقونة الدبوس لتعيين البطاقة المثبتة، وأعد الترتيب بالأسهم، أو انقر تم بالأسفل للخروج.</string>
     <string name="cc_tip_window_typography">الخطوط والتخطيط: اضبط مقاسات الخط المستقلة، خطوط الجهاز، أو فعّل تخطيط من اليمين لليسار / لليد اليسرى.</string>
-    <string name="cc_tip_window_deck">منصة التحكم بالطيران: انقر أي سمة لمعاينتها مباشرة فوق الخلفية، أو انقر خارج هذه البطاقة للإغلاق.</string>
+    <string name="cc_tip_window_deck">منصة التحكم بالطيران: انقر أي سمة للمعاينة المباشرة، انقر بالخارج للإغلاق، أو اضغط مطولا بالخارج لإغلاق جميع النوافذ المفتوحة.</string>
     <string name="theme_name_material3">ماتيريال 3</string>
     <string name="theme_name_prism">حمم زجاجية</string>
     <string name="theme_name_jelly">هلام سائل</string>
@@ -2143,6 +2182,9 @@
     <string name="airlock_delay_title">تأخير غرفة الضغط المدارية</string>
     <string name="airlock_delay_sub_fmt">%1$d تطبيقات مقفلة بمهلة وعي 5 ثوانٍ</string>
     <string name="airlock_close_app">إغلاق التطبيق</string>
+    <string name="airlock_grace_period_title">فترة السماح للجلسة</string>
+    <string name="airlock_grace_period_sub">مهلة الانتظار قبل إعادة تفعيل Airlock بعد مغادرة التطبيق</string>
+    <string name="airlock_grace_min_short">%1$dد</string>
     <string name="eyerest_title">مؤقّت راحة العين 20-20-20</string>
     <string name="eyerest_sub_on_fmt">كل %1$d دقيقة من استخدام الشاشة المتواصل</string>
     <string name="eyerest_sub_off">استراحة عين دورية لمدة 20 ثانية</string>
@@ -2155,7 +2197,7 @@
     <string name="eyerest_floating_fmt">انظر لبعيد (%1$d ث)</string>
 
     <!-- Search Hub (Nightly) -->
-    <string name="search_hub_hint">ابحث في التطبيقات والويب والحسابات…</string>
+    <string name="search_hub_hint">كل شيء على الإطلاق…</string>
     <string name="search_clear_cd">مسح</string>
     <string name="search_settings_cd">إعدادات مركز البحث</string>
     <string name="search_copied">تم نسخ %1$s</string>
@@ -2295,6 +2337,7 @@
     <string name="search_task_rem_tom">9 ص</string>
     <string name="search_task_channel_name">تذكيرات مركز البحث</string>
     <string name="search_task_reminder_notif_title">تذكير Lightspeed</string>
+    <string name="search_task_notif_mark_done">تم الإنجاز</string>
     <string name="search_note_new">جديدة</string>
     <string name="search_note_empty">لا توجد ملاحظات بعد — اضغط جديدة</string>
     <string name="search_note_untitled">بدون عنوان</string>
@@ -2355,7 +2398,7 @@
     <string name="picker_sub_orient_transient">تجاوزات مؤقتة</string>
     <string name="picker_sub_orient_locks">أقفال الاتجاه المباشر</string>
     <string name="search_target_search">البحث</string>
-    <string name="search_target_quick_note">ملاحظة سريعة</string>
+    <string name="search_target_quick_note">المسودة السريعة</string>
     <string name="search_target_chip">فتح: %1$s</string>
     <string name="search_scratchpad_title">المسودة السريعة</string>
     <string name="search_scratchpad_hint">دوّن فكرة سريعة…</string>
@@ -2484,6 +2527,43 @@
     <string name="saf_sync_inventory_toggle_cd">إظهار أو إخفاء تفاصيل المجلد المتزامن</string>
     <string name="saf_sync_present_yes">متزامن</string>
     <string name="saf_sync_present_no">لا يوجد</string>
+    <string name="saf_sync_group_count_badge">%1$d/%2$d مفعّل</string>
+    <string name="saf_sync_remote_vault_slices_count">الإعدادات (%1$d أقسام)</string>
+    <string name="saf_sync_group_notes_actions">الملاحظات والمهام</string>
+    <string name="saf_sync_group_airlock_screentime">بوابة الوعي ومدة الشاشة</string>
+    <string name="saf_sync_group_search_hub">مركز البحث</string>
+    <string name="saf_sync_group_category_cruise">استعراض الفئات</string>
+    <string name="saf_sync_group_cockpit_gears">مجموعات تروس قمرة القيادة</string>
+    <string name="saf_sync_group_central_command">القيادة المركزية</string>
+    <string name="saf_sync_group_sonic_deck">لوحة الصوت</string>
+    <string name="saf_sync_slice_airlock_rules">التطبيقات المحمية وقواعد البوابة</string>
+    <string name="saf_sync_slice_airlock_rules_sub">التطبيقات المحمية والعد التنازلي وقواعد النافذة</string>
+    <string name="saf_sync_slice_screentime_sub">لقطات الاستخدام والاستثناءات العامة ولكل جهاز</string>
+    <string name="saf_sync_slice_search_custom_engines">محركات البحث المخصصة</string>
+    <string name="saf_sync_slice_search_enabled_engines">محركات البحث المفعّلة</string>
+    <string name="saf_sync_slice_search_secondary_calendar">التقويم الثانوي</string>
+    <string name="saf_sync_slice_cruise_arrangement">ترتيب الفئات</string>
+    <string name="saf_sync_slice_cruise_app_cats">تصنيفات التطبيقات المخصصة</string>
+    <string name="saf_sync_slice_cruise_hud_widgets">أدوات Lightspeed HUD</string>
+    <string name="saf_sync_slice_cruise_hud_widgets_sub">يستثني معرفات أدوات أندرويد المحلية للجهاز</string>
+    <string name="saf_sync_slice_gear_set_preserve_sub">يحفظ التطبيقات غير المثبّتة على هذا الجهاز</string>
+    <string name="saf_sync_slice_cockpit_settings">إعدادات مجموعات التروس</string>
+    <string name="saf_sync_cc_left_deflector">الحافة اليسرى</string>
+    <string name="saf_sync_cc_right_deflector">الحافة اليمنى</string>
+    <string name="saf_sync_cc_statusbar_sensor">مستشعر شريط الحالة</string>
+    <string name="saf_sync_cc_section_surfaces">الحواف وأسطح المستشعرات</string>
+    <string name="saf_sync_cc_section_systems">التحكم والأنظمة</string>
+    <string name="saf_sync_cc_bottom_sensor">المستشعر السفلي</string>
+    <string name="saf_sync_cc_actions_only">الإجراءات فقط</string>
+    <string name="saf_sync_cc_geometry_style">الأبعاد والمظهر</string>
+    <string name="saf_sync_slice_volume_key_matrix">مصفوفة أزرار الصوت</string>
+    <string name="saf_sync_slice_back_tap">النقر الخلفي</string>
+    <string name="saf_sync_slice_synthetic_gravity">مجموعات الجاذبية الاصطناعية</string>
+    <string name="saf_sync_slice_horizon_rail">مؤشرات الأفق وشريط التقدم</string>
+    <string name="saf_sync_slice_tactile_haptics">الاهتزاز اللمسي</string>
+    <string name="saf_sync_slice_themes_prism">السمات ونمط بريزم</string>
+    <string name="saf_sync_slice_sonic_voice_muffler">معزز الصوت وكاتم الخلفية</string>
+    <string name="saf_sync_slice_sonic_voice_muffler_sub">الملفات الشخصية فقط (يتخطى بقية إعدادات الصوت والعرض)</string>
     <string name="search_secondary_calendar_label">التقويم الثانوي</string>
     <string name="search_sec_cal_off">إيقاف</string>
     <string name="search_sec_cal_islamic">الهجري</string>
@@ -2499,4 +2579,37 @@
     <string name="about_feedback_dialog_body">شارك ملاحظاتك أو اقترح ميزة أو أبلغ عن خطأ لفريق SBF Labs:</string>
     <string name="about_feedback_github">مشكلات ونقاشات GitHub</string>
     <string name="about_feedback_reddit">ريديت r/SBFlabs</string>
+    <string name="hud_opt_roll_24h">24H</string>
+    <string name="hud_opt_roll_7d">7D</string>
+    <string name="hud_opt_roll_30d">30D</string>
+    <string name="hud_opt_roll_365d">365D</string>
+    <string name="st_recommended_title">RECOMMENDED</string>
+    <string name="st_recommended_hint">Optional Lightspeed windows &amp; system apps. Unchecked by default; toggle on to exclude.</string>
+    <string name="st_rec_ls_refueling">Refueling Bay</string>
+    <string name="st_rec_ls_settings">Lightspeed Settings &amp; Central Command</string>
+    <string name="st_rec_ls_search">Search Hub</string>
+    <string name="st_rec_ls_cockpit">Cockpit &amp; Flyout Windows</string>
+    <string name="st_rec_ls_widgets">Home Widgets &amp; Folder Modals</string>
+    <string name="st_rec_launcher">Default launcher</string>
+    <string name="st_rec_systemui">System UI</string>
+    <string name="st_rec_settings">Settings</string>
+    <string name="hud_src_system">SYSTEM</string>
+    <string name="hud_src_memory">LS MEMORY</string>
+    <string name="hud_src_mixed">SYS + LS MEM</string>
+    <string name="hud_src_synced">SYNCED</string>
+    <string name="wel_setup_core">إعداد النواة</string>
+    <string name="wel_style_label">أسلوب التسميات</string>
+    <string name="wel_style_copilot">مساعد طيار</string>
+    <string name="wel_style_clear">أندرويد مباشر</string>
+    <string name="wel_style_vessel">طابع فضائي</string>
+    <string name="wel_style_hint_copilot">يعرض الأسماء الفضائية مع شرح أندرويد واضح تحتها.</string>
+    <string name="wel_style_hint_clear">يستخدم مصطلحات أندرويد اليومية المباشرة في القوائم.</string>
+    <string name="wel_style_hint_vessel">مصطلحات المركبة الفضائية الكاملة في أنحاء التطبيق.</string>
+    <string name="inf_perk_sync_title">مزامنة حية متعددة الأجهزة (SAF)</string>
+    <string name="inf_perk_sync_sub">مزامنة الملاحظات والمهام ووقت الشاشة والإعدادات عبر مجلد محلي أو WebDAV</string>
+    <string name="fc_inf_footer_trial">∞ تجربة · %1$dي</string>
+    <string name="fc_inf_trial_upgrade" formatted="false">∞ تجربة · متبقي %1$dي — مفتاح $5</string>
+    <string name="inf_trial_ended_title">انتهت تجربة Infinity لمدة 7 أيام</string>
+    <string name="inf_trial_ended_body" formatted="false">تبقى إيماءاتك الأساسية ومشغلاتك و3 سمات مجانية للأبد. يمكنك فتح مفتاح المؤسس مقابل $5 لمرة واحدة في أي وقت للاحتفاظ بجميع السمات البصرية الـ10 الإضافية ومجموعات التروس غير المحدودة والمزامنة متعددة الأجهزة.</string>
+    <string name="inf_trial_continue_free">المتابعة مجاناً</string>
 </resources>

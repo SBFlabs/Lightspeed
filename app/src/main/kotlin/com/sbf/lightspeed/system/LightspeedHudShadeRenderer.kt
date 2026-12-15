@@ -153,23 +153,7 @@ object LightspeedHudShadeRenderer {
         LightspeedHudModernRenderer.drawSculptedSymbolIcon(canvas, effectiveTitle, value, fraction, iconCx, iconCy + off, 20f * d, shadowTint, d)
         LightspeedHudModernRenderer.drawSculptedSymbolIcon(canvas, effectiveTitle, value, fraction, iconCx, iconCy, 20f * d, spec.tintColor, d)
 
-        // 2. Floating Value Readout Numbers (Right Cluster)
-        val textBaselineY = topY + 24f * d
-        valueStrokePaint.textSize = 15.5f * d
-        valueStrokePaint.strokeWidth = 4.0f * d
-        valueFillPaint.textSize = 15.5f * d
-        val valW = valueFillPaint.measureText(cleanVal)
-        drawElementShadeCloud(
-            canvas = canvas,
-            cx = contentRight - valW * 0.5f,
-            cy = textBaselineY - 5.5f * d,
-            rx = valW * 0.5f + 17f * d,
-            ry = 16.5f * d
-        )
-        canvas.drawText(cleanVal, contentRight, textBaselineY, valueStrokePaint)
-        canvas.drawText(cleanVal, contentRight, textBaselineY, valueFillPaint)
-
-        // 3. Floating Telemetry Sub-Label Letters (Left Cluster)
+        val contentW = (contentRight - contentLeft).coerceAtLeast(40f * d)
         val subTag = when (styleKey) {
             "signature_sonic_shade" -> {
                 val db = if (fraction <= 0.01f) "-INF dB" else String.format(java.util.Locale.US, "%+.1f dB", (fraction - 0.8f) * 35f)
@@ -191,15 +175,41 @@ object LightspeedHudShadeRenderer {
                 if (cleanTitle.isNotBlank() && !cleanTitle.equals("MEDIA TIMELINE", ignoreCase = true)) cleanTitle else "MEDIA TIMELINE"
             }
             "signature_gravity_shade" -> if (hasGauge) {
-                "GYRO AXIS · STEP ${stepIndex.coerceAtLeast(0) + 1}/${totalSteps.coerceAtLeast(1)}"
+                "GYRO · ${stepIndex.coerceAtLeast(0) + 1}/${totalSteps.coerceAtLeast(1)}"
             } else {
-                "GYRO AXIS · ATTITUDE"
+                "GYRO · ATTITUDE"
             }
             else -> "THRUSTER · VELOCITY VECTOR"
         }
+
+        // 2. Floating Value Readout Numbers (Right Cluster) — auto-fit so long labels never clip in portrait
         titleStrokePaint.textSize = 10f * d
         titleStrokePaint.strokeWidth = 3.2f * d
         titleFillPaint.textSize = 10f * d
+        val idealSubW = titleFillPaint.measureText(subTag)
+        val reservedSubW = if (styleKey == "signature_gravity_shade") {
+            idealSubW.coerceAtMost(contentW * 0.34f)
+        } else {
+            (contentW * 0.32f).coerceAtMost(idealSubW)
+        }
+        val maxValW = (contentW - reservedSubW - 10f * d).coerceAtLeast(contentW * 0.56f)
+        val textBaselineY = topY + 24f * d
+        val fittedValSize = LightspeedHudModernRenderer.fitTextSizeToWidth(cleanVal, valueFillPaint, 15.5f * d, 9.5f * d, maxValW)
+        valueStrokePaint.textSize = fittedValSize
+        valueStrokePaint.strokeWidth = (4.0f * (fittedValSize / (15.5f * d))).coerceAtLeast(2.6f * d)
+        val safeVal = LightspeedHudModernRenderer.ellipsizeText(cleanVal, valueFillPaint, maxValW)
+        val valW = valueFillPaint.measureText(safeVal)
+        drawElementShadeCloud(
+            canvas = canvas,
+            cx = contentRight - valW * 0.5f,
+            cy = textBaselineY - 5.5f * d,
+            rx = valW * 0.5f + 17f * d,
+            ry = 16.5f * d
+        )
+        canvas.drawText(safeVal, contentRight, textBaselineY, valueStrokePaint)
+        canvas.drawText(safeVal, contentRight, textBaselineY, valueFillPaint)
+
+        // 3. Floating Telemetry Sub-Label Letters (Left Cluster)
         val maxSubW = (contentRight - valW - contentLeft - 10f * d).coerceAtLeast(36f * d)
         val safeSub = LightspeedHudModernRenderer.ellipsizeText(subTag, titleFillPaint, maxSubW)
         val subW = titleFillPaint.measureText(safeSub)

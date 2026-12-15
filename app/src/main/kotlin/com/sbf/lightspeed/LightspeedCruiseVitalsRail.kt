@@ -462,20 +462,23 @@ internal fun LightspeedCruiseOverlay.drawVitalsTaskSortBar(
         else -> listOf("ram" to "RAM", "swap" to "SWAP") to (if (vitalsRamSortBySwap) "swap" else "ram")
     }
 
-    val pillGap = 4f * dp
-    val pillW = if (options.size >= 3) 48f * dp else 54f * dp
-    val groupW = options.size * pillW + (options.size - 1) * pillGap
-    val groupLeft = right - groupW
+    val pillGap = 3.5f * dp
+    val refreshW = 22f * dp
+    val sysW = 30f * dp
+    val pillW = if (options.size >= 3) 42f * dp else 48f * dp
+    val sortGroupW = options.size * pillW + (options.size - 1) * pillGap
+    val totalRightW = sortGroupW + pillGap + sysW + pillGap + refreshW
+    val groupLeft = right - totalRightW
 
     val countLabel = if (vitalsActiveTabKey == "ram") "$itemCount PROCS" else "$itemCount APPS"
-    val maxSummaryW = (groupLeft - left - 6f * dp).coerceAtLeast(40f * dp)
+    val maxSummaryW = (groupLeft - left - 5f * dp).coerceAtLeast(36f * dp)
     textPaint.textAlign = Paint.Align.LEFT
     textPaint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-    textPaint.textSize = 9.4f * dp
+    textPaint.textSize = 9.0f * dp
     textPaint.color = Color.rgb(34, 211, 238)
     val fm = textPaint.fontMetrics
     canvas.drawText(
-        clipTextToWidth("$countLabel · SORT:", maxSummaryW),
+        clipTextToWidth(countLabel, maxSummaryW),
         left,
         top + height * 0.5f - ((fm.descent + fm.ascent) / 2f),
         textPaint
@@ -498,11 +501,48 @@ internal fun LightspeedCruiseOverlay.drawVitalsTaskSortBar(
 
         textPaint.textAlign = Paint.Align.CENTER
         textPaint.typeface = Typeface.DEFAULT_BOLD
-        textPaint.textSize = 8.4f * dp
+        textPaint.textSize = 8.0f * dp
         textPaint.color = if (isSel) Color.BLACK else Color.WHITE
         val pFm = textPaint.fontMetrics
         canvas.drawText(sLabel, pRect.centerX(), pRect.centerY() - ((pFm.descent + pFm.ascent) / 2f), textPaint)
     }
+
+    // Compact [SYS] system-apps toggle pill directly beside sort pills
+    val sysLeft = groupLeft + sortGroupW + pillGap
+    vitalsSysFilterRect.set(sysLeft, top, sysLeft + sysW, top + height)
+    highlightPaint.style = Paint.Style.FILL
+    highlightPaint.color = if (vitalsShowSystemApps) Color.argb(215, ar, ag, ab) else Color.argb(32, 255, 255, 255)
+    canvas.drawRoundRect(vitalsSysFilterRect, 5f * dp, 5f * dp, highlightPaint)
+    highlightPaint.style = Paint.Style.STROKE
+    highlightPaint.strokeWidth = 0.8f * dp
+    highlightPaint.color = if (vitalsShowSystemApps) accent else Color.argb(65, 255, 255, 255)
+    canvas.drawRoundRect(vitalsSysFilterRect, 5f * dp, 5f * dp, highlightPaint)
+    textPaint.textAlign = Paint.Align.CENTER
+    textPaint.typeface = Typeface.DEFAULT_BOLD
+    textPaint.textSize = 8.0f * dp
+    textPaint.color = if (vitalsShowSystemApps) Color.BLACK else Color.WHITE
+    val sysFm = textPaint.fontMetrics
+    canvas.drawText("SYS", vitalsSysFilterRect.centerX(), vitalsSysFilterRect.centerY() - ((sysFm.descent + sysFm.ascent) / 2f), textPaint)
+
+    // Compact [↻] refresh pill at far right of the sort/filter bar
+    val refreshLeft = vitalsSysFilterRect.right + pillGap
+    vitalsStorageRefreshPillRect.set(refreshLeft, top, refreshLeft + refreshW, top + height)
+    highlightPaint.style = Paint.Style.FILL
+    highlightPaint.color = Color.argb(32, 255, 255, 255)
+    canvas.drawRoundRect(vitalsStorageRefreshPillRect, 5f * dp, 5f * dp, highlightPaint)
+    highlightPaint.style = Paint.Style.STROKE
+    highlightPaint.strokeWidth = 0.8f * dp
+    highlightPaint.color = Color.argb(65, 255, 255, 255)
+    canvas.drawRoundRect(vitalsStorageRefreshPillRect, 5f * dp, 5f * dp, highlightPaint)
+    LightspeedHudVectorIcons.drawVectorRefresh(
+        canvas = canvas,
+        cx = vitalsStorageRefreshPillRect.centerX(),
+        cy = vitalsStorageRefreshPillRect.centerY(),
+        r = 5.2f * dp,
+        color = accent,
+        strokeW = 1.4f * dp
+    )
+    textPaint.textAlign = Paint.Align.LEFT
 }
 
 /**

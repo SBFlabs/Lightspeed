@@ -104,7 +104,22 @@ internal object TopAppCloser {
                     com.sbf.lightspeed.system.display.LightspeedDisplayWellnessResetEngine.onAppClosedFromRecents(context, targetPkg)
                     com.sbf.lightspeed.LightspeedAccessibilityService.instance?.scheduleGeometryResync()
                 } else {
-                    Handler(Looper.getMainLooper()).post(onFallbackHome)
+                    // Fall back to Accessibility Recents dismissal on OEMs where Shizuku removeTask fails
+                    Handler(Looper.getMainLooper()).post {
+                        val svc = com.sbf.lightspeed.LightspeedAccessibilityService.instance
+                        if (svc != null) {
+                            com.sbf.lightspeed.system.display.LightspeedDisplayWellnessResetEngine.onAppClosedFromRecents(context, targetPkg)
+                            RecentsFallbackCloser.closeViaRecentsFallback(
+                                context = context,
+                                service = svc,
+                                targetPkgOverride = targetPkg,
+                                returnBackAfterDismiss = true,
+                                onFailed = { Handler(Looper.getMainLooper()).post(onFallbackHome) }
+                            )
+                        } else {
+                            onFallbackHome()
+                        }
+                    }
                 }
             }
             return
@@ -169,27 +184,135 @@ internal object TopAppCloser {
         return evicted || forceStopped
     }
 
+    private fun extractTaskId(item: Any?): Int? {
+        if (item == null) return null
+        val persistentId = try { item.javaClass.getField("persistentId").getInt(item) } catch (_: Exception) { -1 }
+        if (persistentId > 0) return persistentId
+        val taskId = try { item.javaClass.getField("taskId").getInt(item) } catch (_: Exception) { -1 }
+        return if (taskId > 0) taskId else null
+    }
+
+    private fun tryRemoveTaskIdViaShizuku(taskId: Int, atm: Any?): Boolean {
+        if (taskId <= 0) return false
+        if (atm != null) {
+            try {
+                val removeTask = atm.javaClass.getMethod("removeTask", Int::class.javaPrimitiveType)
+                val res = removeTask.invoke(atm, taskId) as? Boolean
+                Log.i(TAG, "IActivityTaskManager.removeTask($taskId) executed: $res")
+                if (res == true) return true
+            } catch (e: Exception) {
+                Log.d(TAG, "Direct removeTask binder failed for taskId=$taskId", e)
+            }
+        }
+        try {
+            val cliProc = ElevatedTaskCloser.execShizuku("am task remove $taskId 2>/dev/null || am stack remove $taskId 2>/dev/null")
+            val cliCode = cliProc.waitForOrKill(3000L)
+            Log.i(TAG, "CLI task remove($taskId) exit code: $cliCode")
+            if (cliCode == 0) return true
+        } catch (e: Exception) {
+            logSwallowed(TAG, "tryRemoveTaskIdViaShizuku", e)
+        }
+        return false
+    }
+
+    private fun findTaskIdsViaDumpsys(packageName: String): List<Int> {
+        val ids = LinkedHashSet<Int>()
+        try {
+            val proc = ElevatedTaskCloser.execShizuku(
+                "dumpsys activity recents 2>&1 | grep -E 'Recent #[0-9]+|Task\\{|A=' | head -n 80"
+            )
+            val out = proc.readTextOrKill(2500L).orEmpty()
+            val taskIdRegex = Regex("""(?:#|id=|t)(\d+)""")
+            for (line in out.lineSequence()) {
+                if (line.contains(packageName)) {
+                    val m = taskIdRegex.find(line)
+                    val id = m?.groupValues?.get(1)?.toIntOrNull()
+                    if (id != null && id > 0) ids.add(id)
+                }
+            }
+        } catch (e: Exception) {
+            logSwallowed(TAG, "findTaskIdsViaDumpsys:recents", e)
+        }
+        if (ids.isEmpty()) {
+            try {
+                val proc = ElevatedTaskCloser.execShizuku(
+                    "dumpsys activity activities 2>&1 | grep -E -m 1 'topResumedActivity|mResumedActivity'"
+                )
+                val out = proc.readTextOrKill(2000L).orEmpty()
+                for (line in out.lineSequence()) {
+                    val parsed = TaskInspector.parseResumedActivityRecord(line)
+                    if (parsed != null && parsed.first == packageName && (parsed.third ?: -1) > 0) {
+                        ids.add(parsed.third!!)
+                    }
+                }
+            } catch (e: Exception) {
+                logSwallowed(TAG, "findTaskIdsViaDumpsys:activities", e)
+            }
+        }
+        return ids.toList()
+    }
+
     private fun closeSpecificPackageViaShizuku(context: Context, packageName: String): Boolean {
         return try {
             ElevatedTaskCloser.exemptHiddenApis()
             val atm = ElevatedTaskCloser.getActivityTaskManager()
-            var targetTaskId: Int? = null
+            val matchedTaskIds = LinkedHashSet<Int>()
             if (atm != null) {
                 val getRecentTasksMethod = atm.javaClass.methods.firstOrNull { it.name == "getRecentTasks" }
                 if (getRecentTasksMethod != null) {
                     val rawResult = when (getRecentTasksMethod.parameterTypes.size) {
-                        2 -> getRecentTasksMethod.invoke(atm, 12, 0x0002)
-                        3 -> getRecentTasksMethod.invoke(atm, 12, 0x0002, 0)
+                        2 -> getRecentTasksMethod.invoke(atm, 16, 0x0002)
+                        3 -> getRecentTasksMethod.invoke(atm, 16, 0x0002, 0)
+                        4 -> getRecentTasksMethod.invoke(atm, 16, 0x0002, 0, false)
                         else -> null
                     }
                     val recentTasks = rawResult?.let { res ->
                         res.javaClass.getMethod("getList").invoke(res) as? List<*>
                     }.orEmpty()
-                    val matched = recentTasks.firstOrNull { extractTaskPackage(it) == packageName }
-                    targetTaskId = try { matched?.javaClass?.getField("taskId")?.getInt(matched) } catch (_: Exception) { null }
+                    for (task in recentTasks) {
+                        if (extractTaskPackage(task) == packageName) {
+                            extractTaskId(task)?.let { matchedTaskIds.add(it) }
+                        }
+                    }
                 }
             }
-            evictTaskViaShizuku(packageName, targetTaskId, atm)
+            if (matchedTaskIds.isEmpty()) {
+                matchedTaskIds.addAll(findTaskIdsViaDumpsys(packageName))
+            }
+            if (matchedTaskIds.isEmpty()) {
+                return false
+            }
+
+            var anyEvicted = false
+            val remaining = mutableListOf<Int>()
+            for (tid in matchedTaskIds) {
+                if (tryRemoveTaskIdViaShizuku(tid, atm)) {
+                    anyEvicted = true
+                } else {
+                    remaining.add(tid)
+                }
+            }
+
+            // On Samsung One UI & Infinix XOS, removeTask can refuse while the task is actively
+            // focused in the foreground. Move to Home briefly, then retry removeTask so the card
+            // is cleanly removed from Recents.
+            if (!anyEvicted && remaining.isNotEmpty()) {
+                val svc = com.sbf.lightspeed.LightspeedAccessibilityService.instance
+                if (svc != null) {
+                    Handler(Looper.getMainLooper()).post {
+                        try {
+                            svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME)
+                        } catch (_: Exception) {}
+                    }
+                    try { Thread.sleep(150L) } catch (_: InterruptedException) {}
+                    for (tid in remaining) {
+                        if (tryRemoveTaskIdViaShizuku(tid, atm)) {
+                            anyEvicted = true
+                        }
+                    }
+                }
+            }
+            anyEvicted
         } catch (e: Exception) {
             Log.e(TAG, "closeSpecificPackageViaShizuku error", e)
             false

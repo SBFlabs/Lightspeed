@@ -568,11 +568,7 @@ internal fun LightspeedCruiseOverlay.handleVitalsNetworkTabTouch(x: Float, y: Fl
         triggerHardwareHaptic(20, 100)
         closeVitalsTaskManagerModal()
         dismissOverlay()
-        try {
-            context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            })
-        } catch (_: Exception) {}
+        com.sbf.lightspeed.system.LightspeedPermissionIntents.openUsageAccessSettings(context)
         return true
     }
     for ((pkg, rect) in st.appRowInfoRects) {

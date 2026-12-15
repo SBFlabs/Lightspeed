@@ -44,6 +44,22 @@ object LightspeedMasterCutoff {
         return LightspeedPreferences.isMasterFlightArmed(context)
     }
 
+    internal fun toggleShizukuForkWithSavedToken(context: Context, stopServer: Boolean): Boolean {
+        val prefs = context.defaultPrefs()
+        val token = prefs.getString(LightspeedPreferences.KEY_CLOAK_SHIZUKU_TOGGLE_TOKEN, "")?.trim().orEmpty()
+        if (token.isEmpty()) return false
+        val forkMode = prefs.getString(LightspeedPreferences.KEY_CLOAK_SHIZUKU_FORK, "auto") ?: "auto"
+        val toggleWatchdog = prefs.getBoolean(LightspeedPreferences.KEY_CLOAK_SHIZUKU_WATCHDOG_TOGGLE, true)
+        dispatchShizukuForkBroadcasts(
+            context = context,
+            stopServer = stopServer,
+            forkMode = forkMode,
+            toggleWatchdog = toggleWatchdog,
+            authToken = token
+        )
+        return true
+    }
+
     private fun dispatchShizukuForkBroadcasts(
         context: Context,
         stopServer: Boolean,

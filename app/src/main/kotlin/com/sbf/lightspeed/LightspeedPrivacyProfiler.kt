@@ -227,9 +227,7 @@ internal object LightspeedPrivacyProfiler {
                 }
             }
             PrivacySettingsTarget.SPECIAL_ACCESS -> {
-                Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
+                com.sbf.lightspeed.system.LightspeedPermissionIntents.buildUsageAccessIntents(packageName).first()
             }
             PrivacySettingsTarget.APP_INFO -> {
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri).apply {
@@ -240,6 +238,9 @@ internal object LightspeedPrivacyProfiler {
     }
 
     fun openSettingsForCheck(context: Context, packageName: String, target: PrivacySettingsTarget) {
+        if (target == PrivacySettingsTarget.SPECIAL_ACCESS) {
+            if (com.sbf.lightspeed.system.LightspeedPermissionIntents.openUsageAccessSettings(context, packageName)) return
+        }
         val primary = buildSettingsIntent(packageName, target)
         try {
             context.startActivity(primary)

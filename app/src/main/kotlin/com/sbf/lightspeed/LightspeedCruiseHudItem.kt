@@ -477,6 +477,8 @@ object CategoryHudManager {
                 val scope = LightspeedCruiseHudPods.getTimeScope(context, sourceCategoryId, oldSlotIndex)
                 LightspeedCruiseHudPods.setTimeSpan(context, targetCategoryId, span, newSlotIndex)
                 LightspeedCruiseHudPods.setTimeScope(context, targetCategoryId, scope, newSlotIndex)
+                val deviceFilter = LightspeedCruiseHudPods.getScreenTimeDeviceFilter(context, sourceCategoryId, oldSlotIndex)
+                LightspeedCruiseHudPods.setScreenTimeDeviceFilter(context, targetCategoryId, newSlotIndex, deviceFilter)
             }
             LightspeedCruiseHudPods.MODE_LS_PRIVACY -> {
                 val view = LightspeedCruiseHudPods.getPrivacyView(context, sourceCategoryId, oldSlotIndex)

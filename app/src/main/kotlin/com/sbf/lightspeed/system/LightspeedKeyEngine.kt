@@ -14,6 +14,7 @@ object LightspeedKeyEngine {
 
     const val LONG_PRESS_TIMEOUT_MS = 400L
     const val SEQUENCE_TIMEOUT_MS = 300L
+    const val TOTAL_CLEAN_BUFFER_MS = 150L
     const val ACCESSIBILITY_SHORTCUT_TIMEOUT_MS = 1500L
 
     // Forwarding for HUD navigation state
@@ -78,7 +79,9 @@ object LightspeedKeyEngine {
         if (event.action == KeyEvent.ACTION_DOWN) {
             val keyCode = event.keyCode
             if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_POWER) {
-                LightspeedVolumeKeyEngine.stopAutoRepeat()
+                if (event.repeatCount == 0) {
+                    LightspeedVolumeKeyEngine.stopAutoRepeat()
+                }
                 if (com.sbf.lightspeed.system.bot.LightspeedBotEngine.cancelAllAutomationAndRecording(context)) {
                     return true
                 }

@@ -30,11 +30,24 @@ internal fun LightspeedCruiseOverlay.drawScreenTimeInfoBubble(canvas: Canvas) {
         color = Color.WHITE
     }
     val wkFull = LightspeedCruiseHudPods.weekCycleFullLabel(LightspeedCruiseHudPods.getWeekCycleMode(context))
-    val paragraphs = listOf(
-        "• DAY: Today from 00:00 to now",
-        "• WK / MO / YR: Rolling 7 / 30 / 365 days window",
+    val cal = java.util.Calendar.getInstance()
+    val stStore = com.sbf.lightspeed.system.LightspeedUsageWindows.store(context)
+    val recordedDays = stStore.dayCount()
+    val spanToken = screenTimeInfoSpanToken
+    val requiredDays = com.sbf.lightspeed.system.ScreenTimeSpanModel.requiredDays(
+        spanToken, cal.get(java.util.Calendar.DAY_OF_MONTH), cal.get(java.util.Calendar.DAY_OF_YEAR)
+    )
+    val sinceKey = stStore.earliestDateKey()
+    val sinceText = if (sinceKey != null) lsString(R.string.hud_st_info_since, sinceKey) else ""
+    val paragraphs = mutableListOf(
+        lsString(R.string.hud_st_info_day),
+        lsString(R.string.hud_st_info_span),
+        lsString(R.string.hud_st_info_fix_roll),
         lsString(R.string.hud_st_info_wk_mode, wkFull)
     )
+    if (recordedDays < requiredDays) {
+        paragraphs.add(lsString(R.string.hud_st_info_recorded, recordedDays, requiredDays, sinceText))
+    }
     val wrappedLines = ArrayList<String>()
     for (p in paragraphs) {
         wrappedLines.addAll(wrapHudBubbleLines(p, bodyPaint, maxW))
@@ -101,7 +114,7 @@ internal fun LightspeedCruiseOverlay.drawScreenTimeInfoBubble(canvas: Canvas) {
     canvas.drawText("✦ Tap anywhere to dismiss", bounds.left + padX, bounds.bottom - 7f * dp, bodyPaint)
 }
 
-private fun wrapHudBubbleLines(text: String, paint: Paint, maxW: Float): List<String> {
+internal fun wrapHudBubbleLines(text: String, paint: Paint, maxW: Float): List<String> {
     val out = ArrayList<String>()
     var cur = StringBuilder()
     for (word in text.split(' ')) {

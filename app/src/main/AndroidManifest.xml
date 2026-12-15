@@ -6,6 +6,7 @@
     <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" />
     <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -47,7 +48,7 @@
             android:excludeFromRecents="true"
             android:autoRemoveFromRecents="true"
             android:configChanges="density|fontScale|uiMode|orientation|screenSize|screenLayout|smallestScreenSize"
-            android:theme="@style/Theme.Lightspeed.Floating">
+            android:theme="@style/Theme.Lightspeed.CentralCommand">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -138,7 +139,7 @@
             android:showWhenLocked="true"
             android:turnScreenOn="true"
             android:configChanges="density|fontScale|uiMode|orientation|screenSize|screenLayout|smallestScreenSize"
-            android:theme="@style/Theme.Lightspeed.Floating" />
+            android:theme="@style/Theme.Lightspeed.CentralCommand" />
 
         
 

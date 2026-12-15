@@ -225,38 +225,68 @@ fun SliderCalibrationFlyoutDialog(
 
     val scrimContext = LocalContext.current
     val activeDensity = LocalDensity.current
-    Dialog(
+    val activeSnapshotForDialog = LocalDeckTheme.current
+    val blurModeForDialog by BackdropBlurModeManager.modeFlow.collectAsState()
+    val wm = remember(scrimContext) {
+        scrimContext.getSystemService(android.view.WindowManager::class.java)
+    }
+    val useBoundedNativeDialog = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+        BackdropBlurModeManager.shouldUseNativeBlur(wm, blurModeForDialog) &&
+        activeSnapshotForDialog.windowBlurRadiusPx > 0
+    val cardWPx = remember(scrimContext, scrimContext.resources.configuration.orientation) {
+        val (availW, _) = BackdropBlurModeManager.computeUsableScreenBoundsPx(wm, scrimContext.resources)
+        val maxW = (350f * activeDensity.density).toInt().coerceAtLeast(1)
+        (availW * 0.80f).toInt().coerceIn(1, maxW)
+    }
+    val cornerPx = with(activeDensity) { activeSnapshotForDialog.cornerRadiusDp.dp.toPx() }
+    DeckWindowDialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        onConfigureWindow = { win ->
+            BackdropBlurModeManager.applyBoundedDeckDialogWindow(
+                window = win,
+                useBoundedNative = useBoundedNativeDialog,
+                widthPx = cardWPx,
+                heightPx = android.view.WindowManager.LayoutParams.WRAP_CONTENT,
+                blurRadiusPx = activeSnapshotForDialog.windowBlurRadiusPx,
+                cornerRadiusPx = cornerPx,
+                dimAmount = activeSnapshotForDialog.dimAmount
+            )
+        }
     ) {
         CompositionLocalProvider(LocalDensity provides activeDensity) {
         val activeSnapshot = LocalDeckTheme.current
-        val dialogWindow = (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
-        androidx.compose.runtime.SideEffect {
-            dialogWindow?.setLayout(
-                android.view.WindowManager.LayoutParams.MATCH_PARENT,
-                android.view.WindowManager.LayoutParams.MATCH_PARENT
-            )
-            dialogWindow?.setDimAmount(activeSnapshot.dimAmount)
-        }
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
+        val dialogWindow = LocalDeckDialogWindow.current
+            ?: (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+        LaunchedEffect(
+            dialogWindow,
+            useBoundedNativeDialog,
+            cardWPx,
+            activeSnapshot.windowBlurRadiusPx,
+            cornerPx,
+            activeSnapshot.dimAmount
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .overlayScrimDismiss(
-                        context = scrimContext,
-                        onTapOutside = onDismiss
-                    )
+            val win = dialogWindow ?: return@LaunchedEffect
+            BackdropBlurModeManager.applyBoundedDeckDialogWindow(
+                window = win,
+                useBoundedNative = useBoundedNativeDialog,
+                widthPx = cardWPx,
+                heightPx = android.view.WindowManager.LayoutParams.WRAP_CONTENT,
+                blurRadiusPx = activeSnapshot.windowBlurRadiusPx,
+                cornerRadiusPx = cornerPx,
+                dimAmount = activeSnapshot.dimAmount
             )
+        }
+        val calibrationCard: @Composable () -> Unit = {
         DeckGlassCardSurface(
-            modifier = Modifier
-                .fillMaxWidth(0.80f)
-                .widthIn(max = 350.dp)
-                .wrapContentHeight()
-                .blockScrimPassthrough(),
+            modifier = (if (useBoundedNativeDialog) {
+                Modifier.fillMaxWidth().wrapContentHeight()
+            } else {
+                Modifier
+                    .fillMaxWidth(0.80f)
+                    .widthIn(max = 350.dp)
+                    .wrapContentHeight()
+            }).blockScrimPassthrough(),
             snapshotOverride = activeSnapshot,
             isFlyout = true
         ) {
@@ -679,6 +709,24 @@ fun SliderCalibrationFlyoutDialog(
                 }
             }
         }
+        }
+        if (useBoundedNativeDialog) {
+            calibrationCard()
+        } else {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .overlayScrimDismiss(
+                            context = scrimContext,
+                            onTapOutside = onDismiss
+                        )
+                )
+                calibrationCard()
+            }
         }
         }
     }

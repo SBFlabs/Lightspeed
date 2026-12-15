@@ -82,6 +82,7 @@ class LightspeedAccessibilityService : AccessibilityService() {
 
     // Floating Media Scrubber Overlay
     internal var mediaScrubberOverlayView: LightspeedMediaScrubberOverlay? = null
+    internal var mediaScrubberDialog: android.app.Dialog? = null
 
     // Hardware Orientation Anchor
     internal var orientationAnchorView: View? = null
@@ -92,6 +93,10 @@ class LightspeedAccessibilityService : AccessibilityService() {
             if (com.sbf.lightspeed.system.sonic.SonicVoiceIsolationEngine.isEnabled) {
                 com.sbf.lightspeed.system.sonic.SonicVoiceIsolationEngine.ensureBound(applicationContext)
             }
+            java.util.concurrent.Executors.newSingleThreadExecutor().execute {
+                com.sbf.lightspeed.system.LightspeedWifiBandEngine.reapplyIfLocked(applicationContext)
+            }
+            LightspeedCruiseOverlay.instance?.postInvalidate()
         } catch (_: Exception) {}
     }
 
@@ -359,11 +364,16 @@ class LightspeedAccessibilityService : AccessibilityService() {
             }
         } else if (event?.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
             val parcelable = event.parcelableData
-            if (parcelable !is android.app.Notification) {
+            val pkg = event.packageName?.toString() ?: "android"
+            if (parcelable is android.app.Notification) {
+                if (LightspeedNotificationListener.instance == null) {
+                    LightspeedNotificationListener.recordNotificationFromAccessibility(pkg, parcelable, this)
+                    LightspeedNotificationListener.requestRebindIfNeeded(this)
+                }
+            } else {
                 val toastText = event.text?.joinToString(" ") { it.toString() }?.trim().orEmpty()
-                val pkg = event.packageName?.toString() ?: "android"
                 if (toastText.isNotEmpty()) {
-                    LightspeedNotificationListener.recordAlert("TOAST", pkg, toastText, this)
+                    LightspeedNotificationListener.recordAlert("TOAST", pkg, toastText, this, fullText = toastText)
                 }
             }
         }
@@ -374,6 +384,7 @@ class LightspeedAccessibilityService : AccessibilityService() {
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
+        LightspeedNotificationListener.flushAlertsSync(this)
         teardown()
         return super.onUnbind(intent)
     }
@@ -384,6 +395,7 @@ class LightspeedAccessibilityService : AccessibilityService() {
     ).filter { it.isAttachedToWindow && it.visibility == View.VISIBLE }
 
     override fun onDestroy() {
+        LightspeedNotificationListener.flushAlertsSync(this)
         super.onDestroy()
         try {
             val enabledServices = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""

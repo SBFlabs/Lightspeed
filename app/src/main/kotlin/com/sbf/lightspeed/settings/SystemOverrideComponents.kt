@@ -183,7 +183,7 @@ fun SystemOverrideDeckContents(
                 .clickable {
                     val next = !accOnly
                     accOnly = next
-                    if (next) ShizukuGate.chooseAccessibilityOnly() else ShizukuGate.chooseFull()
+                    if (next) ShizukuGate.chooseAccessibilityOnly(explicitOverride = true) else ShizukuGate.chooseFull()
                     permissionRemoved = checkShizukuPermissionRemoved(next)
                     isShizukuActive = ElevatedTaskCloser.isShizukuActive
                 },
@@ -214,7 +214,7 @@ fun SystemOverrideDeckContents(
                 checked = accOnly,
                 onCheckedChange = { checked ->
                     accOnly = checked
-                    if (checked) ShizukuGate.chooseAccessibilityOnly() else ShizukuGate.chooseFull()
+                    if (checked) ShizukuGate.chooseAccessibilityOnly(explicitOverride = true) else ShizukuGate.chooseFull()
                     permissionRemoved = checkShizukuPermissionRemoved(checked)
                     isShizukuActive = ElevatedTaskCloser.isShizukuActive
                 },
@@ -357,6 +357,25 @@ fun SystemOverrideDeckContents(
                 SystemOverrideLockscreenSection(prefs = prefs)
             }
         }
+
+        HorizontalDivider(color = lsColors.textPrimary.copy(alpha = 0.08f), thickness = 0.8.dp)
+
+        // (4) Direct Wi-Fi Band Lock [NIGHTLY] (Shizuku Coex Channel Guard)
+        if (com.sbf.lightspeed.system.NightlyFeatures.isWifiBandLockEnabled) {
+            SystemOverrideWifiBandCard(
+                context = context,
+                prefs = prefs,
+                isShizukuActive = isShizukuActive,
+                scope = scope
+            )
+        }
+
+        // (5) Direct Developer & Debugging Quick Toggles (Graduated to Stable in v1.6.1)
+        SystemOverrideDevDebugCard(
+            context = context,
+            isShizukuActive = isShizukuActive,
+            scope = scope
+        )
     }
 }
 

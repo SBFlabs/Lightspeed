@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -82,7 +83,12 @@ fun ConsciousAirlockAppPickerDialog(
     prioritizeGames: Boolean = false,
     loaderStyle: AppPickerLoaderStyle = AppPickerLoaderStyle.AIRLOCK_SEAL,
     onSelectionChanged: ((Set<String>) -> Unit)? = null,
-    headerContent: (@Composable () -> Unit)? = null
+    headerContent: (@Composable () -> Unit)? = null,
+    aboveListContent: (@Composable () -> Unit)? = null,
+    listHeight: Dp = 292.dp,
+    selectedPackagesOverride: Set<String>? = null,
+    onTogglePackageOverride: ((String, Boolean) -> Unit)? = null,
+    extraPackages: Set<String> = emptySet()
 ) {
     DeckDialog(onDismissRequest = onDismissRequest, scrollable = false) {
         ConsciousAirlockAppPickerContent(
@@ -110,9 +116,17 @@ fun ConsciousAirlockAppPickerContent(
     prioritizeGames: Boolean = false,
     loaderStyle: AppPickerLoaderStyle = AppPickerLoaderStyle.AIRLOCK_SEAL,
     onSelectionChanged: ((Set<String>) -> Unit)? = null,
-    headerContent: (@Composable () -> Unit)? = null
+    headerContent: (@Composable () -> Unit)? = null,
+    aboveListContent: (@Composable () -> Unit)? = null,
+    listHeight: Dp? = null,
+    selectedPackagesOverride: Set<String>? = null,
+    onTogglePackageOverride: ((String, Boolean) -> Unit)? = null,
+    extraPackages: Set<String> = emptySet()
 ) {
     val lsColors = LightspeedStyle.colors
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    val effectiveListHeight = listHeight ?: (config.screenHeightDp * 0.50f).dp.coerceIn(220.dp, 460.dp)
+    val isLandscapeCompactRail = config.screenHeightDp < 540
     val view = LocalView.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusRequester = remember { FocusRequester() }
@@ -123,8 +137,23 @@ fun ConsciousAirlockAppPickerContent(
         dialogWindow?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
     }
 
-    var selectedApps by remember(prefKey) {
-        mutableStateOf(prefs.getStringSet(prefKey, emptySet<String>()) ?: emptySet<String>())
+    var selectedApps by remember(prefKey, selectedPackagesOverride) {
+        mutableStateOf(
+            selectedPackagesOverride
+                ?: (prefs.getStringSet(prefKey, emptySet<String>()) ?: emptySet<String>())
+        )
+    }
+    val activeSelectedApps = selectedPackagesOverride ?: selectedApps
+    fun togglePackage(pkg: String) {
+        val wasSelected = activeSelectedApps.contains(pkg)
+        if (onTogglePackageOverride != null) {
+            onTogglePackageOverride(pkg, !wasSelected)
+        } else {
+            val next = if (wasSelected) activeSelectedApps - pkg else activeSelectedApps + pkg
+            selectedApps = next
+            prefs.edit().putStringSet(prefKey, next).apply()
+            onSelectionChanged?.invoke(next)
+        }
     }
     // Always locked / collapsed at startup of the popup
     var isSelectedAccordionExpanded by remember { mutableStateOf(false) }
@@ -155,15 +184,29 @@ fun ConsciousAirlockAppPickerContent(
         isLoading = false
     }
 
-    val selectedEntries = remember(appsList, selectedApps) {
-        appsList.filter { it.packageName in selectedApps }
+    val mergedAppsList = remember(appsList, extraPackages) {
+        if (extraPackages.isEmpty()) {
+            appsList
+        } else {
+            val existingPkgs = appsList.mapTo(HashSet()) { it.packageName }
+            val extras = extraPackages.filterNot { it in existingPkgs }.map { pkg ->
+                val pretty = pkg.substringAfterLast('.').replaceFirstChar { it.uppercase() }
+                InstalledAppEntry(pkg, pretty, false)
+            }
+            if (extras.isEmpty()) appsList
+            else (appsList + extras).sortedBy { it.label.trim().lowercase() }
+        }
     }
 
-    val filteredApps = remember(appsList, searchQuery) {
-        if (searchQuery.isBlank()) appsList
+    val selectedEntries = remember(mergedAppsList, activeSelectedApps) {
+        mergedAppsList.filter { it.packageName in activeSelectedApps }
+    }
+
+    val filteredApps = remember(mergedAppsList, searchQuery) {
+        if (searchQuery.isBlank()) mergedAppsList
         else {
             val q = searchQuery.trim().lowercase()
-            appsList.filter { it.label.lowercase().contains(q) || it.packageName.lowercase().contains(q) }
+            mergedAppsList.filter { it.label.lowercase().contains(q) || it.packageName.lowercase().contains(q) }
         }
     }
 
@@ -192,7 +235,7 @@ fun ConsciousAirlockAppPickerContent(
             ) {
                 Column {
                     Text(title, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = lsColors.textPrimary)
-                    Text(subtitleTemplate(selectedApps.size), fontSize = 10.sp, color = lsColors.textSecondary)
+                    Text(subtitleTemplate(activeSelectedApps.size), fontSize = 10.sp, color = lsColors.textSecondary)
                 }
             }
 
@@ -312,10 +355,7 @@ fun ConsciousAirlockAppPickerContent(
                                         isSelected = true,
                                         onToggle = {
                                             LightspeedHapticEngine.tick(context)
-                                            val next = selectedApps - app.packageName
-                                            selectedApps = next
-                                            prefs.edit().putStringSet(prefKey, next).apply()
-                                            onSelectionChanged?.invoke(next)
+                                            togglePackage(app.packageName)
                                         }
                                     )
                                 }
@@ -326,31 +366,36 @@ fun ConsciousAirlockAppPickerContent(
 
                 // Main A-Z Application List + Lightspeed A-Z Index Fast-Scroll Bar
                 val showFastScroller = searchQuery.isBlank() && filteredApps.size > 6
+                val headerItemOffset = if (aboveListContent != null) 1 else 0
+                val railWidthDp = if (isLandscapeCompactRail) 34.dp else 20.dp
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(265.dp)
+                        .weight(1f, fill = false)
+                        .heightIn(max = effectiveListHeight)
                 ) {
                     LazyColumn(
                         state = listState,
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalEdgeFade(listState)
-                            .padding(end = if (showFastScroller) 22.dp else 0.dp),
+                            .padding(end = if (showFastScroller) railWidthDp + 2.dp else 0.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
+                        if (aboveListContent != null) {
+                            item(key = "above_list_content") {
+                                aboveListContent.invoke()
+                            }
+                        }
                         items(filteredApps, key = { it.packageName }) { app ->
-                            val isSelected = selectedApps.contains(app.packageName)
+                            val isSelected = activeSelectedApps.contains(app.packageName)
                             AirlockAppRow(
                                 context = context,
                                 app = app,
                                 isSelected = isSelected,
                                 onToggle = {
                                     LightspeedHapticEngine.tick(context)
-                                    val next = if (isSelected) selectedApps - app.packageName else selectedApps + app.packageName
-                                    selectedApps = next
-                                    prefs.edit().putStringSet(prefKey, next).apply()
-                                    onSelectionChanged?.invoke(next)
+                                    togglePackage(app.packageName)
                                 }
                             )
                         }
@@ -363,7 +408,7 @@ fun ConsciousAirlockAppPickerContent(
                             onScrubToIndex = { targetIdx, letter ->
                                 activeFastScrollLetter = letter
                                 coroutineScope.launch {
-                                    listState.scrollToItem(targetIdx)
+                                    listState.scrollToItem(targetIdx + headerItemOffset)
                                 }
                             },
                             onScrubEnd = {
@@ -375,7 +420,7 @@ fun ConsciousAirlockAppPickerContent(
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
                                 .fillMaxHeight()
-                                .width(20.dp)
+                                .width(railWidthDp)
                         )
                     }
 
@@ -421,9 +466,15 @@ private fun AirlockAlphabetFastScroller(
     modifier: Modifier = Modifier
 ) {
     val lsColors = LightspeedStyle.colors
+    val density = LocalDensity.current
     var barHeightPx by remember { mutableFloatStateOf(1f) }
+    var barWidthPx by remember { mutableFloatStateOf(1f) }
     var isDragging by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
+    val twoColThresholdPx = with(density) { 250.dp.toPx() }
+    val useTwoColumns = barHeightPx > 1f && barHeightPx < twoColThresholdPx
+    val leftAlphabet = remember { FULL_ALPHABET_INDEX.subList(0, 14) }
+    val rightAlphabet = remember { FULL_ALPHABET_INDEX.subList(14, FULL_ALPHABET_INDEX.size) }
 
     val lettersAlpha by animateFloatAsState(
         targetValue = if (isDragging) 0f else 1f,
@@ -452,19 +503,28 @@ private fun AirlockAlphabetFastScroller(
 
     Box(
         modifier = modifier
-            .onSizeChanged { barHeightPx = it.height.toFloat().coerceAtLeast(1f) }
-            .pointerInput(letterIndexMap, totalItemCount) {
+            .onSizeChanged {
+                barHeightPx = it.height.toFloat().coerceAtLeast(1f)
+                barWidthPx = it.width.toFloat().coerceAtLeast(1f)
+            }
+            .pointerInput(letterIndexMap, totalItemCount, useTwoColumns) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
                     isDragging = true
                     var lastLetter: Char? = null
 
-                    fun processY(y: Float) {
+                    fun processPos(x: Float, y: Float) {
                         val frac = (y / barHeightPx).coerceIn(0f, 1f)
                         dragFraction = frac
-                        val idx = (frac * FULL_ALPHABET_INDEX.size).toInt().coerceIn(0, FULL_ALPHABET_INDEX.lastIndex)
-                        val letter = FULL_ALPHABET_INDEX[idx]
+                        val letter = if (useTwoColumns) {
+                            val col = if (x < barWidthPx * 0.5f) leftAlphabet else rightAlphabet
+                            val idx = (frac * col.size).toInt().coerceIn(0, col.lastIndex)
+                            col[idx]
+                        } else {
+                            val idx = (frac * FULL_ALPHABET_INDEX.size).toInt().coerceIn(0, FULL_ALPHABET_INDEX.lastIndex)
+                            FULL_ALPHABET_INDEX[idx]
+                        }
                         if (letter != lastLetter) {
                             lastLetter = letter
                             onTick()
@@ -473,13 +533,13 @@ private fun AirlockAlphabetFastScroller(
                         }
                     }
 
-                    processY(down.position.y)
+                    processPos(down.position.x, down.position.y)
                     do {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull() ?: break
                         if (change.pressed) {
                             change.consume()
-                            processY(change.position.y)
+                            processPos(change.position.x, change.position.y)
                         }
                     } while (event.changes.any { it.pressed })
 
@@ -490,27 +550,62 @@ private fun AirlockAlphabetFastScroller(
         contentAlignment = Alignment.Center
     ) {
         if (lettersAlpha > 0.01f) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .alpha(lettersAlpha)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(lsColors.dialogSurface.copy(alpha = 0.35f))
-                    .padding(vertical = 2.dp),
-                verticalArrangement = Arrangement.SpaceEvenly,
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                COMPACT_DISPLAY_ALPHABET.forEach { ch ->
-                    val hasApps = letterIndexMap.containsKey(ch)
-                    Text(
-                        text = ch.toString(),
-                        color = if (hasApps) lsColors.accent.copy(alpha = 0.9f) else lsColors.textDisabled.copy(alpha = 0.38f),
-                        fontSize = 7.5.sp,
-                        lineHeight = 8.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = if (hasApps) FontWeight.Bold else FontWeight.Normal,
-                        textAlign = TextAlign.Center
-                    )
+            if (useTwoColumns) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .alpha(lettersAlpha)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(lsColors.dialogSurface.copy(alpha = 0.35f))
+                        .padding(vertical = 2.dp, horizontal = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    listOf(leftAlphabet, rightAlphabet).forEach { colLetters ->
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                            verticalArrangement = Arrangement.SpaceEvenly,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            colLetters.forEach { ch ->
+                                val hasApps = letterIndexMap.containsKey(ch)
+                                Text(
+                                    text = ch.toString(),
+                                    color = if (hasApps) lsColors.accent.copy(alpha = 0.9f) else lsColors.textDisabled.copy(alpha = 0.38f),
+                                    fontSize = 7.sp,
+                                    lineHeight = 7.5.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = if (hasApps) FontWeight.Bold else FontWeight.Normal,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .alpha(lettersAlpha)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(lsColors.dialogSurface.copy(alpha = 0.35f))
+                        .padding(vertical = 2.dp),
+                    verticalArrangement = Arrangement.SpaceEvenly,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    FULL_ALPHABET_INDEX.forEach { ch ->
+                        val hasApps = letterIndexMap.containsKey(ch)
+                        Text(
+                            text = ch.toString(),
+                            color = if (hasApps) lsColors.accent.copy(alpha = 0.9f) else lsColors.textDisabled.copy(alpha = 0.38f),
+                            fontSize = 7.sp,
+                            lineHeight = 7.5.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = if (hasApps) FontWeight.Bold else FontWeight.Normal,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
             }
         }

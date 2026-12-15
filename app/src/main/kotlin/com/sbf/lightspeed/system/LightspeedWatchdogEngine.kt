@@ -277,15 +277,10 @@ object LightspeedWatchdogEngine {
     }
 
     fun openAccessibilitySettings(context: Context) {
-        try {
-            if (android.os.Build.VERSION.SDK_INT >= 33) {
-                android.widget.Toast.makeText(context, com.sbf.lightspeed.R.string.restricted_settings_hint, android.widget.Toast.LENGTH_LONG).show()
-            }
-            val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
-        } catch (e: Exception) { logSwallowed(TAG, "openAccessibilitySettings:127", e) }
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            android.widget.Toast.makeText(context, com.sbf.lightspeed.R.string.restricted_settings_hint, android.widget.Toast.LENGTH_LONG).show()
+        }
+        LightspeedPermissionIntents.openAccessibilitySettings(context)
     }
 
     /**
@@ -319,12 +314,7 @@ object LightspeedWatchdogEngine {
 
         if (!ElevatedTaskCloser.isShizukuActive) {
             // Graceful fallback to system accessibility settings
-            try {
-                val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                }
-                context.startActivity(intent)
-            } catch (e: Exception) { logSwallowed(TAG, "toggleAccessibilityService:166", e) }
+            LightspeedPermissionIntents.openAccessibilitySettings(context, componentId)
             return false
         }
 
@@ -560,20 +550,7 @@ object LightspeedWatchdogEngine {
      */
     fun requestIgnoreBatteryOptimization(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            try {
-                val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                    data = Uri.parse("package:${context.packageName}")
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                }
-                context.startActivity(intent)
-            } catch (_: Exception) {
-                try {
-                    val fallback = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                    }
-                    context.startActivity(fallback)
-                } catch (e: Exception) { logSwallowed(TAG, "requestIgnoreBatteryOptimization:446", e) }
-            }
+            LightspeedPermissionIntents.openIgnoreBatteryOptimizationSettings(context)
         }
     }
 

@@ -98,19 +98,14 @@ object LightspeedOrientationEngine {
         val now = android.os.SystemClock.uptimeMillis()
         if (now - lastPermissionPromptTime < 3000L) return
         lastPermissionPromptTime = now
-        try {
-            val intent = android.content.Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS).apply {
-                data = Uri.parse("package:${context.packageName}")
-                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
+        if (LightspeedPermissionIntents.openWriteSettings(context)) {
             android.widget.Toast.makeText(
                 context,
                 "Lightspeed requires 'Modify system settings' permission to control screen rotation",
                 android.widget.Toast.LENGTH_LONG
             ).show()
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to launch ACTION_MANAGE_WRITE_SETTINGS", e)
+        } else {
+            Log.e(TAG, "Failed to launch ACTION_MANAGE_WRITE_SETTINGS")
         }
     }
 

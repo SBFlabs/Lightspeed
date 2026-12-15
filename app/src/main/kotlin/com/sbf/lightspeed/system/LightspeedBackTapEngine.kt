@@ -30,34 +30,55 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.abs
-import kotlin.math.sqrt
+import com.sbf.lightspeed.BuildConfig
+
+/**
+ * Pure-Kotlin signal-gating and scope policy for [LightspeedBackTapEngine].
+ * Kept outside [LightspeedBackTapEngine] so JVM unit tests do not initialize Android's Looper.
+ */
+internal object BackTapPolicy {
+    const val MIN_TAP_SPACING_MS = 90L // shortest valid gap between two taps of one sequence
+    const val TOUCH_KEY_SUPPRESS_WINDOW_MS = 150L
+    const val DOUBLE_TAP_MAX_WINDOW_MS = 450L
+    const val TRIPLE_TAP_MAX_WINDOW_MS = 700L
+    const val TAP_DISAMBIGUATION_DELAY_MS = 250L
+
+    fun shouldMonitorForScope(
+        scope: String,
+        isScreenOn: Boolean,
+        isBatteryLowOrPowerSave: Boolean
+    ): Boolean = when (scope) {
+        "screen_on" -> isScreenOn
+        "screen_off" -> !isScreenOn && !isBatteryLowOrPowerSave
+        "always" -> isScreenOn || !isBatteryLowOrPowerSave
+        else -> isScreenOn
+    }
+}
 
 /**
  * Back Tap (Hull Tap) Engine for Lightspeed.
  *
  * Utilizes Sensor.TYPE_LINEAR_ACCELERATION (with Z-axis dominance + quiet-valley pulse-shape gating),
  * optional screen-on gyroscope rotation rejection, and brief touch/key suppression to detect crisp
- * Double Tap (150-450ms) and Triple Tap (<= 700ms) impulses while minimizing false triggers.
+ * Double Tap (90-450ms) and Triple Tap (<= 700ms) impulses while minimizing false triggers.
  */
 object LightspeedBackTapEngine : SensorEventListener {
     private const val TAG = "LightspeedBackTap"
-    const val DEFAULT_THRESHOLD = 9.0f // m/s^2 peak threshold default
-    private const val MIN_INTER_TAP_MS = 120L // debounces physical ringing of single tap
-    private const val MAX_IMPULSE_WIDTH_MS = 95L // rejects sustained jolts/bumps that fail to decay
-    private const val Z_DOMINANCE_RATIO = 1.55f
-    private const val GYRO_SUPPRESS_RAD_S = 2.2f
-    private const val GYRO_ABORT_RAD_S = 3.5f
-    private const val GYRO_SUPPRESS_WINDOW_MS = 160L
-    private const val TOUCH_KEY_SUPPRESS_WINDOW_MS = 150L
-    private const val DOUBLE_TAP_MAX_WINDOW_MS = 450L
-    private const val TRIPLE_TAP_MAX_WINDOW_MS = 700L
-    private const val TAP_DISAMBIGUATION_DELAY_MS = 250L
+    const val DEFAULT_THRESHOLD = 5.5f // effective peak (m/s^2) on the high-passed Z signal when quiet
+    const val MIN_THRESHOLD = 3.0f
+    const val MAX_THRESHOLD = 18.0f
+    const val CALIBRATION_TAPS = 5
+    private const val CALIBRATION_CAPTURE_THRESHOLD = 2.0f
+    private const val TOUCH_KEY_SUPPRESS_WINDOW_MS = BackTapPolicy.TOUCH_KEY_SUPPRESS_WINDOW_MS
+    private const val DOUBLE_TAP_MAX_WINDOW_MS = BackTapPolicy.DOUBLE_TAP_MAX_WINDOW_MS
+    private const val TRIPLE_TAP_MAX_WINDOW_MS = BackTapPolicy.TRIPLE_TAP_MAX_WINDOW_MS
+    private const val TAP_DISAMBIGUATION_DELAY_MS = BackTapPolicy.TAP_DISAMBIGUATION_DELAY_MS
 
     private var engineScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var appContext: Context? = null
     private var sensorManager: SensorManager? = null
     private var linearAccelSensor: Sensor? = null
+    private var rawAccelSensor: Sensor? = null
     private var gyroSensor: Sensor? = null
     private var powerManager: PowerManager? = null
     private var wakeLock: PowerManager.WakeLock? = null
@@ -68,8 +89,10 @@ object LightspeedBackTapEngine : SensorEventListener {
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private var isSensorRegistered = false
+    private var isRawAccelRegistered = false
     private var isGyroRegistered = false
     private var isLiveSamplingActive = false
+    @Volatile private var isTraceRecording = false
     private var isScreenOn = true
     private var isBatteryLowOrPowerSave = false
     private var currentBatteryLevel = 100
@@ -88,22 +111,85 @@ object LightspeedBackTapEngine : SensorEventListener {
             return sm?.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION) != null
         }
 
-    fun isSupported(context: Context): Boolean {
-        if (appContext == null) {
-            appContext = context.applicationContext
-            sensorManager = appContext?.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
-            linearAccelSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
-            gyroSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
+    private fun ensureSensorsInitialized(context: Context) {
+        val ctx = appContext ?: context.applicationContext.also { appContext = it }
+        val sm = sensorManager ?: (ctx.getSystemService(Context.SENSOR_SERVICE) as? SensorManager)?.also { sensorManager = it }
+        if (sm != null) {
+            if (linearAccelSensor == null) {
+                linearAccelSensor = sm.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
+            }
+            if (rawAccelSensor == null) {
+                rawAccelSensor = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+                    ?: sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER_UNCALIBRATED)
+            }
+            if (gyroSensor == null) {
+                gyroSensor = sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
+            }
         }
+    }
+
+    fun isSupported(context: Context): Boolean {
+        ensureSensorsInitialized(context)
         return isSupported
     }
 
     private val tapTimestamps = mutableListOf<Long>()
     private var pendingDoubleTapJob: Job? = null
-    private var lastPeakTime = 0L
-    @Volatile private var awaitingQuietValley = false
-    @Volatile private var lastImpulseStartMs = 0L
-    @Volatile private var gyroSuppressedUntilMs = 0L
+    private val detector = BackTapDetector().apply {
+        onAttempt = { attempt -> if (BuildConfig.DEBUG) BackTapDiagnostics.record(attempt) }
+    }
+    private var sampleCount = 0
+    private var sampleWindowStartMs = 0L
+    @Volatile var measuredSampleRateHz = 0f
+        private set
+
+    // Calibration: capture CALIBRATION_TAPS taps, then set the threshold to 60% of their median peak.
+    private val calibrationPeaks = mutableListOf<Float>()
+    @Volatile private var isCalibrating = false
+    /** (tapsCaptured, resultThresholdOrNull) -- invoked on the sensor thread. */
+    var onCalibrationUpdate: ((Int, Float?) -> Unit)? = null
+
+    fun startCalibration() {
+        synchronized(calibrationPeaks) { calibrationPeaks.clear() }
+        isCalibrating = true
+        onCalibrationUpdate?.invoke(0, null)
+    }
+
+    fun cancelCalibration() {
+        isCalibrating = false
+        synchronized(calibrationPeaks) { calibrationPeaks.clear() }
+    }
+
+    fun startTraceRecording(label: String) {
+        if (!BuildConfig.DEBUG) return
+        appContext?.let { ensureSensorsInitialized(it) }
+        val accelDesc = rawAccelSensor?.let { "${it.name} minDelayUs=${it.minDelay} maxRange=${it.maximumRange}" }
+            ?: if (linearAccelSensor != null) "none (fallback=linear_accel)" else "none"
+        val gyroDesc = gyroSensor?.let { "${it.name} minDelayUs=${it.minDelay}" } ?: "none"
+        val linDesc = linearAccelSensor?.let { "${it.name} minDelayUs=${it.minDelay}" } ?: "none"
+        val metadata = listOf(
+            "device=${Build.MANUFACTURER} ${Build.MODEL} sdk=${Build.VERSION.SDK_INT}",
+            "rawAccel=$accelDesc",
+            "gyro=$gyroDesc",
+            "linearAccel=$linDesc"
+        )
+        BackTapTraceRecorder.start(label, metadata)
+        isTraceRecording = true
+        evaluateMonitoringState()
+    }
+
+    fun stopTraceRecording() {
+        if (!isTraceRecording && !BackTapTraceRecorder.isRecording) return
+        BackTapTraceRecorder.stop()
+        isTraceRecording = false
+        evaluateMonitoringState()
+    }
+
+    fun diagnosticsText(): String {
+        val ctx = appContext
+        val thr = ctx?.let { getThreshold(it) } ?: cachedThreshold
+        return BackTapDiagnostics.asText(thr, measuredSampleRateHz)
+    }
     @Volatile private var touchKeySuppressedUntilMs = 0L
     @Volatile private var isScreenReceiverRegistered = false
     @Volatile private var isBatteryReceiverRegistered = false
@@ -149,6 +235,9 @@ object LightspeedBackTapEngine : SensorEventListener {
     }
 
     fun noteTouchOrKeyActivity(windowMs: Long = TOUCH_KEY_SUPPRESS_WINDOW_MS) {
+        if (BuildConfig.DEBUG && BackTapTraceRecorder.isRecording) {
+            BackTapTraceRecorder.recordTouch(SystemClock.elapsedRealtimeNanos())
+        }
         val target = SystemClock.uptimeMillis() + windowMs.coerceIn(50L, 400L)
         if (target > touchKeySuppressedUntilMs) {
             touchKeySuppressedUntilMs = target
@@ -203,10 +292,7 @@ object LightspeedBackTapEngine : SensorEventListener {
     }
 
     fun init(context: Context) {
-        appContext = context.applicationContext
-        sensorManager = appContext?.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
-        linearAccelSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
-        gyroSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
+        ensureSensorsInitialized(context)
         powerManager = appContext?.getSystemService(Context.POWER_SERVICE) as? PowerManager
 
         try {
@@ -246,12 +332,7 @@ object LightspeedBackTapEngine : SensorEventListener {
     }
 
     fun startLiveSampling(context: Context) {
-        if (appContext == null) {
-            appContext = context.applicationContext
-            sensorManager = appContext?.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
-            linearAccelSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
-            gyroSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
-        }
+        ensureSensorsInitialized(context)
         isLiveSamplingActive = true
         evaluateMonitoringState()
     }
@@ -277,7 +358,7 @@ object LightspeedBackTapEngine : SensorEventListener {
     }
 
     private fun evaluateMonitoringState() {
-        if (isLiveSamplingActive) {
+        if (isLiveSamplingActive || isTraceRecording) {
             syncReceiverRegistrations(needScreenReceiver = true, needBatteryReceiver = false)
             startMonitoring(allowWakeLock = false)
             return
@@ -302,12 +383,7 @@ object LightspeedBackTapEngine : SensorEventListener {
             return
         }
 
-        val shouldMonitor = when (scope) {
-            "screen_on" -> isScreenOn
-            "screen_off" -> !isScreenOn && !isBatteryLowOrPowerSave
-            "always" -> isScreenOn || (!isBatteryLowOrPowerSave)
-            else -> isScreenOn
-        }
+        val shouldMonitor = BackTapPolicy.shouldMonitorForScope(scope, isScreenOn, isBatteryLowOrPowerSave)
 
         if (shouldMonitor) {
             // Only acquire wake lock for screen-off scopes, cap at 30 min (not 2 hours)
@@ -318,27 +394,43 @@ object LightspeedBackTapEngine : SensorEventListener {
     }
 
     private fun startMonitoring(allowWakeLock: Boolean) {
-        if (linearAccelSensor != null) {
+        val hasAnyAccel = linearAccelSensor != null || (isTraceRecording && rawAccelSensor != null)
+        if (hasAnyAccel) {
             if (sensorThread == null) {
                 sensorThread = HandlerThread("LightspeedBackTapThread").apply { start() }
                 sensorHandler = Handler(sensorThread!!.looper)
             }
-            if (!isSensorRegistered) {
+            if (linearAccelSensor != null && !isSensorRegistered) {
                 val registered = sensorManager?.registerListener(
                     this,
                     linearAccelSensor,
-                    SensorManager.SENSOR_DELAY_GAME,
+                    SensorManager.SENSOR_DELAY_FASTEST,
+                    0, // maxReportLatencyUs: no FIFO batching, deliver every sample immediately
                     sensorHandler
                 ) == true
                 isSensorRegistered = registered
                 Log.d(TAG, "Back Tap accel registered on HandlerThread: $registered")
             }
-            val shouldRegisterGyro = isScreenOn && !isLiveSamplingActive && gyroSensor != null
+            val shouldRegisterRawAccel = isTraceRecording && rawAccelSensor != null
+            if (shouldRegisterRawAccel && !isRawAccelRegistered) {
+                isRawAccelRegistered = sensorManager?.registerListener(
+                    this,
+                    rawAccelSensor,
+                    SensorManager.SENSOR_DELAY_FASTEST,
+                    0,
+                    sensorHandler
+                ) == true
+            } else if (!shouldRegisterRawAccel && isRawAccelRegistered) {
+                unregisterRawAccelOnly()
+            }
+            val shouldRegisterGyro = ((isScreenOn && !isLiveSamplingActive) || isTraceRecording) && gyroSensor != null
             if (shouldRegisterGyro && !isGyroRegistered) {
+                val gyroRate = if (isTraceRecording) SensorManager.SENSOR_DELAY_FASTEST else SensorManager.SENSOR_DELAY_GAME
                 isGyroRegistered = sensorManager?.registerListener(
                     this,
                     gyroSensor,
-                    SensorManager.SENSOR_DELAY_GAME,
+                    gyroRate,
+                    0,
                     sensorHandler
                 ) == true
             } else if (!shouldRegisterGyro && isGyroRegistered) {
@@ -346,7 +438,7 @@ object LightspeedBackTapEngine : SensorEventListener {
             }
         }
 
-        updateOutsideTouchMonitor(active = isSensorRegistered && isScreenOn && !isLiveSamplingActive)
+        updateOutsideTouchMonitor(active = (isSensorRegistered || isRawAccelRegistered) && isScreenOn && (!isLiveSamplingActive || isTraceRecording))
 
         if (allowWakeLock) {
             try {
@@ -358,6 +450,16 @@ object LightspeedBackTapEngine : SensorEventListener {
         } else {
             releaseWakeLock()
         }
+    }
+
+    private fun unregisterRawAccelOnly() {
+        val accel = rawAccelSensor
+        if (isRawAccelRegistered && accel != null) {
+            try {
+                sensorManager?.unregisterListener(this, accel)
+            } catch (_: Exception) {}
+        }
+        isRawAccelRegistered = false
     }
 
     private fun unregisterGyroOnly() {
@@ -372,7 +474,7 @@ object LightspeedBackTapEngine : SensorEventListener {
 
     private fun updateOutsideTouchMonitor(active: Boolean) {
         val action = {
-            if (active && isSensorRegistered && isScreenOn && !isLiveSamplingActive) {
+            if (active && (isSensorRegistered || isRawAccelRegistered) && isScreenOn && (!isLiveSamplingActive || isTraceRecording)) {
                 if (touchMonitorView == null) {
                     val svc = LightspeedAccessibilityService.instance
                     val wm = svc?.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
@@ -424,11 +526,12 @@ object LightspeedBackTapEngine : SensorEventListener {
 
     private fun stopMonitoring() {
         updateOutsideTouchMonitor(active = false)
-        if (isSensorRegistered || isGyroRegistered) {
+        if (isSensorRegistered || isRawAccelRegistered || isGyroRegistered) {
             try {
                 sensorManager?.unregisterListener(this)
             } catch (e: Exception) { logSwallowed("LightspeedBackTapEngine", "stopMonitoring:264", e) }
             isSensorRegistered = false
+            isRawAccelRegistered = false
             isGyroRegistered = false
             Log.d(TAG, "Back Tap sensor unregistered")
         }
@@ -453,60 +556,106 @@ object LightspeedBackTapEngine : SensorEventListener {
     override fun onSensorChanged(event: SensorEvent?) {
         if (event == null) return
 
+        if (event.sensor.type == Sensor.TYPE_ACCELEROMETER ||
+            event.sensor.type == Sensor.TYPE_ACCELEROMETER_UNCALIBRATED
+        ) {
+            if (BuildConfig.DEBUG && BackTapTraceRecorder.isRecording) {
+                val ok = BackTapTraceRecorder.recordAccel(
+                    event.timestamp,
+                    event.values.getOrNull(0) ?: 0f,
+                    event.values.getOrNull(1) ?: 0f,
+                    event.values.getOrNull(2) ?: 0f
+                )
+                if (!ok && isTraceRecording) {
+                    mainHandler.post { stopTraceRecording() }
+                }
+            }
+            return
+        }
+
         if (event.sensor.type == Sensor.TYPE_GYROSCOPE) {
             val wx = event.values.getOrNull(0) ?: 0f
             val wy = event.values.getOrNull(1) ?: 0f
             val wz = event.values.getOrNull(2) ?: 0f
-            val omega = sqrt(wx * wx + wy * wy + wz * wz)
-            if (omega > GYRO_SUPPRESS_RAD_S) {
-                val until = SystemClock.uptimeMillis() + GYRO_SUPPRESS_WINDOW_MS
-                if (until > gyroSuppressedUntilMs) gyroSuppressedUntilMs = until
-                if (omega > GYRO_ABORT_RAD_S) {
-                    resetState(clearValley = false)
+            if (BuildConfig.DEBUG && BackTapTraceRecorder.isRecording) {
+                val ok = BackTapTraceRecorder.recordGyro(event.timestamp, wx, wy, wz)
+                if (!ok && isTraceRecording) {
+                    mainHandler.post { stopTraceRecording() }
                 }
+            }
+            val shouldAbort = detector.onGyroSample(wx, wy, wz, SystemClock.uptimeMillis())
+            if (shouldAbort) {
+                resetState(clearValley = false)
             }
             return
         }
 
         if (event.sensor.type != Sensor.TYPE_LINEAR_ACCELERATION) return
 
-        val xAccel = abs(event.values.getOrNull(0) ?: 0f)
-        val yAccel = abs(event.values.getOrNull(1) ?: 0f)
-        val zAccel = abs(event.values.getOrNull(2) ?: 0f)
-        val threshold = cachedThreshold
-        val crossed = zAccel >= threshold
-
-        onLiveImpulseListener?.invoke(zAccel, threshold, crossed)
-        if (isLiveSamplingActive) return
-
-        val now = SystemClock.uptimeMillis()
-        val quietFloor = (threshold * 0.35f).coerceAtLeast(2.2f)
-        val wasAwaitingValley = awaitingQuietValley
-        if (wasAwaitingValley) {
-            if (zAccel <= quietFloor && maxOf(xAccel, yAccel) <= quietFloor * 1.3f) {
-                awaitingQuietValley = false
-            } else if (now - lastImpulseStartMs > MAX_IMPULSE_WIDTH_MS) {
-                // Sustained shake / vibration failed to return to quiet floor -> clear partial sequence
-                resetState(clearValley = false)
-                return
+        val lx = event.values.getOrNull(0) ?: 0f
+        val ly = event.values.getOrNull(1) ?: 0f
+        val lz = event.values.getOrNull(2) ?: 0f
+        if (BuildConfig.DEBUG && BackTapTraceRecorder.isRecording && !isRawAccelRegistered) {
+            val ok = BackTapTraceRecorder.recordAccel(event.timestamp, lx, ly, lz)
+            if (!ok && isTraceRecording) {
+                mainHandler.post { stopTraceRecording() }
             }
         }
 
-        if (!crossed) return
+        val now = SystemClock.uptimeMillis()
+        updateSampleRate(now)
 
-        // Latch quiet-valley requirement even if rejected so continuous noise cannot double-trigger later
-        val inFreshImpulse = !wasAwaitingValley
-        awaitingQuietValley = true
-        lastImpulseStartMs = now
-        if (!inFreshImpulse) return
+        val calibrating = isCalibrating
+        val userThreshold = cachedThreshold
+        val peak = detector.onAccelSample(
+            x = lx,
+            y = ly,
+            z = lz,
+            nowMs = now,
+            userThreshold = userThreshold,
+            touchSuppressedUntilMs = touchKeySuppressedUntilMs,
+            thresholdOverride = if (calibrating) CALIBRATION_CAPTURE_THRESHOLD else null
+        )
+        val eff = if (calibrating) CALIBRATION_CAPTURE_THRESHOLD else detector.effectiveThreshold(userThreshold)
+        val hpZ = detector.lastHpZ
+        onLiveImpulseListener?.invoke(hpZ, eff, peak != null || hpZ >= eff)
 
-        val maxLateral = maxOf(xAccel, yAccel)
-        if (zAccel < maxLateral * Z_DOMINANCE_RATIO) return
-        if (now < gyroSuppressedUntilMs || now < touchKeySuppressedUntilMs) return
-        if (now - lastPeakTime < MIN_INTER_TAP_MS) return
-
-        lastPeakTime = now
+        if (peak == null) return
+        if (calibrating) {
+            handleCalibrationPeak(peak)
+            return
+        }
+        if (isLiveSamplingActive) return
         handleTapDetected(now)
+    }
+
+    private fun updateSampleRate(now: Long) {
+        if (sampleWindowStartMs == 0L) sampleWindowStartMs = now
+        sampleCount++
+        val elapsed = now - sampleWindowStartMs
+        if (elapsed >= 2000L) {
+            measuredSampleRateHz = sampleCount * 1000f / elapsed
+            sampleCount = 0
+            sampleWindowStartMs = now
+        }
+    }
+
+    private fun handleCalibrationPeak(peak: Float) {
+        val captured: Int
+        val result: Float?
+        synchronized(calibrationPeaks) {
+            calibrationPeaks.add(peak)
+            captured = calibrationPeaks.size
+            result = if (captured >= CALIBRATION_TAPS) BackTapCalibration.thresholdFromPeaks(calibrationPeaks.toList()) else null
+            if (result != null) calibrationPeaks.clear()
+        }
+        if (result != null) {
+            isCalibrating = false
+            appContext?.defaultPrefs()?.edit()?.putFloat(LightspeedPreferences.KEY_BACK_TAP_THRESHOLD, result)?.apply()
+            cachedThreshold = result
+            detector.reset()
+        }
+        onCalibrationUpdate?.invoke(captured, result)
     }
 
     private fun handleTapDetected(now: Long) {
@@ -528,7 +677,7 @@ object LightspeedBackTapEngine : SensorEventListener {
                 }
                 2 -> {
                     val dt = tapTimestamps[1] - tapTimestamps[0]
-                    if (dt in 150L..DOUBLE_TAP_MAX_WINDOW_MS) {
+                    if (dt in BackTapPolicy.MIN_TAP_SPACING_MS..DOUBLE_TAP_MAX_WINDOW_MS) {
                         if (tripleAction != null) {
                             // Delay double tap execution briefly to check if a 3rd tap arrives
                             pendingDoubleTapJob?.cancel()
@@ -552,7 +701,7 @@ object LightspeedBackTapEngine : SensorEventListener {
                 3 -> {
                     val dtTotal = tapTimestamps[2] - tapTimestamps[0]
                     val dtLast = tapTimestamps[2] - tapTimestamps[1]
-                    if (dtTotal <= TRIPLE_TAP_MAX_WINDOW_MS && dtLast in 150L..DOUBLE_TAP_MAX_WINDOW_MS) {
+                    if (dtTotal <= TRIPLE_TAP_MAX_WINDOW_MS && dtLast in BackTapPolicy.MIN_TAP_SPACING_MS..DOUBLE_TAP_MAX_WINDOW_MS) {
                         pendingDoubleTapJob?.cancel()
                         pendingDoubleTapJob = null
                         if (tripleAction != null) {
@@ -590,14 +739,13 @@ object LightspeedBackTapEngine : SensorEventListener {
         }
         pendingDoubleTapJob?.cancel()
         pendingDoubleTapJob = null
-        if (clearValley) {
-            awaitingQuietValley = false
-        }
+        detector.reset()
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
     fun destroy() {
+        stopTraceRecording()
         engineScope.cancel()
         engineScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
         stopMonitoring()
@@ -605,6 +753,7 @@ object LightspeedBackTapEngine : SensorEventListener {
         appContext = null
         sensorManager = null
         linearAccelSensor = null
+        rawAccelSensor = null
         gyroSensor = null
         powerManager = null
         wakeLock = null

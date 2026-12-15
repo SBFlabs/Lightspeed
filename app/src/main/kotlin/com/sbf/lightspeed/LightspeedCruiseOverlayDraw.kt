@@ -90,6 +90,9 @@ internal fun LightspeedCruiseOverlay.handleDraw(canvas: Canvas, superCall: () ->
         val m3Secondary = palette.secondaryAccentArgb
 
         superCall()
+        if (isVitalsModalOpen && isVitalsModalStandalone) {
+            return
+        }
         if (currentLayer == CruiseLayer.COCKPIT_HANGAR) {
             val setsList = getGearSetsOrder(isOpenedFromLeftFlank)
             deepSpaceRenderer.drawDeepSpace(
@@ -117,6 +120,7 @@ internal fun LightspeedCruiseOverlay.handleDraw(canvas: Canvas, superCall: () ->
                 )
             )
             drawCruiseCentralPill(canvas, m3Primary)
+            drawGearSetUndoBar(canvas, m3Primary)
             return
         }
         val w = width.toFloat(); val h = height.toFloat()
@@ -227,32 +231,46 @@ internal fun LightspeedCruiseOverlay.handleDraw(canvas: Canvas, superCall: () ->
                     }
 
                     if (isFocusedCat && isSearchHubTabScrubbing) {
-                        // In-place 3-tab morph anchored right on the focused Search Hub slot row
+                        // In-place 4-stop morph anchored right on the focused Search Hub slot row
                         val tabLabels = listOf(
                             com.sbf.lightspeed.system.lsString(R.string.search_tab_agenda),
                             com.sbf.lightspeed.system.lsString(R.string.search_tab_tasks),
-                            com.sbf.lightspeed.system.lsString(R.string.search_tab_notes)
+                            com.sbf.lightspeed.system.lsString(R.string.search_tab_notes),
+                            com.sbf.lightspeed.system.lsString(R.string.search_target_quick_note)
                         )
-                        val tabGap = 14f * density
+                        var tabGap = 11f * density
+                        var selSize = 15.5f * density
+                        var unselSize = 12.8f * density
                         val tabWidths = FloatArray(tabLabels.size)
-                        tabLabels.forEachIndexed { tIdx, label ->
-                            val selected = tIdx == activeSearchHubTabIndex
-                            catTextPaint.textSize = (if (selected) 16.5f else 13.5f) * density
-                            catTextPaint.typeface = if (selected) boldTypeface else regularTypeface
-                            tabWidths[tIdx] = catTextPaint.measureText(label)
+                        fun measureAll(): Float {
+                            tabLabels.forEachIndexed { tIdx, label ->
+                                val selected = tIdx == activeSearchHubTabIndex
+                                catTextPaint.textSize = if (selected) selSize else unselSize
+                                catTextPaint.typeface = if (selected) boldTypeface else regularTypeface
+                                tabWidths[tIdx] = catTextPaint.measureText(label)
+                            }
+                            return tabWidths.sum() + tabGap * (tabLabels.size - 1)
                         }
-                        val totalW = tabWidths.sum() + tabGap * (tabLabels.size - 1)
-                        val maxStart = (w - 24f * density - totalW).coerceAtLeast(24f * density)
+                        var totalW = measureAll()
+                        val maxAvailW = (w - 32f * density).coerceAtLeast(120f * density)
+                        if (totalW > maxAvailW && totalW > 0f) {
+                            val scale = (maxAvailW / totalW).coerceIn(0.72f, 1f)
+                            selSize *= scale
+                            unselSize *= scale
+                            tabGap *= scale
+                            totalW = measureAll()
+                        }
+                        val maxStart = (w - 16f * density - totalW).coerceAtLeast(16f * density)
                         var cursorX = if (isOpenedFromLeftFlank) {
-                            targetTextX.coerceIn(24f * density, maxStart)
+                            targetTextX.coerceIn(16f * density, maxStart)
                         } else {
-                            (targetTextX - totalW).coerceIn(24f * density, maxStart)
+                            (targetTextX - totalW).coerceIn(16f * density, maxStart)
                         }
                         catTextPaint.textAlign = Paint.Align.LEFT
                         tabLabels.forEachIndexed { tIdx, label ->
                             val selected = tIdx == activeSearchHubTabIndex
                             val tw = tabWidths[tIdx]
-                            catTextPaint.textSize = (if (selected) 16.5f else 13.5f) * density
+                            catTextPaint.textSize = if (selected) selSize else unselSize
                             catTextPaint.typeface = if (selected) boldTypeface else regularTypeface
                             catTextPaint.color = if (selected) catAccent else Color.argb((140 * decelerationFactor).toInt(), 180, 190, 208)
                             val baselineY = centerY + 5f * density

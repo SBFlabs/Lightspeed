@@ -262,12 +262,7 @@ private fun LightspeedCruiseOverlay.handleHudTabTap(
 private fun LightspeedCruiseOverlay.handleMostUsedSort() {
     if (!LightspeedUsageStats.hasUsageAccess(context)) {
         triggerHardwareHaptic(20, 80)
-        try {
-            val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
-        } catch (_: Exception) {}
+        com.sbf.lightspeed.system.LightspeedPermissionIntents.openUsageAccessSettings(context)
         dismissOverlay()
         return
     }

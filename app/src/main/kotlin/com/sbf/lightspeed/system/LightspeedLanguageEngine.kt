@@ -1,12 +1,8 @@
 package com.sbf.lightspeed.system
 
 import android.content.Context
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.launch
 
 /**
  * LightspeedLanguageEngine — the global terminology resolver for the Lightspeed app.
@@ -45,26 +41,23 @@ object LightspeedLanguageEngine {
 
         companion object {
             fun fromPref(value: String?): LanguageMode =
-                entries.firstOrNull { it.prefValue == value } ?: VESSEL_LORE
+                entries.firstOrNull { it.prefValue == value } ?: CO_PILOT
         }
     }
 
     // ─── Observable state ───────────────────────────────────────────────────
-    private val _mode = MutableStateFlow(LanguageMode.VESSEL_LORE)
+    private val _mode = MutableStateFlow(LanguageMode.CO_PILOT)
     val modeFlow: StateFlow<LanguageMode> get() = _mode
 
     val mode: LanguageMode get() = _mode.value
 
-    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
     // ─── Lifecycle ──────────────────────────────────────────────────────────
     fun init(context: Context) {
-        val appContext = context.applicationContext
-        // Real-World language (EN / PT / ES + Bilingual pair) loads synchronously so the very first frame is localized.
+        val appContext = context.applicationContext ?: context
+        // Real-World language and UI vocabulary mode load synchronously so frame 0 never flashes.
         LightspeedLocaleEngine.init(appContext)
-        ioScope.launch {
-            val prefs = appContext.defaultPrefs()
-            val saved = prefs.getString(KEY_LANGUAGE_MODE, null)
+        runCatching {
+            val saved = appContext.defaultPrefs().getString(KEY_LANGUAGE_MODE, null)
             _mode.value = LanguageMode.fromPref(saved)
         }
     }

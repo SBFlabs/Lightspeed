@@ -73,7 +73,10 @@ class LightspeedNotificationListener : NotificationListenerService() {
         val summary: String,
         val timestampMs: Long = System.currentTimeMillis(),
         val firstTimestampMs: Long = timestampMs,
-        val count: Int = 1
+        val count: Int = 1,
+        val fullText: String = summary,
+        val links: List<String> = emptyList(),
+        val alertId: String = AlertsHistoryStore.buildAlertId(kind, packageName, summary)
     )
 
     companion object {
@@ -83,11 +86,7 @@ class LightspeedNotificationListener : NotificationListenerService() {
             private set
 
         val activeDownloads = ConcurrentHashMap<String, DownloadTelemetry>()
-        val recentAlerts = java.util.concurrent.CopyOnWriteArrayList<RecentAlertEntry>()
-        private const val MAX_ALERT_HISTORY = 1500
-        private const val ALERT_RETENTION_MS = 365L * 24L * 3_600_000L
-        private const val ALERTS_HISTORY_FILE = "alerts_history.json"
-        @Volatile private var alertsLoaded = false
+        val recentAlerts get() = AlertsHistoryStore.recentAlerts
         @Volatile
         var activeMediaTelemetry: MediaTelemetry? = null
             private set
@@ -120,153 +119,50 @@ class LightspeedNotificationListener : NotificationListenerService() {
             }
         }
 
-        private fun squashAlerts(entries: List<RecentAlertEntry>): List<RecentAlertEntry> {
-            val map = LinkedHashMap<Triple<String, String, String>, RecentAlertEntry>(entries.size)
-            for (entry in entries) {
-                val key = Triple(entry.kind, entry.packageName, entry.summary)
-                val existing = map[key]
-                if (existing == null) {
-                    map[key] = entry
-                } else {
-                    map[key] = existing.copy(
-                        timestampMs = maxOf(existing.timestampMs, entry.timestampMs),
-                        firstTimestampMs = minOf(existing.firstTimestampMs, entry.firstTimestampMs),
-                        count = existing.count + entry.count.coerceAtLeast(1)
-                    )
-                }
-            }
-            return map.values.sortedByDescending { it.timestampMs }
-        }
-
         fun ensureAlertsLoaded(context: Context) {
-            if (alertsLoaded) return
-            var needsPersist = false
-            synchronized(recentAlerts) {
-                if (alertsLoaded) return
-                alertsLoaded = true
-                try {
-                    val file = java.io.File(context.applicationContext.filesDir, ALERTS_HISTORY_FILE)
-                    if (file.exists()) {
-                        val arr = org.json.JSONArray(file.readText())
-                        val cutoff = System.currentTimeMillis() - ALERT_RETENTION_MS
-                        val loaded = mutableListOf<RecentAlertEntry>()
-                        for (i in 0 until arr.length()) {
-                            val obj = arr.optJSONObject(i) ?: continue
-                            val ts = obj.optLong("ts", 0L)
-                            if (ts < cutoff) continue
-                            val firstTs = obj.optLong("firstTs", ts).let { if (it <= 0L) ts else minOf(it, ts) }
-                            val cnt = obj.optInt("count", 1).coerceAtLeast(1)
-                            loaded.add(
-                                RecentAlertEntry(
-                                    kind = obj.optString("kind", "NOTIF"),
-                                    packageName = obj.optString("pkg", "android"),
-                                    summary = obj.optString("msg", ""),
-                                    timestampMs = ts,
-                                    firstTimestampMs = firstTs,
-                                    count = cnt
-                                )
-                            )
-                        }
-                        if (loaded.isNotEmpty()) {
-                            val squashed = squashAlerts(loaded).take(MAX_ALERT_HISTORY)
-                            needsPersist = squashed.size < loaded.size
-                            recentAlerts.addAll(squashed)
-                        }
-                    }
-                } catch (_: Exception) {}
-            }
-            if (needsPersist) persistAlertsAsync(context)
+            AlertsHistoryStore.ensureAlertsLoaded(context)
         }
 
-        @Volatile
-        private var lastAlertsPersistMs: Long = 0L
-        @Volatile
-        private var alertsPersistScheduled: Boolean = false
-        private val persistDebounceHandler = android.os.Handler(android.os.Looper.getMainLooper())
-
-        private fun persistAlertsAsync(context: Context, immediate: Boolean = false) {
-            val appCtx = context.applicationContext ?: context
-            val now = android.os.SystemClock.uptimeMillis()
-            if (!immediate && lastAlertsPersistMs > 0L && (now - lastAlertsPersistMs) < 60_000L) {
-                if (!alertsPersistScheduled) {
-                    alertsPersistScheduled = true
-                    val delay = (60_000L - (now - lastAlertsPersistMs)).coerceIn(5_000L, 60_000L)
-                    persistDebounceHandler.postDelayed({
-                        alertsPersistScheduled = false
-                        persistAlertsNow(appCtx)
-                    }, delay)
-                }
-                return
-            }
-            persistAlertsNow(appCtx)
+        fun recordAlert(
+            kind: String,
+            packageName: String,
+            summary: String,
+            context: Context? = null,
+            fullText: String? = null,
+            contentIntent: android.app.PendingIntent? = null
+        ) {
+            AlertsHistoryStore.recordAlert(kind, packageName, summary, context, fullText, contentIntent)
         }
 
-        private fun persistAlertsNow(appCtx: Context) {
-            lastAlertsPersistMs = android.os.SystemClock.uptimeMillis()
-            Thread {
-                try {
-                    val snapshot = synchronized(recentAlerts) { recentAlerts.take(MAX_ALERT_HISTORY) }
-                    val arr = org.json.JSONArray()
-                    for (entry in snapshot) {
-                        arr.put(org.json.JSONObject().apply {
-                            put("kind", entry.kind)
-                            put("pkg", entry.packageName)
-                            put("msg", entry.summary)
-                            put("ts", entry.timestampMs)
-                            put("firstTs", entry.firstTimestampMs)
-                            put("count", entry.count)
-                        })
-                    }
-                    val file = java.io.File(appCtx.filesDir, ALERTS_HISTORY_FILE)
-                    file.writeText(arr.toString())
-                } catch (_: Exception) {}
-            }.start()
+        fun recordNotificationFromAccessibility(
+            pkg: String,
+            notification: Notification,
+            context: Context
+        ) {
+            if (pkg.isBlank() || pkg == context.packageName) return
+            if ((notification.flags and Notification.FLAG_ONGOING_EVENT) != 0) return
+            val extras = notification.extras
+            val isMediaNotification = notification.category == Notification.CATEGORY_TRANSPORT ||
+                extras?.getString(Notification.EXTRA_TEMPLATE)?.contains("MediaStyle") == true ||
+                extras?.containsKey(Notification.EXTRA_MEDIA_SESSION) == true
+            if (isMediaNotification) return
+            val extracted = AlertsHistoryStore.extractNotificationContent(notification) ?: return
+            AlertsHistoryStore.recordAlert(
+                kind = "NOTIF",
+                packageName = pkg,
+                summary = extracted.summary,
+                context = context,
+                fullText = extracted.fullText,
+                contentIntent = notification.contentIntent
+            )
         }
 
-        fun recordAlert(kind: String, packageName: String, summary: String, context: Context? = null) {
-            if (context != null) ensureAlertsLoaded(context)
-            val clean = summary.trim().replace("\n", " ").take(240)
-            if (clean.isEmpty()) return
-            val now = System.currentTimeMillis()
-            synchronized(recentAlerts) {
-                val idx = recentAlerts.indexOfFirst {
-                    it.kind == kind && it.packageName == packageName && it.summary == clean
-                }
-                if (idx >= 0) {
-                    val existing = recentAlerts.removeAt(idx)
-                    recentAlerts.add(
-                        0,
-                        existing.copy(
-                            timestampMs = maxOf(existing.timestampMs, now),
-                            firstTimestampMs = minOf(existing.firstTimestampMs, now),
-                            count = existing.count + 1
-                        )
-                    )
-                } else {
-                    recentAlerts.add(
-                        0,
-                        RecentAlertEntry(
-                            kind = kind,
-                            packageName = packageName,
-                            summary = clean,
-                            timestampMs = now,
-                            firstTimestampMs = now,
-                            count = 1
-                        )
-                    )
-                }
-                while (recentAlerts.size > MAX_ALERT_HISTORY) {
-                    try { recentAlerts.removeAt(recentAlerts.lastIndex) } catch (_: Exception) { break }
-                }
-            }
-            if (context != null) persistAlertsAsync(context)
+        fun flushAlertsSync(context: Context) {
+            AlertsHistoryStore.flushSync(context)
         }
 
-        fun getAlertsInWindow(context: Context, windowMs: Long): List<RecentAlertEntry> {
-            ensureAlertsLoaded(context)
-            val cutoff = System.currentTimeMillis() - windowMs
-            return recentAlerts.filter { it.timestampMs >= cutoff }
-        }
+        fun getAlertsInWindow(context: Context, windowMs: Long): List<RecentAlertEntry> =
+            AlertsHistoryStore.getAlertsInWindow(context, windowMs)
 
         private val telemetryListeners = CopyOnWriteArraySet<() -> Unit>()
 
@@ -319,6 +215,7 @@ class LightspeedNotificationListener : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
+        AlertsHistoryStore.flushSync(this)
         if (instance === this) {
             instance = null
         }
@@ -346,11 +243,16 @@ class LightspeedNotificationListener : NotificationListenerService() {
         }
 
         if (!sbn.isOngoing && sbn.packageName != packageName) {
-            val notifTitle = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
-            val notifText = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
-            val combined = if (notifTitle.isNotBlank() && notifText.isNotBlank()) "$notifTitle: $notifText" else notifTitle.ifBlank { notifText }
-            if (combined.isNotBlank()) {
-                recordAlert("NOTIF", sbn.packageName, combined, this)
+            val extracted = AlertsHistoryStore.extractNotificationContent(notif)
+            if (extracted != null) {
+                recordAlert(
+                    kind = "NOTIF",
+                    packageName = sbn.packageName,
+                    summary = extracted.summary,
+                    context = this,
+                    fullText = extracted.fullText,
+                    contentIntent = notif.contentIntent
+                )
             }
         }
 
@@ -404,6 +306,7 @@ class LightspeedNotificationListener : NotificationListenerService() {
     }
 
     override fun onDestroy() {
+        AlertsHistoryStore.flushSync(this)
         super.onDestroy()
         if (instance === this) {
             instance = null

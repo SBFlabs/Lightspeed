@@ -46,6 +46,7 @@ fun FlightControlDeckCard(
     previewStyleId: String? = null,
     onPreviewLockedStyle: (DeckThemeSnapshot) -> Unit = {},
     onClearPreview: () -> Unit = {},
+    onCustomizeStyle: (String) -> Unit = {},
     onOpenInfinityForFeature: (featureName: String?, expandKey: Boolean) -> Unit = { _, _ -> }
 ) {
     val lsColors = LightspeedStyle.colors
@@ -135,21 +136,9 @@ fun FlightControlDeckCard(
             }
 
             // Theme-Aware Optical Deck Customization
-            var customizingStyleId by remember { mutableStateOf<String?>(null) }
             var infinityFeatureContext by remember { mutableStateOf<String?>(null) }
             var showInfinityDialog by remember { mutableStateOf(false) }
 
-            if (customizingStyleId != null) {
-                DeckThemeCustomizationDialog(
-                    context = context,
-                    styleId = customizingStyleId!!,
-                    onDismiss = {
-                        customizingStyleId = null
-                        DeckThemeManager.refresh(context)
-                        onStateChanged()
-                    }
-                )
-            }
             if (showInfinityDialog) {
                 LightspeedInfinityDialog(
                     context = context,
@@ -169,6 +158,12 @@ fun FlightControlDeckCard(
                 val isInfinityUnlocked = remember(unlockEpoch) {
                     com.sbf.lightspeed.system.LightspeedInfinityManager.isUnlocked(context)
                 }
+                val isPermanentlyUnlocked = remember(unlockEpoch) {
+                    com.sbf.lightspeed.system.LightspeedInfinityManager.isPermanentlyUnlocked(context)
+                }
+                val trialStatus = remember(unlockEpoch) {
+                    com.sbf.lightspeed.system.LightspeedInfinityManager.getTrialStatus(context)
+                }
                 DeckStylePickerGrid(
                     context = context,
                     isInfinityUnlocked = isInfinityUnlocked,
@@ -183,7 +178,7 @@ fun FlightControlDeckCard(
                         onPreviewLockedStyle(preset)
                     },
                     onCustomizeStyle = { styleId ->
-                        customizingStyleId = styleId
+                        onCustomizeStyle(styleId)
                     },
                     onStyleSelected = {
                         onClearPreview()
@@ -203,10 +198,10 @@ fun FlightControlDeckCard(
                             onOpenInfinityForFeature(null, false)
                         },
                     shape = RoundedCornerShape(10.dp),
-                    color = if (isInfinityUnlocked) lsColors.accentGold.copy(alpha = 0.14f) else lsColors.accentGold.copy(alpha = 0.10f),
+                    color = if (isPermanentlyUnlocked) lsColors.accentGold.copy(alpha = 0.14f) else lsColors.accentGold.copy(alpha = 0.10f),
                     border = androidx.compose.foundation.BorderStroke(
-                        if (isInfinityUnlocked) 0.8.dp else 1.0.dp,
-                        if (isInfinityUnlocked) lsColors.accentGold.copy(alpha = 0.45f) else lsColors.accentGold.copy(alpha = 0.48f)
+                        if (isPermanentlyUnlocked) 0.8.dp else 1.0.dp,
+                        if (isPermanentlyUnlocked) lsColors.accentGold.copy(alpha = 0.45f) else lsColors.accentGold.copy(alpha = 0.48f)
                     )
                 ) {
                     Row(
@@ -221,13 +216,17 @@ fun FlightControlDeckCard(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            if (isInfinityUnlocked) {
+                            if (isPermanentlyUnlocked) {
                                 Text("★", fontSize = 12.sp, color = lsColors.accentGold)
                             } else {
                                 RocketFuelCanIcon(modifier = Modifier.size(14.dp), tint = lsColors.accentGold)
                             }
                             Text(
-                                text = if (isInfinityUnlocked) lsString(R.string.fc_inf_active) else lsString(R.string.fc_inf_upgrade_gold),
+                                text = when {
+                                    isPermanentlyUnlocked -> lsString(R.string.fc_inf_active)
+                                    trialStatus.isActive -> lsString(R.string.fc_inf_trial_upgrade, trialStatus.remainingDaysCeil)
+                                    else -> lsString(R.string.fc_inf_upgrade_gold)
+                                },
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = lsColors.accentGold,
@@ -236,14 +235,16 @@ fun FlightControlDeckCard(
                                 lineHeight = 12.5.sp
                             )
                         }
-                        Text(
-                            text = if (isInfinityUnlocked) lsString(R.string.fc_unlim_decks) else lsString(R.string.fc_inf_perks_short),
-                            fontSize = 10.sp,
-                            color = lsColors.accentGold.copy(alpha = 0.90f),
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            softWrap = false
-                        )
+                        if (!trialStatus.isActive) {
+                            Text(
+                                text = if (isPermanentlyUnlocked) lsString(R.string.fc_unlim_decks) else lsString(R.string.fc_inf_perks_short),
+                                fontSize = 10.sp,
+                                color = lsColors.accentGold.copy(alpha = 0.90f),
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
             }

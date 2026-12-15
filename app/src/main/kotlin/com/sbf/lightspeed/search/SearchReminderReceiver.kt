@@ -15,6 +15,7 @@ import androidx.core.content.ContextCompat
 import com.sbf.lightspeed.R
 import com.sbf.lightspeed.system.logSwallowed
 import com.sbf.lightspeed.system.lsString
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.YearMonth
 import java.time.ZoneId
@@ -33,6 +34,10 @@ class SearchReminderReceiver : BroadcastReceiver() {
             rearmAll(context)
             return
         }
+        if (action == ACTION_MARK_DONE) {
+            handleMarkDoneAction(context, intent)
+            return
+        }
 
         val title = intent.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() } ?: return
         val itemId = intent.getStringExtra(EXTRA_ITEM_ID).orEmpty()
@@ -47,8 +52,14 @@ class SearchReminderReceiver : BroadcastReceiver() {
             notificationIdFor(itemId, recurrence == ActionRecurrenceMode.DAILY, dayPhase)
         )
 
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        val todayKey = java.time.LocalDate.now().toString()
+        val storedItem = if (itemId.isNotBlank()) {
+            ActionItemStore.load(context).firstOrNull { it.id == itemId }
+        } else null
+        val shouldSkipPost = !shouldPostReminderNotification(storedItem, itemId, todayKey)
+
+        if (!shouldSkipPost && (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
         ) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             if (nm != null) {
@@ -58,19 +69,65 @@ class SearchReminderReceiver : BroadcastReceiver() {
                     NotificationManager.IMPORTANCE_DEFAULT
                 )
                 nm.createNotificationChannel(channel)
-                val notif = NotificationCompat.Builder(context, CHANNEL_ID)
+                val builder = NotificationCompat.Builder(context, CHANNEL_ID)
                     .setSmallIcon(android.R.drawable.ic_popup_reminder)
                     .setContentTitle(lsString(R.string.search_task_reminder_notif_title))
                     .setContentText(title)
                     .setOnlyAlertOnce(true)
                     .setAutoCancel(true)
-                    .build()
-                nm.notify(id, notif)
+                if (itemId.isNotBlank()) {
+                    val donePi = markDonePendingIntent(
+                        context = context,
+                        itemId = itemId,
+                        isDaily = (recurrence == ActionRecurrenceMode.DAILY),
+                        dayPhase = dayPhase,
+                        recurrence = recurrence,
+                        notifId = id
+                    )
+                    builder.addAction(
+                        android.R.drawable.checkbox_on_background,
+                        lsString(R.string.search_task_notif_mark_done).ifBlank { "Mark Done" },
+                        donePi
+                    )
+                }
+                val tag = itemId.ifBlank { null }
+                nm.notify(tag, id, builder.build())
             }
         }
 
         if (recurrence != ActionRecurrenceMode.ONE_TIME && itemId.isNotBlank()) {
             rescheduleRecurringAfterFire(context, itemId, triggerAtMs)
+        }
+    }
+
+    private fun handleMarkDoneAction(context: Context, intent: Intent) {
+        val itemId = intent.getStringExtra(EXTRA_ITEM_ID).orEmpty()
+        val isDaily = intent.getBooleanExtra(EXTRA_IS_DAILY, false)
+        val dayPhase = HabitDayPhase.fromWire(intent.getStringExtra(EXTRA_DAY_PHASE))
+        if (itemId.isBlank()) return
+        val nowMs = System.currentTimeMillis()
+        val todayKey = java.time.LocalDate.now().toString()
+        val items = ActionItemStore.load(context)
+        val (updated, changed) = markActionItemDone(items, itemId, todayKey, nowMs)
+        if (changed) {
+            ActionItemStore.save(context, updated)
+        }
+        dismissNotification(context, itemId, isDaily, dayPhase)
+        if (changed) {
+            val appCtx = context.applicationContext
+            if (com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.isSyncEnabled(appCtx)) {
+                val pending = goAsync()
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                    try {
+                        kotlinx.coroutines.withTimeoutOrNull(8_000L) {
+                            com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.syncNow(appCtx)
+                        }
+                    } catch (_: Exception) {
+                    } finally {
+                        try { pending.finish() } catch (_: Exception) {}
+                    }
+                }
+            }
         }
     }
 
@@ -107,6 +164,7 @@ class SearchReminderReceiver : BroadcastReceiver() {
 
     companion object {
         private const val CHANNEL_ID = "search_hub_reminders"
+        const val ACTION_MARK_DONE = "com.sbf.lightspeed.search.ACTION_MARK_REMINDER_DONE"
         private const val EXTRA_TITLE = "task_title"
         private const val EXTRA_NOTIF_ID = "notif_id"
         private const val EXTRA_ITEM_ID = "item_id"
@@ -259,8 +317,97 @@ class SearchReminderReceiver : BroadcastReceiver() {
         }
 
         fun cancel(context: Context, itemId: String) {
-            val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-            am.cancel(pendingIntent(context, itemId, "", 0L, isDaily = false, dayPhase = HabitDayPhase.ANYTIME))
+            val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+            am?.cancel(pendingIntent(context, itemId, "", 0L, isDaily = false, dayPhase = HabitDayPhase.ANYTIME))
+            dismissNotification(context, itemId)
+        }
+
+        /**
+         * Cancels any active reminder notification for [itemId] (keyed by tag [itemId]) across
+         * all day-phase and per-item notification IDs without affecting other habits.
+         */
+        fun dismissNotification(
+            context: Context,
+            itemId: String,
+            isDaily: Boolean = false,
+            dayPhase: HabitDayPhase = HabitDayPhase.ANYTIME
+        ) {
+            if (itemId.isBlank()) return
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            for (nid in notificationIdsToCancel(itemId, isDaily, dayPhase)) {
+                nm.cancel(itemId, nid)
+            }
+        }
+
+        /** Pure JVM helper returning all candidate notification IDs to cancel for [itemId]. */
+        fun notificationIdsToCancel(
+            itemId: String,
+            isDaily: Boolean = false,
+            dayPhase: HabitDayPhase = HabitDayPhase.ANYTIME
+        ): List<Int> = linkedSetOf(
+            notificationIdFor(itemId, isDaily, dayPhase),
+            itemId.hashCode(),
+            NOTIF_ID_MORNING,
+            NOTIF_ID_AFTERNOON,
+            NOTIF_ID_NIGHT,
+            NOTIF_ID_ANYTIME
+        ).toList()
+
+        /** Pure JVM helper deciding whether a fired reminder should post a notification. */
+        fun shouldPostReminderNotification(
+            item: ActionItem?,
+            itemId: String,
+            todayKey: String
+        ): Boolean {
+            if (itemId.isNotBlank() && item == null) return false
+            if (item != null && item.isDoneToday(todayKey)) return false
+            return true
+        }
+
+        /** Pure JVM helper marking [itemId] completed (todayKey for daily habits, done=true otherwise). */
+        fun markActionItemDone(
+            items: List<ActionItem>,
+            itemId: String,
+            todayKey: String,
+            nowMs: Long
+        ): Pair<List<ActionItem>, Boolean> {
+            var changed = false
+            val updated = items.map { item ->
+                if (item.id != itemId) item
+                else {
+                    changed = true
+                    if (item.effectiveRecurrence() == ActionRecurrenceMode.DAILY) {
+                        val nextDates = (item.completedDates + todayKey).distinct()
+                        item.copy(completedDates = nextDates, updatedAt = nowMs)
+                    } else {
+                        item.copy(done = true, updatedAt = nowMs)
+                    }
+                }
+            }
+            return updated to changed
+        }
+
+        private fun markDonePendingIntent(
+            context: Context,
+            itemId: String,
+            isDaily: Boolean,
+            dayPhase: HabitDayPhase,
+            recurrence: ActionRecurrenceMode,
+            notifId: Int
+        ): PendingIntent {
+            val intent = Intent(context, SearchReminderReceiver::class.java)
+                .setAction(ACTION_MARK_DONE)
+                .putExtra(EXTRA_ITEM_ID, itemId)
+                .putExtra(EXTRA_IS_DAILY, isDaily)
+                .putExtra(EXTRA_RECURRENCE, recurrence.wire)
+                .putExtra(EXTRA_DAY_PHASE, dayPhase.wire)
+                .putExtra(EXTRA_NOTIF_ID, notifId)
+            return PendingIntent.getBroadcast(
+                context,
+                "done:$itemId".hashCode(),
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
         }
 
         fun rearmAll(context: Context, nowMs: Long = System.currentTimeMillis()) {

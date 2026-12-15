@@ -37,6 +37,7 @@ object LightspeedInfinityManager {
     private const val KEY_TRIAL_START_MS = "pref_infinity_trial_start_ms"
     private const val KEY_TRIAL_LAST_SEEN_MS = "pref_infinity_trial_last_seen_ms"
     private const val KEY_TRIAL_USED = "pref_infinity_trial_used"
+    private const val KEY_TRIAL_EXPIRY_DISMISSED = "pref_infinity_trial_expiry_dismissed"
 
     const val TRIAL_DURATION_MS = 7L * 24L * 60L * 60L * 1000L
     private const val CLOCK_ROLLBACK_TOLERANCE_MS = 60_000L
@@ -193,6 +194,7 @@ object LightspeedInfinityManager {
         if (!canStartTrial(context)) return false
         getVault(context).edit()
             .putBoolean(KEY_TRIAL_USED, true)
+            .putBoolean(KEY_TRIAL_EXPIRY_DISMISSED, false)
             .putLong(KEY_TRIAL_START_MS, nowMs)
             .putLong(KEY_TRIAL_LAST_SEEN_MS, nowMs)
             .apply()
@@ -205,6 +207,27 @@ object LightspeedInfinityManager {
             com.sbf.lightspeed.system.bot.LightspeedBotTrackpadOverlay.reload(context)
         } catch (_: Exception) { }
         return true
+    }
+
+    fun evaluateShouldShowTrialExpiredNotice(
+        trialStatus: TrialStatus,
+        permanentlyUnlocked: Boolean,
+        expiryDismissed: Boolean
+    ): Boolean = !permanentlyUnlocked && trialStatus.isExpired && !expiryDismissed
+
+    fun shouldShowTrialExpiredNotice(context: Context, nowMs: Long = System.currentTimeMillis()): Boolean {
+        val perm = isPermanentlyUnlocked(context)
+        if (perm) return false
+        val vault = getVault(context)
+        if (vault.getBoolean(KEY_TRIAL_EXPIRY_DISMISSED, false)) return false
+        return getTrialStatus(context, nowMs).isExpired
+    }
+
+    fun dismissTrialExpiredNotice(context: Context) {
+        getVault(context).edit()
+            .putBoolean(KEY_TRIAL_EXPIRY_DISMISSED, true)
+            .apply()
+        _unlockEpoch.value = _unlockEpoch.value + 1
     }
 
     fun getActiveCode(context: Context): String? {

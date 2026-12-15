@@ -78,6 +78,18 @@ fun HudSensorDeckSection(
                 }
             )
 
+            SensorAppExclusionRow(
+                context = context,
+                prefs = prefs,
+                prefKey = LightspeedPreferences.KEY_STATUSBAR_SENSOR_EXCLUDED_APPS,
+                pickerTitle = "Disable Status Bar Sensor in Apps",
+                subtitleEmpty = "Active in all apps",
+                onChanged = {
+                    LightspeedAccessibilityService.instance?.updateOverlaysVisibility()
+                    onRefreshNeeded()
+                }
+            )
+
             val isLandscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
             val spanKey = if (isLandscape) LightspeedPreferences.KEY_STATUSBAR_SPAN_LANDSCAPE else LightspeedPreferences.KEY_STATUSBAR_SPAN
             val defaultSpan = if (isLandscape) 150 else 160
@@ -229,6 +241,18 @@ fun HudSensorDeckSection(
                         subtitle = lsString(R.string.sens_bot_enable_sub),
                         onChanged = {
                             safeReloadPreferences()
+                            onRefreshNeeded()
+                        }
+                    )
+
+                    SensorAppExclusionRow(
+                        context = context,
+                        prefs = prefs,
+                        prefKey = LightspeedPreferences.KEY_BOTTOM_SENSOR_EXCLUDED_APPS,
+                        pickerTitle = "Disable Bottom Sensor in Apps",
+                        subtitleEmpty = "Active in all apps",
+                        onChanged = {
+                            LightspeedAccessibilityService.instance?.updateOverlaysVisibility()
                             onRefreshNeeded()
                         }
                     )

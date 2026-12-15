@@ -90,7 +90,7 @@ fun AboutFeedbackSection(context: Context) {
     var expandKeyOnOpen by rememberSaveable { mutableStateOf(false) }
     var showSupporterReminderPreview by rememberSaveable { mutableStateOf(false) }
     val unlockEpoch by LightspeedInfinityManager.unlockEpoch.collectAsState()
-    val isInfinityUnlocked = remember(unlockEpoch) { LightspeedInfinityManager.isUnlocked(context) }
+    val isInfinityUnlocked = remember(unlockEpoch) { LightspeedInfinityManager.isPermanentlyUnlocked(context) }
     val loadVerification = isExpanded || showBuildVerificationDialog
     var buildVerification by remember { mutableStateOf(DistributionVerifier.getCachedVerification()) }
     LaunchedEffect(loadVerification) {

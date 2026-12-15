@@ -174,11 +174,7 @@ fun VistaTelemetryHudSection(
                                     LightspeedHapticEngine.tick(service)
                                     if (!Settings.System.canWrite(service) && !ElevatedTaskCloser.isShizukuActive) {
                                         VistaDeckManager.dismiss()
-                                        val intent = Intent(
-                                            Settings.ACTION_MANAGE_WRITE_SETTINGS,
-                                            Uri.parse("package:${service.packageName}")
-                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        try { service.startActivity(intent) } catch (_: Exception) {}
+                                        com.sbf.lightspeed.system.LightspeedPermissionIntents.openWriteSettings(service)
                                     } else {
                                         targetHz = hz
                                         LightspeedRefreshRateEngine.applyRefreshRate(service, hz, floorMode)
@@ -203,11 +199,7 @@ fun VistaTelemetryHudSection(
                                 LightspeedHapticEngine.tick(service)
                                 if (!Settings.System.canWrite(service) && !ElevatedTaskCloser.isShizukuActive) {
                                     VistaDeckManager.dismiss()
-                                    val intent = Intent(
-                                        Settings.ACTION_MANAGE_WRITE_SETTINGS,
-                                        Uri.parse("package:${service.packageName}")
-                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    try { service.startActivity(intent) } catch (_: Exception) {}
+                                    com.sbf.lightspeed.system.LightspeedPermissionIntents.openWriteSettings(service)
                                 } else {
                                     floorMode = nextMode
                                     LightspeedRefreshRateEngine.applyRefreshRate(service, targetHz, nextMode)

@@ -118,10 +118,17 @@ object LightspeedHudThemeHelper {
         // 30f keeps frosted background structure legible instead of dissolving into flat mud on 3x screens.
         val rawBlurPx = snapshot.windowBlurRadiusPx.toFloat().coerceAtLeast(0f)
         val blurMode = com.sbf.lightspeed.settings.BackdropBlurModeManager.modeFlow.value
-        val isScreenshotBlurActive = blurMode == com.sbf.lightspeed.settings.BackdropBlurMode.SCREENSHOT ||
-            (blurMode == com.sbf.lightspeed.settings.BackdropBlurMode.AUTOMATIC &&
-                !com.sbf.lightspeed.settings.CentralCommandActivity.isCrossWindowBlurActive)
-        val blurPx = if (isScreenshotBlurActive) rawBlurPx.coerceAtLeast(30f) else rawBlurPx
+        val isScreenshotBlurActive = rawBlurPx > 0f && (
+            blurMode == com.sbf.lightspeed.settings.BackdropBlurMode.SCREENSHOT ||
+                (blurMode == com.sbf.lightspeed.settings.BackdropBlurMode.AUTOMATIC &&
+                    !com.sbf.lightspeed.settings.CentralCommandActivity.isCrossWindowBlurActive)
+            )
+        val isNativeBlurActive = rawBlurPx > 0f && !isScreenshotBlurActive && (
+            blurMode == com.sbf.lightspeed.settings.BackdropBlurMode.NATIVE ||
+                (blurMode == com.sbf.lightspeed.settings.BackdropBlurMode.AUTOMATIC &&
+                    com.sbf.lightspeed.settings.CentralCommandActivity.isCrossWindowBlurActive)
+            )
+        val blurPx = rawBlurPx
         val minAlpha = if (blurPx <= 0f) 0.20f else 0.14f
         val isOpaqueMaterial3Fallback = blurPx > 0f && isScreenshotBlurActive &&
             snapshot.styleId == com.sbf.lightspeed.settings.DeckStylePresets.MATERIAL_3.styleId
@@ -134,7 +141,19 @@ object LightspeedHudThemeHelper {
             blurPx > 0f && isScreenshotBlurActive -> 0.56f
             else -> 1.0f
         }
-        val safeAlpha = snapshot.panelAlpha.coerceIn(minAlpha, maxAlpha)
+        val baseNativeAlpha = if (isNativeBlurActive) {
+            if (snapshot.styleId == com.sbf.lightspeed.settings.DeckStylePresets.MATERIAL_3.styleId) {
+                snapshot.panelAlpha
+            } else {
+                com.sbf.lightspeed.settings.BackdropBlurModeManager.resolveNativeBlurPanelAlpha(
+                    snapshot.styleId,
+                    snapshot.panelAlpha
+                )
+            }
+        } else {
+            snapshot.panelAlpha
+        }
+        val safeAlpha = baseNativeAlpha.coerceIn(minAlpha, maxAlpha)
 
         // Ensure legible, full-opacity tint contrast for icons, progress bars, headers & values
         val tR = Color.red(rawTint)

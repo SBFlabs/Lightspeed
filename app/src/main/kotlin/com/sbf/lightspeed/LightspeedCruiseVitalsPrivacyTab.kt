@@ -23,12 +23,18 @@ internal class VitalsPrivacyTabState {
     @Volatile var entries: List<VitalsPrivacyAppEntry> = emptyList()
     var showSystem: Boolean = false
     var expandedPackage: String? = null
+    var morphedBgPackage: String? = null
     var lanInfoBannerOpen: Boolean = false
     val sysToggleRect = RectF()
     val restoreAllRect = RectF()
     val lanInfoBannerRect = RectF()
+    val morphedOffBgRect = RectF()
+    val morphedSimBgRect = RectF()
+    val morphedAllBgRect = RectF()
+    val morphedBgCancelRect = RectF()
     val rowRects = mutableMapOf<String, RectF>()
     val netToggleRects = mutableMapOf<String, RectF>()
+    val bgDataToggleRects = mutableMapOf<String, RectF>()
     val lanToggleRects = mutableMapOf<String, RectF>()
     val checkMuteRects = mutableListOf<Pair<Pair<String, String>, RectF>>()
     val checkSettingsRects = mutableListOf<Pair<Pair<String, PrivacySettingsTarget>, RectF>>()
@@ -148,7 +154,12 @@ internal fun LightspeedCruiseOverlay.drawVitalsPrivacyTabContent(
 
     vitalsPrivacyState.rowRects.clear()
     vitalsPrivacyState.netToggleRects.clear()
+    vitalsPrivacyState.bgDataToggleRects.clear()
     vitalsPrivacyState.lanToggleRects.clear()
+    vitalsPrivacyState.morphedOffBgRect.setEmpty()
+    vitalsPrivacyState.morphedSimBgRect.setEmpty()
+    vitalsPrivacyState.morphedAllBgRect.setEmpty()
+    vitalsPrivacyState.morphedBgCancelRect.setEmpty()
     vitalsPrivacyState.checkMuteRects.clear()
     vitalsPrivacyState.checkSettingsRects.clear()
 
@@ -247,54 +258,126 @@ internal fun LightspeedCruiseOverlay.drawVitalsPrivacyTabContent(
             // Score pill
             val scoreCol = LightspeedPrivacyProfiler.scoreColor(entry.profile.score)
             privacyBadgeRect.set(scoreLeft, btnTop, scoreLeft + scoreW, btnTop + btnH)
-            highlightPaint.style = Paint.Style.FILL
-            highlightPaint.color = Color.argb(42, Color.red(scoreCol), Color.green(scoreCol), Color.blue(scoreCol))
-            canvas.drawRoundRect(privacyBadgeRect, 5f * dp, 5f * dp, highlightPaint)
-            textPaint.textAlign = Paint.Align.CENTER
-            textPaint.typeface = Typeface.DEFAULT_BOLD
-            textPaint.textSize = 9.2f * dp
-            textPaint.color = scoreCol
-            val sFm = textPaint.fontMetrics
-            canvas.drawText(
-                "${entry.profile.score}",
-                privacyBadgeRect.centerX(),
-                privacyBadgeRect.centerY() - (sFm.descent + sFm.ascent) * 0.5f,
-                textPaint
-            )
+            val isBgMorphed = vitalsPrivacyState.morphedBgPackage == entry.packageName &&
+                LightspeedCruiseHudPods.isBgDataFirewallSupported(context)
+            if (isBgMorphed) {
+                // 3-level segmented background selector on cellular devices: [OFF] [DATA] [ALL BG] [✕]
+                val cancelW = 22f * dp
+                val cancelLeft = privacyRowRect.right - cancelW - 6f * dp
+                vitalsPrivacyState.morphedBgCancelRect.set(cancelLeft, btnTop, cancelLeft + cancelW, btnTop + btnH)
+                highlightPaint.style = Paint.Style.FILL
+                highlightPaint.color = Color.argb(46, 255, 255, 255)
+                canvas.drawRoundRect(vitalsPrivacyState.morphedBgCancelRect, 5f * dp, 5f * dp, highlightPaint)
+                textPaint.textAlign = Paint.Align.CENTER
+                textPaint.typeface = Typeface.DEFAULT_BOLD
+                textPaint.textSize = 9.0f * dp
+                textPaint.color = Color.WHITE
+                val mFm = textPaint.fontMetrics
+                canvas.drawText("✕", vitalsPrivacyState.morphedBgCancelRect.centerX(), vitalsPrivacyState.morphedBgCancelRect.centerY() - (mFm.descent + mFm.ascent) * 0.5f, textPaint)
 
-            // NET toggle pill (Android 12+ / API 31+)
-            if (showNetToggle) {
-                val netLeft = leftmostControl - toggleW - 4f * dp
-                val fwBlocked = LightspeedCruiseHudPods.isAppFirewallBlocked(context, entry.packageName)
-                val netRect = RectF(netLeft, btnTop, netLeft + toggleW, btnTop + btnH)
-                vitalsPrivacyState.netToggleRects[entry.packageName] = netRect
-                highlightPaint.color = if (fwBlocked) Color.argb(175, 239, 68, 68) else Color.argb(38, 255, 255, 255)
-                canvas.drawRoundRect(netRect, 5f * dp, 5f * dp, highlightPaint)
-                textPaint.textSize = 8.0f * dp
-                textPaint.color = if (fwBlocked) Color.WHITE else Color.argb(220, 225, 232, 245)
-                canvas.drawText(if (fwBlocked) "NO NET" else "NET", netRect.centerX(), netRect.centerY() - (sFm.descent + sFm.ascent) * 0.5f, textPaint)
-                leftmostControl = netLeft
-            }
+                val simBgBlocked = LightspeedCruiseHudPods.isAppBgDataBlocked(context, entry.packageName)
+                val allBgBlocked = LightspeedCruiseHudPods.isAppAllBgBlocked(context, entry.packageName)
+                val isOff = !simBgBlocked && !allBgBlocked
 
-            // LAN toggle pill (active on Android 17+ / API 37+; honest muted "LAN !" explainer below API 37)
-            val lanLeft = leftmostControl - toggleW - 4f * dp
-            val lanRect = RectF(lanLeft, btnTop, lanLeft + toggleW, btnTop + btnH)
-            vitalsPrivacyState.lanToggleRects[entry.packageName] = lanRect
-            if (showLanToggle) {
-                val lanBlocked = LightspeedCruiseHudPods.isAppLanBlocked(context, entry.packageName)
-                highlightPaint.color = if (lanBlocked) Color.argb(175, 245, 158, 11) else Color.argb(38, 255, 255, 255)
-                canvas.drawRoundRect(lanRect, 5f * dp, 5f * dp, highlightPaint)
-                textPaint.textSize = 8.0f * dp
-                textPaint.color = if (lanBlocked) Color.BLACK else Color.argb(220, 225, 232, 245)
-                canvas.drawText(if (lanBlocked) "NO LAN" else "LAN", lanRect.centerX(), lanRect.centerY() - (sFm.descent + sFm.ascent) * 0.5f, textPaint)
+                val allBgW = 46f * dp
+                val allBgLeft = cancelLeft - allBgW - 4f * dp
+                vitalsPrivacyState.morphedAllBgRect.set(allBgLeft, btnTop, allBgLeft + allBgW, btnTop + btnH)
+                highlightPaint.color = if (allBgBlocked) Color.argb(195, 239, 68, 68) else Color.argb(38, 255, 255, 255)
+                canvas.drawRoundRect(vitalsPrivacyState.morphedAllBgRect, 5f * dp, 5f * dp, highlightPaint)
+                textPaint.textSize = 7.6f * dp
+                textPaint.color = Color.WHITE
+                canvas.drawText("ALL BG", vitalsPrivacyState.morphedAllBgRect.centerX(), vitalsPrivacyState.morphedAllBgRect.centerY() - (mFm.descent + mFm.ascent) * 0.5f, textPaint)
+
+                val dataW = 40f * dp
+                val dataLeft = allBgLeft - dataW - 3f * dp
+                vitalsPrivacyState.morphedSimBgRect.set(dataLeft, btnTop, dataLeft + dataW, btnTop + btnH)
+                highlightPaint.color = if (simBgBlocked) Color.argb(195, 245, 158, 11) else Color.argb(38, 255, 255, 255)
+                canvas.drawRoundRect(vitalsPrivacyState.morphedSimBgRect, 5f * dp, 5f * dp, highlightPaint)
+                textPaint.color = if (simBgBlocked) Color.BLACK else Color.WHITE
+                canvas.drawText("DATA", vitalsPrivacyState.morphedSimBgRect.centerX(), vitalsPrivacyState.morphedSimBgRect.centerY() - (mFm.descent + mFm.ascent) * 0.5f, textPaint)
+
+                val offW = 34f * dp
+                val offLeft = dataLeft - offW - 3f * dp
+                vitalsPrivacyState.morphedOffBgRect.set(offLeft, btnTop, offLeft + offW, btnTop + btnH)
+                highlightPaint.color = if (isOff) Color.argb(150, 34, 197, 94) else Color.argb(38, 255, 255, 255)
+                canvas.drawRoundRect(vitalsPrivacyState.morphedOffBgRect, 5f * dp, 5f * dp, highlightPaint)
+                textPaint.color = if (isOff) Color.BLACK else Color.argb(210, 225, 232, 245)
+                canvas.drawText("OFF", vitalsPrivacyState.morphedOffBgRect.centerX(), vitalsPrivacyState.morphedOffBgRect.centerY() - (mFm.descent + mFm.ascent) * 0.5f, textPaint)
+
+                leftmostControl = offLeft
             } else {
-                highlightPaint.color = Color.argb(20, 255, 255, 255)
-                canvas.drawRoundRect(lanRect, 5f * dp, 5f * dp, highlightPaint)
-                textPaint.textSize = 8.0f * dp
-                textPaint.color = Color.argb(145, 200, 212, 230)
-                canvas.drawText("LAN !", lanRect.centerX(), lanRect.centerY() - (sFm.descent + sFm.ascent) * 0.5f, textPaint)
+                // Score pill on far right
+                privacyBadgeRect.set(scoreLeft, btnTop, scoreLeft + scoreW, btnTop + btnH)
+                highlightPaint.style = Paint.Style.FILL
+                highlightPaint.color = Color.argb(42, Color.red(scoreCol), Color.green(scoreCol), Color.blue(scoreCol))
+                canvas.drawRoundRect(privacyBadgeRect, 5f * dp, 5f * dp, highlightPaint)
+                textPaint.textAlign = Paint.Align.CENTER
+                textPaint.typeface = Typeface.DEFAULT_BOLD
+                textPaint.textSize = 9.2f * dp
+                textPaint.color = scoreCol
+                val sFm = textPaint.fontMetrics
+                canvas.drawText(
+                    "${entry.profile.score}",
+                    privacyBadgeRect.centerX(),
+                    privacyBadgeRect.centerY() - (sFm.descent + sFm.ascent) * 0.5f,
+                    textPaint
+                )
+
+                // NET toggle pill (Android 12+ / API 31+, blocks both Wi-Fi and SIM data)
+                if (showNetToggle) {
+                    val netLeft = leftmostControl - toggleW - 4f * dp
+                    val fwBlocked = LightspeedCruiseHudPods.isAppFirewallBlocked(context, entry.packageName)
+                    val netRect = RectF(netLeft, btnTop, netLeft + toggleW, btnTop + btnH)
+                    vitalsPrivacyState.netToggleRects[entry.packageName] = netRect
+                    highlightPaint.color = if (fwBlocked) Color.argb(175, 239, 68, 68) else Color.argb(38, 255, 255, 255)
+                    canvas.drawRoundRect(netRect, 5f * dp, 5f * dp, highlightPaint)
+                    textPaint.textSize = 8.0f * dp
+                    textPaint.color = if (fwBlocked) Color.WHITE else Color.argb(220, 225, 232, 245)
+                    canvas.drawText(if (fwBlocked) "NO NET" else "NET", netRect.centerX(), netRect.centerY() - (sFm.descent + sFm.ascent) * 0.5f, textPaint)
+                    leftmostControl = netLeft
+                }
+
+                // Compact BG pill: reflects active level (BG / DATA / NO BG); long-press opens Android data settings
+                val simBgBlocked = LightspeedCruiseHudPods.isAppBgDataBlocked(context, entry.packageName)
+                val allBgBlocked = LightspeedCruiseHudPods.isAppAllBgBlocked(context, entry.packageName)
+                val bgLabel = when {
+                    allBgBlocked -> "NO BG"
+                    simBgBlocked -> "DATA"
+                    else -> "BG"
+                }
+                val bgW = if (allBgBlocked || simBgBlocked) 38f * dp else 32f * dp
+                val bgLeft = leftmostControl - bgW - 4f * dp
+                val bgRect = RectF(bgLeft, btnTop, bgLeft + bgW, btnTop + btnH)
+                vitalsPrivacyState.bgDataToggleRects[entry.packageName] = bgRect
+                highlightPaint.color = when {
+                    allBgBlocked -> Color.argb(180, 239, 68, 68)
+                    simBgBlocked -> Color.argb(180, 245, 158, 11)
+                    else -> Color.argb(38, 255, 255, 255)
+                }
+                canvas.drawRoundRect(bgRect, 5f * dp, 5f * dp, highlightPaint)
+                textPaint.textSize = 7.6f * dp
+                textPaint.color = when {
+                    allBgBlocked -> Color.WHITE
+                    simBgBlocked -> Color.BLACK
+                    else -> Color.argb(220, 225, 232, 245)
+                }
+                canvas.drawText(bgLabel, bgRect.centerX(), bgRect.centerY() - (sFm.descent + sFm.ascent) * 0.5f, textPaint)
+                leftmostControl = bgLeft
+
+                // LAN toggle pill (shown only on Android 17+ / API 37+ where ACCESS_LOCAL_NETWORK exists)
+                if (showLanToggle) {
+                    val lanLeft = leftmostControl - toggleW - 4f * dp
+                    val lanRect = RectF(lanLeft, btnTop, lanLeft + toggleW, btnTop + btnH)
+                    vitalsPrivacyState.lanToggleRects[entry.packageName] = lanRect
+                    val lanBlocked = LightspeedCruiseHudPods.isAppLanBlocked(context, entry.packageName)
+                    highlightPaint.color = if (lanBlocked) Color.argb(175, 245, 158, 11) else Color.argb(38, 255, 255, 255)
+                    canvas.drawRoundRect(lanRect, 5f * dp, 5f * dp, highlightPaint)
+                    textPaint.textSize = 8.0f * dp
+                    textPaint.color = if (lanBlocked) Color.BLACK else Color.argb(220, 225, 232, 245)
+                    canvas.drawText(if (lanBlocked) "NO LAN" else "LAN", lanRect.centerX(), lanRect.centerY() - (sFm.descent + sFm.ascent) * 0.5f, textPaint)
+                    leftmostControl = lanLeft
+                }
             }
-            leftmostControl = lanLeft
 
             // App label + summary
             val textLeft = privacyRowRect.left + 7f * dp + iconSize + 7f * dp
@@ -498,7 +581,7 @@ private fun buildPrivacyScoreMarkers(entries: List<VitalsPrivacyAppEntry>): List
     return markers
 }
 
-internal fun LightspeedCruiseOverlay.handleVitalsPrivacyTabTouch(x: Float, y: Float): Boolean {
+internal fun LightspeedCruiseOverlay.handleVitalsPrivacyTabTouch(x: Float, y: Float, isLongPress: Boolean = false): Boolean {
     if (vitalsPrivacyState.lanInfoBannerOpen && !vitalsPrivacyState.lanInfoBannerRect.isEmpty &&
         vitalsPrivacyState.lanInfoBannerRect.contains(x, y)
     ) {
@@ -548,6 +631,92 @@ internal fun LightspeedCruiseOverlay.handleVitalsPrivacyTabTouch(x: Float, y: Fl
             val label = vitalsPrivacyState.entries.firstOrNull { it.packageName == pkg }?.label ?: pkg
             LightspeedCruiseHudPods.toggleAppFirewall(context, pkg, label) {
                 refreshSinglePrivacyEntry(pkg)
+            }
+            return true
+        }
+    }
+    val morphedPkg = vitalsPrivacyState.morphedBgPackage
+    if (morphedPkg != null) {
+        if (!vitalsPrivacyState.morphedBgCancelRect.isEmpty && vitalsPrivacyState.morphedBgCancelRect.contains(x, y)) {
+            triggerHardwareHaptic(14, 70)
+            vitalsPrivacyState.morphedBgPackage = null
+            invalidate()
+            return true
+        }
+        if (!vitalsPrivacyState.morphedOffBgRect.isEmpty && vitalsPrivacyState.morphedOffBgRect.contains(x, y)) {
+            triggerHardwareHaptic(18, 90)
+            val label = vitalsPrivacyState.entries.firstOrNull { it.packageName == morphedPkg }?.label ?: morphedPkg
+            if (LightspeedCruiseHudPods.isAppAllBgBlocked(context, morphedPkg)) {
+                LightspeedCruiseHudPods.toggleAppAllBgFirewall(context, morphedPkg, label) { refreshSinglePrivacyEntry(morphedPkg) }
+            } else if (LightspeedCruiseHudPods.isAppBgDataBlocked(context, morphedPkg)) {
+                LightspeedCruiseHudPods.toggleAppBgDataFirewall(context, morphedPkg, label) { refreshSinglePrivacyEntry(morphedPkg) }
+            }
+            vitalsPrivacyState.morphedBgPackage = null
+            invalidate()
+            return true
+        }
+        if (!vitalsPrivacyState.morphedSimBgRect.isEmpty && vitalsPrivacyState.morphedSimBgRect.contains(x, y)) {
+            triggerHardwareHaptic(20, 100)
+            val label = vitalsPrivacyState.entries.firstOrNull { it.packageName == morphedPkg }?.label ?: morphedPkg
+            if (!LightspeedCruiseHudPods.isAppBgDataBlocked(context, morphedPkg)) {
+                LightspeedCruiseHudPods.toggleAppBgDataFirewall(context, morphedPkg, label) {
+                    refreshSinglePrivacyEntry(morphedPkg)
+                }
+            }
+            vitalsPrivacyState.morphedBgPackage = null
+            invalidate()
+            return true
+        }
+        if (!vitalsPrivacyState.morphedAllBgRect.isEmpty && vitalsPrivacyState.morphedAllBgRect.contains(x, y)) {
+            triggerHardwareHaptic(20, 100)
+            val label = vitalsPrivacyState.entries.firstOrNull { it.packageName == morphedPkg }?.label ?: morphedPkg
+            if (!LightspeedCruiseHudPods.isAppAllBgBlocked(context, morphedPkg)) {
+                LightspeedCruiseHudPods.toggleAppAllBgFirewall(context, morphedPkg, label) {
+                    refreshSinglePrivacyEntry(morphedPkg)
+                }
+            }
+            vitalsPrivacyState.morphedBgPackage = null
+            invalidate()
+            return true
+        }
+    }
+    for ((pkg, rect) in vitalsPrivacyState.bgDataToggleRects) {
+        if (rect.contains(x, y)) {
+            if (isLongPress) {
+                triggerHardwareHaptic(22, 110)
+                closeVitalsTaskManagerModal()
+                dismissOverlay()
+                val uri = android.net.Uri.fromParts("package", pkg, null)
+                val opened = try {
+                    val dataIntent = android.content.Intent(
+                        android.provider.Settings.ACTION_IGNORE_BACKGROUND_DATA_RESTRICTIONS_SETTINGS,
+                        uri
+                    ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    context.startActivity(dataIntent)
+                    true
+                } catch (_: Exception) {
+                    false
+                }
+                if (!opened) {
+                    try {
+                        val infoIntent = android.content.Intent(
+                            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            uri
+                        ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        context.startActivity(infoIntent)
+                    } catch (_: Exception) {}
+                }
+            } else if (!LightspeedCruiseHudPods.isBgDataFirewallSupported(context)) {
+                // Wi-Fi-only tablet: 1-tap direct ALL BG toggle without unnecessary morph
+                triggerHardwareHaptic(20, 100)
+                val label = vitalsPrivacyState.entries.firstOrNull { it.packageName == pkg }?.label ?: pkg
+                LightspeedCruiseHudPods.toggleAppAllBgFirewall(context, pkg, label) {
+                    refreshSinglePrivacyEntry(pkg)
+                }
+            } else {
+                triggerHardwareHaptic(16, 80)
+                vitalsPrivacyState.morphedBgPackage = if (vitalsPrivacyState.morphedBgPackage == pkg) null else pkg
+                invalidate()
             }
             return true
         }

@@ -57,6 +57,29 @@ internal const val EXTRA_OPEN_TRACKPAD_STYLES = "open_trackpad_styles"
 
 val LocalOpenFlightControlDeck = staticCompositionLocalOf<((previewStyleId: String?) -> Unit)?> { null }
 val LocalNavigateToTrackpadStyles = staticCompositionLocalOf<(() -> Unit)?> { null }
+val LocalNavigateToConfigVault = staticCompositionLocalOf<(() -> Unit)?> { null }
+
+internal fun openConfigVaultShowcase(
+    context: Context,
+    localCallback: (() -> Unit)? = null
+) {
+    context.defaultPrefs().edit()
+        .putBoolean(com.sbf.lightspeed.system.LightspeedPreferences.KEY_SECTION_BACKUP_EXPANDED, true)
+        .putBoolean(com.sbf.lightspeed.system.LightspeedPreferences.KEY_LIVE_SYNC_CARD_COLLAPSED, false)
+        .apply()
+    if (localCallback != null) {
+        localCallback()
+        return
+    }
+    try {
+        val intent = Intent(context, CentralCommandActivity::class.java).apply {
+            putExtra("target_tab", 1)
+            putExtra("target_section", "config_vault")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        context.startActivity(intent)
+    } catch (_: Exception) { }
+}
 
 internal fun openFlightControlDeck(
     context: Context,
@@ -214,6 +237,7 @@ internal fun InfinityLivePreviewBar(
     onRevert: () -> Unit,
     onGetKey: () -> Unit,
     onEnterKey: () -> Unit,
+    onStartTrial: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val lsColors = LightspeedStyle.colors
@@ -303,5 +327,82 @@ internal fun InfinityLivePreviewBar(
                 )
             }
         }
+
+        if (onStartTrial != null) {
+            OutlinedButton(
+                onClick = onStartTrial,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = lsColors.accentGold.copy(alpha = 0.10f),
+                    contentColor = lsColors.accentGold
+                ),
+                border = BorderStroke(0.8.dp, lsColors.accentGold.copy(alpha = 0.45f))
+            ) {
+                Text(
+                    text = lsString(R.string.inf_trial_start_btn),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun InfinityTrialExpiredDialog(
+    onContinueFree: () -> Unit,
+    onOpenUnlock: () -> Unit
+) {
+    val lsColors = LightspeedStyle.colors
+    DeckDialog(
+        onDismissRequest = onContinueFree,
+        title = {
+            Text(
+                text = lsString(R.string.inf_trial_ended_title),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = lsColors.accentGold
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onOpenUnlock,
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = LightspeedTokens.StatusGoldAlt)
+            ) {
+                RocketFuelCanIcon(modifier = Modifier.size(14.dp), tint = Color.Black)
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = lsString(R.string.inf_btn_get_key_short),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color.Black
+                )
+            }
+        },
+        dismissButton = {
+            OutlinedButton(
+                onClick = onContinueFree,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(0.8.dp, lsColors.borderSubtle)
+            ) {
+                Text(
+                    text = lsString(R.string.inf_trial_continue_free),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = lsColors.textPrimary
+                )
+            }
+        }
+    ) {
+        Text(
+            text = lsString(R.string.inf_trial_ended_body),
+            fontSize = 12.5.sp,
+            lineHeight = 18.sp,
+            color = lsColors.textPrimary.copy(alpha = 0.88f)
+        )
     }
 }

@@ -150,7 +150,15 @@ internal fun formatRemoteInventoryReadout(inventory: LightspeedSafSyncEngine.Rem
     }
     if (inventory.hasActions) parts.add(lsString(R.string.saf_sync_cat_actions))
     if (inventory.hasScreenTime) parts.add(lsString(R.string.saf_sync_cat_screentime))
-    if (inventory.hasConfigVault) parts.add(lsString(R.string.saf_sync_cat_vault))
+    if (inventory.hasConfigVault) {
+        parts.add(
+            if (inventory.vaultSliceCount > 0) {
+                lsString(R.string.saf_sync_remote_vault_slices_count, inventory.vaultSliceCount)
+            } else {
+                lsString(R.string.saf_sync_cat_vault)
+            }
+        )
+    }
     return lsString(R.string.saf_sync_remote_present, parts.joinToString(", "))
 }
 

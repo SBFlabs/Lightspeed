@@ -63,7 +63,8 @@ import kotlin.math.roundToInt
 fun BatteryExemptionDeckDialog(
     context: Context,
     onDismiss: () -> Unit,
-    onExemptionChanged: () -> Unit = {}
+    onExemptionChanged: () -> Unit = {},
+    useOwnWindow: Boolean = true
 ) {
     val lsColors = LightspeedStyle.colors
     val coroutineScope = rememberCoroutineScope()
@@ -108,41 +109,73 @@ fun BatteryExemptionDeckDialog(
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
+    val activeSnapshotForDialog = LocalDeckTheme.current
+    val blurModeForDialog by BackdropBlurModeManager.modeFlow.collectAsState()
+    val wm = remember(context) {
+        context.getSystemService(android.view.WindowManager::class.java)
+    }
+    val useBoundedNativeDialog = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+        BackdropBlurModeManager.shouldUseNativeBlur(wm, blurModeForDialog) &&
+        activeSnapshotForDialog.windowBlurRadiusPx > 0
+    val (availW, availH) = remember(context, context.resources.configuration.orientation) {
+        BackdropBlurModeManager.computeUsableScreenBoundsPx(wm, context.resources)
+    }
+    val horizontalPadPx = with(density) { 16.dp.toPx() }
+    val verticalPadPx = with(density) { 36.dp.toPx() }
+    val cardWPx = ((availW - horizontalPadPx).coerceAtLeast(1f) * 0.98f).roundToInt().coerceAtLeast(1)
+    val cardHPx = ((availH - verticalPadPx).coerceAtLeast(1f) * 0.88f).roundToInt().coerceAtLeast(1)
+    val cornerPx = with(density) { activeSnapshotForDialog.cornerRadiusDp.dp.toPx() }
+
+    val dialogBody: @Composable () -> Unit = {
         CompositionLocalProvider(LocalDensity provides density) {
         val activeSnapshot = LocalDeckTheme.current
-        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
-        SideEffect {
-            dialogWindow?.setLayout(
-                android.view.WindowManager.LayoutParams.MATCH_PARENT,
-                android.view.WindowManager.LayoutParams.MATCH_PARENT
+        val dialogWindow = LocalDeckDialogWindow.current ?: (LocalView.current.parent as? DialogWindowProvider)?.window
+        LaunchedEffect(
+            dialogWindow,
+            useBoundedNativeDialog,
+            cardWPx,
+            cardHPx,
+            activeSnapshot.windowBlurRadiusPx,
+            cornerPx,
+            activeSnapshot.dimAmount
+        ) {
+            val win = dialogWindow ?: return@LaunchedEffect
+            BackdropBlurModeManager.applyBoundedDeckDialogWindow(
+                window = win,
+                useBoundedNative = useBoundedNativeDialog,
+                widthPx = cardWPx,
+                heightPx = cardHPx,
+                blurRadiusPx = activeSnapshot.windowBlurRadiusPx,
+                cornerRadiusPx = cornerPx,
+                dimAmount = activeSnapshot.dimAmount,
+                resetVerticalOffsetWhenUnbounded = true
             )
-            dialogWindow?.setDimAmount(activeSnapshot.dimAmount)
+        }
+        LaunchedEffect(dialogWindow, useBoundedNativeDialog) {
+            val win = dialogWindow ?: return@LaunchedEffect
+            if (!useBoundedNativeDialog) return@LaunchedEffect
+            snapshotFlow { dragOffsetY.value.roundToInt() }
+                .collect { yPx ->
+                    val lp = win.attributes
+                    if (lp.y != yPx) {
+                        lp.y = yPx
+                        win.attributes = lp
+                    }
+                }
         }
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .overlayScrimDismiss(
-                        context = context,
-                        onTapOutside = onDismiss
-                    )
-            )
+        val cardContent: @Composable () -> Unit = {
             DeckGlassCardSurface(
-                modifier = Modifier
-                    .padding(horizontal = 8.dp, vertical = 18.dp)
-                    .fillMaxWidth(0.98f)
-                    .fillMaxHeight(0.88f)
-                    .offset { IntOffset(0, dragOffsetY.value.roundToInt()) }
-                    .blockScrimPassthrough()
+                modifier = (if (useBoundedNativeDialog) {
+                    Modifier.fillMaxSize()
+                } else {
+                    Modifier
+                        .padding(horizontal = 8.dp, vertical = 18.dp)
+                        .fillMaxWidth(0.98f)
+                        .fillMaxHeight(0.88f)
+                        .offset { IntOffset(0, dragOffsetY.value.roundToInt()) }
+                        .blockScrimPassthrough()
+                })
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     Column(
@@ -424,6 +457,46 @@ fun BatteryExemptionDeckDialog(
                 }
             }
         }
+        if (useBoundedNativeDialog) {
+            cardContent()
+        } else {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .overlayScrimDismiss(
+                            context = context,
+                            onTapOutside = onDismiss
+                        )
+                )
+                cardContent()
+            }
         }
+        }
+    }
+
+    if (useOwnWindow) {
+        DeckWindowDialog(
+            onDismissRequest = onDismiss,
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            onConfigureWindow = { win ->
+                BackdropBlurModeManager.applyBoundedDeckDialogWindow(
+                    window = win,
+                    useBoundedNative = useBoundedNativeDialog,
+                    widthPx = cardWPx,
+                    heightPx = cardHPx,
+                    blurRadiusPx = activeSnapshotForDialog.windowBlurRadiusPx,
+                    cornerRadiusPx = cornerPx,
+                    dimAmount = activeSnapshotForDialog.dimAmount,
+                    resetVerticalOffsetWhenUnbounded = true
+                )
+            },
+            content = dialogBody
+        )
+    } else {
+        dialogBody()
     }
 }

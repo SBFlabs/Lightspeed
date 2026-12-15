@@ -45,11 +45,146 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.OnBackPressedDispatcherOwner
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import com.sbf.lightspeed.system.LightspeedHudWindowHost
+import com.sbf.lightspeed.system.OverlayLifecycleOwner
 import com.sbf.lightspeed.ui.theme.LightspeedStyle
 import com.sbf.lightspeed.ui.theme.LocalDeckTheme
+
+internal val LocalDeckDialogWindow = compositionLocalOf<android.view.Window?> { null }
+
+@Composable
+private fun AdaptiveHostDialog(
+    onDismissRequest: () -> Unit,
+    properties: DialogProperties,
+    onConfigureWindow: ((android.view.Window) -> Unit)? = null,
+    content: @Composable () -> Unit
+) {
+    val context = LocalContext.current
+    if (context is android.app.Activity) {
+        Dialog(onDismissRequest = onDismissRequest, properties = properties) {
+            val win = (LocalView.current.parent as? DialogWindowProvider)?.window
+            SideEffect {
+                if (win != null) {
+                    onConfigureWindow?.invoke(win)
+                }
+            }
+            CompositionLocalProvider(LocalDeckDialogWindow provides win) {
+                content()
+            }
+        }
+        return
+    }
+
+    val parentComposition = rememberCompositionContext()
+    val currentOnDismiss by rememberUpdatedState(onDismissRequest)
+    val currentProperties by rememberUpdatedState(properties)
+    val currentOnConfigureWindow by rememberUpdatedState(onConfigureWindow)
+    val currentContent by rememberUpdatedState(content)
+
+    DisposableEffect(context) {
+        val owner = OverlayLifecycleOwner()
+        val view = ComposeView(context)
+        owner.attachToView(view)
+        owner.onCreate()
+        owner.onStart()
+        owner.onResume()
+
+        val backOwner = object : OnBackPressedDispatcherOwner {
+            override val lifecycle get() = owner.lifecycle
+            override val onBackPressedDispatcher = OnBackPressedDispatcher {
+                if (currentProperties.dismissOnBackPress) {
+                    currentOnDismiss()
+                }
+            }
+        }
+
+        val dlg = LightspeedHudWindowHost.createAccessibilityOverlayDialog(
+            context = context,
+            contentView = view,
+            touchable = true
+        )
+        dlg.window?.let { win ->
+            win.clearFlags(
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                    WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
+            )
+            win.addFlags(
+                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
+                    WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+            )
+            @Suppress("DEPRECATION")
+            win.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            currentOnConfigureWindow?.invoke(win)
+        }
+        dlg.setCancelable(currentProperties.dismissOnBackPress)
+        dlg.setCanceledOnTouchOutside(currentProperties.dismissOnClickOutside)
+        dlg.setOnCancelListener { currentOnDismiss() }
+        dlg.setOnKeyListener { _, keyCode, event ->
+            if (keyCode == android.view.KeyEvent.KEYCODE_BACK && event.action == android.view.KeyEvent.ACTION_UP) {
+                backOwner.onBackPressedDispatcher.onBackPressed()
+                true
+            } else {
+                false
+            }
+        }
+
+        view.setParentCompositionContext(parentComposition)
+        view.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+        view.setContent {
+            com.sbf.lightspeed.ui.theme.LightspeedTheme {
+                com.sbf.lightspeed.ui.theme.DeckTheme {
+                    CompositionLocalProvider(
+                        LocalDeckDialogWindow provides dlg.window,
+                        LocalOnBackPressedDispatcherOwner provides backOwner
+                    ) {
+                        currentContent()
+                    }
+                }
+            }
+        }
+
+        try {
+            dlg.show()
+            // Re-apply bounded layout & native blur synchronously right after Dialog.show()
+            // so DecorView/BackgroundBlurDrawable is wired up before the very first frame renders.
+            dlg.window?.let { win ->
+                BackdropBlurModeManager.invalidateAppliedBlurState(win)
+                currentOnConfigureWindow?.invoke(win)
+            }
+            view.post {
+                if (dlg.isShowing) {
+                    dlg.window?.let { win ->
+                        currentOnConfigureWindow?.invoke(win)
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            currentOnDismiss()
+        }
+
+        onDispose {
+            try {
+                owner.onPause()
+                owner.onStop()
+                owner.onDestroy()
+                view.setContent {}
+            } catch (_: Exception) {}
+            try {
+                dlg.dismiss()
+            } catch (_: Exception) {}
+        }
+    }
+}
 
 @Composable
 fun DeckDropdownAnchorBox(
@@ -73,6 +208,51 @@ fun DeckDropdownAnchorBox(
  * Central Command Shared Themed Controls (Task 1.5E).
  * Unifies modal dialogs, cards, and buttons with the active 12-theme optical engine.
  */
+
+/**
+ * Compose [Dialog] wrapper that preserves [LocalDensity], [LocalLayoutDirection], and [LocalTextStyle]
+ * from the parent Lightspeed composition and syncs the dialog root view's Android layoutDirection.
+ */
+@Composable
+fun DeckWindowDialog(
+    onDismissRequest: () -> Unit,
+    properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
+    onConfigureWindow: ((android.view.Window) -> Unit)? = null,
+    content: @Composable () -> Unit
+) {
+    val activeDensity = LocalDensity.current
+    val activeLayoutDirection = LocalLayoutDirection.current
+    val activeTextStyle = LocalTextStyle.current.merge(MaterialTheme.typography.bodyMedium)
+    val targetAndroidDir = if (activeLayoutDirection == LayoutDirection.Rtl) {
+        android.view.View.LAYOUT_DIRECTION_RTL
+    } else {
+        android.view.View.LAYOUT_DIRECTION_LTR
+    }
+    AdaptiveHostDialog(
+        onDismissRequest = onDismissRequest,
+        properties = properties,
+        onConfigureWindow = onConfigureWindow
+    ) {
+        val view = LocalView.current
+        SideEffect {
+            if (view.layoutDirection != targetAndroidDir) {
+                view.layoutDirection = targetAndroidDir
+            }
+            view.rootView?.let { root ->
+                if (root.layoutDirection != targetAndroidDir) {
+                    root.layoutDirection = targetAndroidDir
+                }
+            }
+        }
+        CompositionLocalProvider(
+            LocalDensity provides activeDensity,
+            LocalLayoutDirection provides activeLayoutDirection,
+            LocalTextStyle provides activeTextStyle
+        ) {
+            content()
+        }
+    }
+}
 
 @Composable
 fun DeckDialog(
@@ -98,14 +278,55 @@ fun DeckDialog(
         android.view.View.LAYOUT_DIRECTION_LTR
     }
     val maxDialogH = (LocalConfiguration.current.screenHeightDp.dp * 0.86f).coerceAtLeast(240.dp)
-    Dialog(onDismissRequest = onDismissRequest, properties = properties) {
+    val hostContext = LocalContext.current
+    val initialSnapshot = LocalDeckTheme.current
+    val initialBlurMode by BackdropBlurModeManager.modeFlow.collectAsState()
+    val useBoundedNativeForHost = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+        BackdropBlurModeManager.shouldUseNativeBlur(
+            hostContext.getSystemService(WindowManager::class.java),
+            initialBlurMode
+        ) &&
+        initialSnapshot.windowBlurRadiusPx > 0
+    val hostCardW = remember(hostContext, hostContext.resources.configuration.orientation) {
+        val wm = hostContext.getSystemService(WindowManager::class.java)
+        val (availW, _) = BackdropBlurModeManager.computeUsableScreenBoundsPx(wm, hostContext.resources)
+        val maxW = (440f * hostContext.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+        (availW * 0.86f).toInt().coerceIn(1, maxW)
+    }
+    val hostCornerPx = initialSnapshot.cornerRadiusDp * hostContext.resources.displayMetrics.density
+    AdaptiveHostDialog(
+        onDismissRequest = onDismissRequest,
+        properties = properties,
+        onConfigureWindow = { win ->
+            BackdropBlurModeManager.applyBoundedDeckDialogWindow(
+                window = win,
+                useBoundedNative = useBoundedNativeForHost,
+                widthPx = hostCardW,
+                heightPx = WindowManager.LayoutParams.WRAP_CONTENT,
+                blurRadiusPx = initialSnapshot.windowBlurRadiusPx,
+                cornerRadiusPx = hostCornerPx,
+                dimAmount = initialSnapshot.dimAmount
+            )
+            win.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
+            @Suppress("DEPRECATION")
+            win.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
+    ) {
         CompositionLocalProvider(
             LocalDensity provides activeDensity,
             LocalLayoutDirection provides activeLayoutDirection,
             LocalTextStyle provides activeTextStyle
         ) {
             val snapshot = LocalDeckTheme.current
+            val blurMode by BackdropBlurModeManager.modeFlow.collectAsState()
             val view = LocalView.current
+            val localDialogWindow = LocalDeckDialogWindow.current
+            val useBoundedNative = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                BackdropBlurModeManager.shouldUseNativeBlur(
+                    view.context.getSystemService(WindowManager::class.java),
+                    blurMode
+                ) &&
+                snapshot.windowBlurRadiusPx > 0
             SideEffect {
                 if (view.layoutDirection != targetAndroidDir) {
                     view.layoutDirection = targetAndroidDir
@@ -115,47 +336,32 @@ fun DeckDialog(
                         root.layoutDirection = targetAndroidDir
                     }
                 }
-                val dialogWindow = (view.parent as? DialogWindowProvider)?.window
-                dialogWindow?.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
-                dialogWindow?.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
-                dialogWindow?.setDimAmount(snapshot.dimAmount)
+                val dialogWindow = localDialogWindow ?: (view.parent as? DialogWindowProvider)?.window
+                if (useBoundedNative) {
+                    val wm = view.context.getSystemService(WindowManager::class.java)
+                    val (availW, _) = BackdropBlurModeManager.computeUsableScreenBoundsPx(wm, view.context.resources)
+                    val maxW = (440f * view.context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+                    val cardW = (availW * 0.86f).toInt().coerceIn(1, maxW)
+                    dialogWindow?.setLayout(cardW, WindowManager.LayoutParams.WRAP_CONTENT)
+                    dialogWindow?.setGravity(android.view.Gravity.CENTER)
+                } else {
+                    dialogWindow?.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
+                    dialogWindow?.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
+                }
+                BackdropBlurModeManager.applyWindowDimAmount(dialogWindow, snapshot.dimAmount)
                 dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
+                @Suppress("DEPRECATION")
                 dialogWindow?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .imePadding(),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .overlayScrimDismiss(
-                            context = view.context,
-                            onTapOutside = {
-                                if (properties.dismissOnClickOutside) {
-                                    onDismissRequest()
-                                }
-                            }
-                        )
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.86f)
-                        .widthIn(max = 440.dp)
-                        .padding(vertical = 16.dp)
-                        .blockScrimPassthrough(),
-                    contentAlignment = Alignment.Center
+            val cardBody: @Composable () -> Unit = {
+                DeckGlassCardSurface(
+                    modifier = modifier
+                        .fillMaxWidth()
+                        .heightIn(max = maxDialogH)
+                        .wrapContentHeight(),
+                    isFlyout = true
                 ) {
-                    DeckGlassCardSurface(
-                        modifier = modifier
-                            .fillMaxWidth()
-                            .heightIn(max = maxDialogH)
-                            .wrapContentHeight(),
-                        isFlyout = true
-                    ) {
                     Box(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.fillMaxWidth().padding(20.dp)) {
                             if (icon != null) {
@@ -226,6 +432,38 @@ fun DeckDialog(
                         }
                     }
                 }
+            }
+            if (useBoundedNative) {
+                cardBody()
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .imePadding(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .overlayScrimDismiss(
+                                context = view.context,
+                                onTapOutside = {
+                                    if (properties.dismissOnClickOutside) {
+                                        onDismissRequest()
+                                    }
+                                }
+                            )
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.86f)
+                            .widthIn(max = 440.dp)
+                            .padding(vertical = 16.dp)
+                            .blockScrimPassthrough(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        cardBody()
+                    }
                 }
             }
         }

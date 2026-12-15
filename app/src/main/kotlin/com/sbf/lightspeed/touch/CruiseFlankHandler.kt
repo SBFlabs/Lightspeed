@@ -226,7 +226,14 @@ private fun LightspeedCruiseOverlay.finishFlankTouchUp(rawX: Float, rawY: Float)
         } else if (currentLayer == CruiseLayer.CATEGORY && isSearchHubTabScrubbing) {
             val chosenTab = activeSearchHubTabIndex
             isSearchHubTabScrubbing = false
-            launchOverscrollSlot(overscrollBottomSlot.takeIf { it == com.sbf.lightspeed.search.OverscrollSlot.SearchHub } ?: overscrollTopSlot, com.sbf.lightspeed.search.SearchHubMode.DASHBOARD, initialTab = chosenTab)
+            val targetTab = if (chosenTab >= 3) 2 else chosenTab
+            val openQuickNote = chosenTab >= 3
+            launchOverscrollSlot(
+                overscrollBottomSlot.takeIf { it == com.sbf.lightspeed.search.OverscrollSlot.SearchHub } ?: overscrollTopSlot,
+                com.sbf.lightspeed.search.SearchHubMode.DASHBOARD,
+                initialTab = targetTab,
+                openQuickNote = openQuickNote
+            )
         } else if (currentLayer == CruiseLayer.CATEGORY && activeCatIndex in cachedCategories.indices && cachedCategories[activeCatIndex].id == "launcher_settings_virtual_id") {
             launchOverscrollSlot(overscrollBottomSlot, com.sbf.lightspeed.search.SearchHubMode.SEARCH)
         } else if (currentLayer == CruiseLayer.CATEGORY && topSlotArmed) {

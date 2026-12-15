@@ -18,6 +18,7 @@ import com.sbf.lightspeed.system.LightspeedTimeoutEngine
  * @return true if the event was consumed.
  */
 internal fun LightspeedCruiseOverlay.handleCockpitHangarTouch(event: MotionEvent): Boolean {
+    if (handleGearSetUndoTouch(event)) return true
     val x = event.x; val y = event.y
     val d = resources.displayMetrics.density
     val screenW = width.toFloat()

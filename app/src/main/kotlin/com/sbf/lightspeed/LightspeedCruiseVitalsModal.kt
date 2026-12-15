@@ -25,32 +25,70 @@ private val vitalsMonoBoldTypeface: Typeface by lazy { Typeface.create(Typeface.
 private val vitalsIconExecutor = java.util.concurrent.Executors.newFixedThreadPool(2)
 private val vitalsIsSystemPkgCache = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
 
-private val VITALS_TASK_TABS = listOf(
-    "cpu" to "CPU",
-    "wakelocks" to "Wake",
-    "ram" to "RAM",
-    "storage" to "Storage",
-    "network" to "Net",
-    "privacy" to "Privacy",
-    "oldapps" to "Old"
+private data class VitalsTabGroup(
+    val id: String,
+    val label: String,
+    val subTabs: List<Pair<String, String>>
 )
+
+private val VITALS_TAB_GROUPS = listOf(
+    VitalsTabGroup("drain", "DRAIN", listOf("cpu" to "CPU", "wakelocks" to "Wakelocks")),
+    VitalsTabGroup("space", "SPACE", listOf("storage" to "Storage", "ram" to "RAM")),
+    VitalsTabGroup("shield", "SHIELD", listOf("network" to "Network", "privacy" to "Privacy", "oldapps" to "Old Apps"))
+)
+
+private val vitalsLastSubTabByGroup = mutableMapOf(
+    "drain" to "cpu",
+    "space" to "storage",
+    "shield" to "network"
+)
+
+internal fun vitalsGroupForTab(tabKey: String): String =
+    VITALS_TAB_GROUPS.firstOrNull { g -> g.subTabs.any { it.first == tabKey } }?.id ?: "drain"
+
+internal fun vitalsTargetTabForGroup(groupId: String): String =
+    vitalsLastSubTabByGroup[groupId] ?: VITALS_TAB_GROUPS.firstOrNull { it.id == groupId }?.subTabs?.first()?.first ?: "cpu"
 
 internal var vitalsActiveTabKey: String = "cpu"
 internal var vitalsShowSystemApps: Boolean = false
 internal val vitalsSysFilterRect = RectF()
+internal val vitalsGroupTabRects = mutableMapOf<String, RectF>()
 internal val vitalsTabPillRects = mutableMapOf<String, RectF>()
 
 internal fun LightspeedCruiseOverlay.hasExternalStorageVolume(): Boolean {
     return vitalsStorageHasExternalApps || LightspeedCruiseHudPods.latestBatterySnapshot.externalStorage != null
 }
 
+internal fun LightspeedCruiseOverlay.openCulpritHunterDirectly() {
+    post {
+        try {
+            uiHandler.removeCallbacks(neutralToCategoryRunnable)
+            uiHandler.removeCallbacks(holdTimerRunnable)
+            categoryScrubbingEngaged = false
+            maxVerticalDisplacement = 0f
+            isCruising = false
+            isStickyPinned = true
+            currentLayer = CruiseLayer.STICKY_PIN
+            openVitalsTaskManagerModal(initialTab = vitalsActiveTabKey, standalone = true)
+            service?.updateWindowLayout(true)
+            updateMetricsDimensions()
+            invalidate()
+        } catch (_: Exception) {}
+    }
+}
+
 internal fun LightspeedCruiseOverlay.openVitalsTaskManagerModal(
     initialTab: String = "cpu",
     storageVolumeFilter: String? = null,
     networkTransportFilter: String? = null,
-    networkSpanKey: String? = null
+    networkSpanKey: String? = null,
+    ramSortBySwap: Boolean? = null,
+    standalone: Boolean = false
 ) {
     val prefs = context.defaultPrefs()
+    if (ramSortBySwap != null) {
+        vitalsRamSortBySwap = ramSortBySwap
+    }
     vitalsStorageSortKey = prefs.getString(LightspeedPreferences.KEY_VITALS_STORAGE_SORT_KEY, "total") ?: "total"
     vitalsStorageSortReversed = prefs.getBoolean(LightspeedPreferences.KEY_VITALS_STORAGE_SORT_REVERSED, false)
     vitalsStorageShowSystemApps = prefs.getBoolean(LightspeedPreferences.KEY_VITALS_STORAGE_SHOW_SYSTEM, false)
@@ -83,6 +121,7 @@ internal fun LightspeedCruiseOverlay.openVitalsTaskManagerModal(
             force = true
         )
     }
+    isVitalsModalStandalone = standalone
     isVitalsModalOpen = true
     switchVitalsTaskTab(initialTab)
 }
@@ -273,12 +312,18 @@ internal fun LightspeedCruiseOverlay.closeVitalsTaskManagerModal() {
     vitalsVelocityTracker = null
     vitalsChartCache = null
     vitalsRowIconInFlight.clear()
+    val wasStandalone = isVitalsModalStandalone
+    isVitalsModalStandalone = false
     isVitalsModalOpen = false
     vitalsInfoOpen = false
     vitalsModalDraggingRail = false
     vitalsModalDraggingList = false
-    restorePinnedCategoryGridAfterModalClose()
-    invalidate()
+    if (wasStandalone) {
+        dismissOverlay()
+    } else {
+        restorePinnedCategoryGridAfterModalClose()
+        invalidate()
+    }
 }
 
 private fun LightspeedCruiseOverlay.drawableToScaledBitmap(drawable: Drawable, sizePx: Int): Bitmap? {
@@ -369,6 +414,14 @@ internal fun LightspeedCruiseOverlay.drawVitalsTaskManagerModal(
     val dp = resources.displayMetrics.density
     val screenW = width.toFloat()
     val screenH = height.toFloat()
+    if (isVitalsModalStandalone) {
+        val displayW = resources.displayMetrics.widthPixels
+        val displayH = resources.displayMetrics.heightPixels
+        if (width < (displayW * 0.75f).toInt() || height < (displayH * 0.75f).toInt()) {
+            postInvalidateOnAnimation()
+            return
+        }
+    }
 
     // Scrim
     highlightPaint.style = Paint.Style.FILL
@@ -436,80 +489,118 @@ internal fun LightspeedCruiseOverlay.drawVitalsTaskManagerModal(
     canvas.drawText(unitLabel, vitalsTempUnitToggleRect.centerX(), vitalsTempUnitToggleRect.centerY() - ((fm.descent + fm.ascent) / 2f), textPaint)
     textPaint.textAlign = Paint.Align.LEFT
 
-    // System apps toggle pill (hidden by default on CPU/Wakelock/RAM)
-    vitalsInfoButtonRect.setEmpty()
-    vitalsInfoOpen = false
-    if (vitalsActiveTabKey == "cpu" || vitalsActiveTabKey == "wakelocks" || vitalsActiveTabKey == "ram") {
-        val sysW = 54f * dp
-        vitalsSysFilterRect.set(
-            vitalsTempUnitToggleRect.left - 6f * dp - sysW,
-            vitalsTempUnitToggleRect.top,
-            vitalsTempUnitToggleRect.left - 6f * dp,
-            vitalsTempUnitToggleRect.bottom
-        )
-        highlightPaint.style = Paint.Style.FILL
-        highlightPaint.color = if (vitalsShowSystemApps) {
-            Color.argb(185, Color.red(resolvedAccent), Color.green(resolvedAccent), Color.blue(resolvedAccent))
-        } else {
-            Color.argb(38, 255, 255, 255)
-        }
-        canvas.drawRoundRect(vitalsSysFilterRect, 6f * dp, 6f * dp, highlightPaint)
-        textPaint.textSize = 8.8f * dp
-        textPaint.textAlign = Paint.Align.CENTER
-        textPaint.color = if (vitalsShowSystemApps) Color.BLACK else Color.WHITE
-        canvas.drawText(
-            if (vitalsShowSystemApps) "Sys: On" else "System",
-            vitalsSysFilterRect.centerX(),
-            vitalsSysFilterRect.centerY() - ((fm.descent + fm.ascent) / 2f),
-            textPaint
-        )
-        textPaint.textAlign = Paint.Align.LEFT
+    // Dynamic context-aware [!] Info button right beside °C/°F
+    val infoBtnSize = closeSize
+    vitalsInfoButtonRect.set(
+        vitalsTempUnitToggleRect.left - infoBtnSize - 6f * dp,
+        vitalsTempUnitToggleRect.top,
+        vitalsTempUnitToggleRect.left - 6f * dp,
+        vitalsTempUnitToggleRect.bottom
+    )
+    highlightPaint.style = Paint.Style.FILL
+    highlightPaint.color = if (vitalsInfoOpen) {
+        Color.argb(205, Color.red(resolvedAccent), Color.green(resolvedAccent), Color.blue(resolvedAccent))
     } else {
-        vitalsSysFilterRect.setEmpty()
+        Color.argb(46, Color.red(resolvedAccent), Color.green(resolvedAccent), Color.blue(resolvedAccent))
     }
+    canvas.drawRoundRect(vitalsInfoButtonRect, 6f * dp, 6f * dp, highlightPaint)
+    highlightPaint.style = Paint.Style.STROKE
+    highlightPaint.strokeWidth = 0.85f * dp
+    highlightPaint.color = resolvedAccent
+    canvas.drawRoundRect(vitalsInfoButtonRect, 6f * dp, 6f * dp, highlightPaint)
+    textPaint.textSize = 11.0f * dp
+    textPaint.typeface = Typeface.DEFAULT_BOLD
+    textPaint.textAlign = Paint.Align.CENTER
+    textPaint.color = if (vitalsInfoOpen) Color.BLACK else resolvedAccent
+    canvas.drawText("!", vitalsInfoButtonRect.centerX(), vitalsInfoButtonRect.centerY() - ((fm.descent + fm.ascent) / 2f), textPaint)
+    textPaint.textAlign = Paint.Align.LEFT
 
-    // 5-Mode Switcher Tabs right beneath Header: [ CPU ] [ WAKELOCK ] [ RAM ] [ STORAGE ] [ NETWORK ]
+    // System apps toggle now lives on the sort/filter bar directly above the app list
+    vitalsSysFilterRect.setEmpty()
+
+    // 3-Pillar Primary Tabs: [ DRAIN ] [ SPACE ] [ SHIELD ] + Active Sub-Tab Row
+    val activeGroupId = vitalsGroupForTab(vitalsActiveTabKey)
+    vitalsLastSubTabByGroup[activeGroupId] = vitalsActiveTabKey
+    val activeGroup = VITALS_TAB_GROUPS.firstOrNull { it.id == activeGroupId } ?: VITALS_TAB_GROUPS.first()
+
     val tabTop = top + 39f * dp
-    val tabH = 26f * dp
-    val tabGap = 3f * dp
-    val tabW = (modalW - padX * 2f - tabGap * (VITALS_TASK_TABS.size - 1)) / VITALS_TASK_TABS.size
-    for ((idx, tab) in VITALS_TASK_TABS.withIndex()) {
-        val (tKey, tLabel) = tab
-        val isSel = (vitalsActiveTabKey == tKey)
-        val tLeft = left + padX + idx * (tabW + tabGap)
-        val tRect = vitalsTabPillRects.getOrPut(tKey) { RectF() }
-        tRect.set(tLeft, tabTop, tLeft + tabW, tabTop + tabH)
+    val tabH = 25f * dp
+    val tabGap = 5f * dp
+    val groupTabW = (modalW - padX * 2f - tabGap * (VITALS_TAB_GROUPS.size - 1)) / VITALS_TAB_GROUPS.size
+    vitalsGroupTabRects.clear()
+    for ((idx, group) in VITALS_TAB_GROUPS.withIndex()) {
+        val isSel = (group.id == activeGroupId)
+        val gLeft = left + padX + idx * (groupTabW + tabGap)
+        val gRect = RectF(gLeft, tabTop, gLeft + groupTabW, tabTop + tabH)
+        vitalsGroupTabRects[group.id] = gRect
 
         highlightPaint.style = Paint.Style.FILL
         highlightPaint.color = if (isSel) {
-            Color.argb(205, Color.red(accent), Color.green(accent), Color.blue(accent))
+            Color.argb(215, Color.red(accent), Color.green(accent), Color.blue(accent))
         } else {
             Color.argb(38, 255, 255, 255)
         }
-        canvas.drawRoundRect(tRect, 6f * dp, 6f * dp, highlightPaint)
+        canvas.drawRoundRect(gRect, 6.5f * dp, 6.5f * dp, highlightPaint)
         highlightPaint.style = Paint.Style.STROKE
         highlightPaint.strokeWidth = 0.85f * dp
         highlightPaint.color = if (isSel) accent else Color.argb(65, 255, 255, 255)
-        canvas.drawRoundRect(tRect, 6f * dp, 6f * dp, highlightPaint)
+        canvas.drawRoundRect(gRect, 6.5f * dp, 6.5f * dp, highlightPaint)
 
         textPaint.textAlign = Paint.Align.CENTER
         textPaint.typeface = Typeface.DEFAULT_BOLD
-        textPaint.textSize = (tabW / 7.4f).coerceIn(7.6f * dp, 9.2f * dp)
+        textPaint.textSize = 9.8f * dp
         textPaint.color = if (isSel) Color.BLACK else Color.WHITE
-        val tFm = textPaint.fontMetrics
-        canvas.drawText(tLabel, tRect.centerX(), tRect.centerY() - ((tFm.descent + tFm.ascent) / 2f), textPaint)
+        val gFm = textPaint.fontMetrics
+        canvas.drawText(group.label, gRect.centerX(), gRect.centerY() - ((gFm.descent + gFm.ascent) / 2f), textPaint)
     }
+
+    // Compact Sub-Tab Pills for the active pillar
+    val subTabTop = tabTop + tabH + 4f * dp
+    val subTabH = 21f * dp
+    val subGap = 4f * dp
+    val subCount = activeGroup.subTabs.size
+    val subW = (modalW - padX * 2f - subGap * (subCount - 1)) / subCount
+    vitalsTabPillRects.clear()
+    for ((idx, sub) in activeGroup.subTabs.withIndex()) {
+        val (tKey, tLabel) = sub
+        val isSel = (vitalsActiveTabKey == tKey)
+        val sLeft = left + padX + idx * (subW + subGap)
+        val sRect = RectF(sLeft, subTabTop, sLeft + subW, subTabTop + subTabH)
+        vitalsTabPillRects[tKey] = sRect
+
+        highlightPaint.style = Paint.Style.FILL
+        highlightPaint.color = if (isSel) {
+            Color.argb(54, Color.red(accent), Color.green(accent), Color.blue(accent))
+        } else {
+            Color.argb(22, 255, 255, 255)
+        }
+        canvas.drawRoundRect(sRect, 5.5f * dp, 5.5f * dp, highlightPaint)
+        highlightPaint.style = Paint.Style.STROKE
+        highlightPaint.strokeWidth = 0.8f * dp
+        highlightPaint.color = if (isSel) accent else Color.argb(50, 255, 255, 255)
+        canvas.drawRoundRect(sRect, 5.5f * dp, 5.5f * dp, highlightPaint)
+
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.typeface = if (isSel) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        textPaint.textSize = 8.8f * dp
+        textPaint.color = if (isSel) accent else Color.argb(215, 225, 235, 248)
+        val sFm = textPaint.fontMetrics
+        canvas.drawText(tLabel, sRect.centerX(), sRect.centerY() - ((sFm.descent + sFm.ascent) / 2f), textPaint)
+    }
+
+    val contentStartTop = subTabTop + subTabH + 4f * dp
 
     if (vitalsActiveTabKey == "storage") {
         vitalsSpanPillRects.clear()
         drawVitalsStorageTabContent(
             canvas = canvas,
-            startTop = tabTop + tabH + 4f * dp,
+            startTop = contentStartTop,
             padX = padX,
             modalW = modalW,
             accent = accent,
             dp = dp
         )
+        drawVitalsContextInfoPopover(canvas, resolvedAccent, dp)
         return
     }
 
@@ -519,12 +610,13 @@ internal fun LightspeedCruiseOverlay.drawVitalsTaskManagerModal(
         vitalsSpanModePillRect.setEmpty()
         drawVitalsPrivacyTabContent(
             canvas = canvas,
-            startTop = tabTop + tabH + 4f * dp,
+            startTop = contentStartTop,
             padX = padX,
             modalW = modalW,
             accent = resolvedAccent,
             dp = dp
         )
+        drawVitalsContextInfoPopover(canvas, resolvedAccent, dp)
         return
     }
 
@@ -532,12 +624,13 @@ internal fun LightspeedCruiseOverlay.drawVitalsTaskManagerModal(
         vitalsSpanPillRects.clear()
         drawVitalsOldAppsTabContent(
             canvas = canvas,
-            startTop = tabTop + tabH + 4f * dp,
+            startTop = contentStartTop,
             padX = padX,
             modalW = modalW,
             accent = accent,
             dp = dp
         )
+        drawVitalsContextInfoPopover(canvas, resolvedAccent, dp)
         return
     }
 
@@ -545,12 +638,13 @@ internal fun LightspeedCruiseOverlay.drawVitalsTaskManagerModal(
         vitalsSpanPillRects.clear()
         drawVitalsNetworkTabContent(
             canvas = canvas,
-            startTop = tabTop + tabH + 4f * dp,
+            startTop = contentStartTop,
             padX = padX,
             modalW = modalW,
             accent = accent,
             dp = dp
         )
+        drawVitalsContextInfoPopover(canvas, resolvedAccent, dp)
         return
     }
 
@@ -570,8 +664,8 @@ internal fun LightspeedCruiseOverlay.drawVitalsTaskManagerModal(
         left = left,
         padX = padX,
         modalW = modalW,
-        tabTop = tabTop,
-        tabH = tabH,
+        tabTop = subTabTop,
+        tabH = subTabH,
         accent = accent,
         dp = dp
     )
@@ -697,21 +791,23 @@ internal fun LightspeedCruiseOverlay.drawVitalsTaskManagerModal(
                 }
 
                 // 1-Tap Force Stop Pill
-                val stopW = 46f * dp
-                val stopH = 22f * dp
-                stopRect.set(rRect.right - stopW - 7f * dp, rRect.centerY() - stopH * 0.5f, rRect.right - 7f * dp, rRect.centerY() + stopH * 0.5f)
+                // Row 1 Right action pill: [STOP] aligned to top half so Row 2 subtext gets full width
+                val stopW = 42f * dp
+                val stopH = 19f * dp
+                val row1StopTop = rRect.top + 4.5f * dp
+                stopRect.set(rRect.right - stopW - 7f * dp, row1StopTop, rRect.right - 7f * dp, row1StopTop + stopH)
                 vitalsForceStopRects.getOrPut(entry.packageName) { RectF() }.set(stopRect)
                 val stopColor = Color.rgb(239, 68, 68)
                 highlightPaint.style = Paint.Style.FILL
                 highlightPaint.color = Color.argb(45, 239, 68, 68)
-                canvas.drawRoundRect(stopRect, 5.5f * dp, 5.5f * dp, highlightPaint)
+                canvas.drawRoundRect(stopRect, 5f * dp, 5f * dp, highlightPaint)
                 highlightPaint.style = Paint.Style.STROKE
-                highlightPaint.strokeWidth = 0.85f * dp
+                highlightPaint.strokeWidth = 0.8f * dp
                 highlightPaint.color = stopColor
-                canvas.drawRoundRect(stopRect, 5.5f * dp, 5.5f * dp, highlightPaint)
+                canvas.drawRoundRect(stopRect, 5f * dp, 5f * dp, highlightPaint)
                 textPaint.textAlign = Paint.Align.CENTER
                 textPaint.typeface = Typeface.DEFAULT_BOLD
-                textPaint.textSize = 9.0f * dp
+                textPaint.textSize = 8.4f * dp
                 textPaint.color = stopColor
                 val sFm = textPaint.fontMetrics
                 canvas.drawText("STOP", stopRect.centerX(), stopRect.centerY() - ((sFm.descent + sFm.ascent) / 2f), textPaint)
@@ -739,7 +835,7 @@ internal fun LightspeedCruiseOverlay.drawVitalsTaskManagerModal(
                 textPaint.color = Color.WHITE
                 canvas.drawText(clipTextToWidth(entry.label, maxTitleW), txtLeft, rRect.top + 17.5f * dp, textPaint)
 
-                val maxSubW = (stopRect.left - txtLeft - 7f * dp).coerceAtLeast(40f * dp)
+                val maxSubW = (rRect.right - txtLeft - 8f * dp).coerceAtLeast(48f * dp)
                 textPaint.typeface = Typeface.MONOSPACE
                 textPaint.textSize = 9.2f * dp
                 textPaint.color = if (entry.isHighRisk) Color.rgb(245, 158, 11) else Color.rgb(34, 211, 238)
@@ -789,16 +885,5 @@ internal fun LightspeedCruiseOverlay.drawVitalsTaskManagerModal(
         )
     }
 
-    if (vitalsInfoOpen) {
-        drawVitalsInfoCard(
-            canvas = canvas,
-            left = left + padX,
-            top = sortBarTop,
-            right = vitalsModalRect.right - padX,
-            bottom = listBottom,
-            tabKey = vitalsActiveTabKey,
-            accent = accent,
-            dp = dp
-        )
-    }
+    drawVitalsContextInfoPopover(canvas, resolvedAccent, dp)
 }

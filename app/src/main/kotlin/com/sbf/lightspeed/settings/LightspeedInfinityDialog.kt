@@ -54,6 +54,7 @@ fun LightspeedInfinityDialog(
     val lifecycleOwner = LocalLifecycleOwner.current
     val localOpenDeck = LocalOpenFlightControlDeck.current
     val localNavTrackpad = LocalNavigateToTrackpadStyles.current
+    val localNavConfigVault = LocalNavigateToConfigVault.current
 
     var codeInput by rememberSaveable { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -158,6 +159,16 @@ fun LightspeedInfinityDialog(
                         LightspeedHapticEngine.tick(context)
                         onDismiss()
                         openCockpitHangarForShowcase(context)
+                    }
+                )
+                PerkRow(
+                    icon = "⇄",
+                    title = lsString(R.string.inf_perk_sync_title),
+                    subtitle = lsString(R.string.inf_perk_sync_sub),
+                    onClick = {
+                        LightspeedHapticEngine.tick(context)
+                        onDismiss()
+                        openConfigVaultShowcase(context, localNavConfigVault)
                     }
                 )
                 PerkRow(
@@ -328,6 +339,35 @@ fun LightspeedInfinityDialog(
                     }
                 }
 
+                if (canStartTrial) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(lsColors.accentGold.copy(alpha = 0.14f))
+                            .border(0.9.dp, lsColors.accentGold.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                            .clickable {
+                                LightspeedHapticEngine.tick(context)
+                                if (LightspeedInfinityManager.startTrial(context)) {
+                                    trialStatus = LightspeedInfinityManager.getTrialStatus(context)
+                                    onUnlocked()
+                                    Toast.makeText(context, lsString(R.string.inf_trial_started_toast), Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                            .padding(vertical = 9.dp, horizontal = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = lsString(R.string.inf_trial_start_btn),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = lsColors.accentGold,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
@@ -351,35 +391,6 @@ fun LightspeedInfinityDialog(
                         .fillMaxWidth()
                         .padding(horizontal = 4.dp)
                 )
-
-                if (canStartTrial) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(lsColors.accentGold.copy(alpha = 0.12f))
-                            .border(0.8.dp, lsColors.accentGold.copy(alpha = 0.38f), RoundedCornerShape(10.dp))
-                            .clickable {
-                                LightspeedHapticEngine.tick(context)
-                                if (LightspeedInfinityManager.startTrial(context)) {
-                                    trialStatus = LightspeedInfinityManager.getTrialStatus(context)
-                                    onUnlocked()
-                                    Toast.makeText(context, lsString(R.string.inf_trial_started_toast), Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                            .padding(vertical = 9.dp, horizontal = 12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = lsString(R.string.inf_trial_start_btn),
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = lsColors.accentGold,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
 
                 Spacer(modifier = Modifier.height(10.dp))
 

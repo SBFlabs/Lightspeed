@@ -445,7 +445,11 @@ fun CentralCommandMatrixFields(
 
                         OutlinedButton(
                             onClick = {
-                                context.startActivity(android.content.Intent(context, com.sbf.lightspeed.system.LightspeedPerimeterActivity::class.java))
+                                context.startActivity(
+                                    android.content.Intent(context, com.sbf.lightspeed.system.LightspeedPerimeterActivity::class.java).apply {
+                                        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                )
                             },
                             modifier = Modifier.weight(1f)
                         ) {
@@ -638,6 +642,7 @@ fun CentralCommandMatrixFields(
                         isStatusBarGeoExpandedState = state.isStatusBarGeoExpandedState,
                         isStatusBarGesturesExpandedState = state.isStatusBarGesturesExpandedState,
                         isSubHullTapExpandedState = state.isSubHullTapExpandedState,
+                        isSubHullTapDiagnosticsExpandedState = state.isSubHullTapDiagnosticsExpandedState,
                         isSubPowerExpandedState = state.isSubPowerExpandedState,
                         isSubVolumeExpandedState = state.isSubVolumeExpandedState,
                         isSyntheticGravityExpandedState = state.isSyntheticGravityExpandedState,

@@ -39,6 +39,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.draw.scale
@@ -68,13 +69,13 @@ fun CentralCommandDeckDialog(
     prefs: SharedPreferences,
     onDismiss: () -> Unit,
     onRefreshNeeded: () -> Unit = {},
-    initialScrollToWatchdog: Boolean = false
+    initialScrollToWatchdog: Boolean = false,
+    useOwnWindow: Boolean = true
 ) {
     val lsColors = LightspeedStyle.colors
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     val coroutineScope = rememberCoroutineScope()
-    val langMode by com.sbf.lightspeed.system.LightspeedLanguageEngine.modeFlow.collectAsState()
 
     val thresholdPx = with(density) { 90.dp.toPx() }
     val dragOffsetY = remember { Animatable(0f) }
@@ -82,6 +83,7 @@ fun CentralCommandDeckDialog(
 
     var previewLockedPreset by remember { mutableStateOf<DeckThemeSnapshot?>(null) }
     var previewInfinityPrompt by remember { mutableStateOf<Pair<String?, Boolean>?>(null) }
+    var customizingStyleId by remember { mutableStateOf<String?>(null) }
     val unlockEpoch by com.sbf.lightspeed.system.LightspeedInfinityManager.unlockEpoch.collectAsState()
     val isInfinityUnlocked = remember(unlockEpoch) {
         com.sbf.lightspeed.system.LightspeedInfinityManager.isUnlocked(context)
@@ -128,10 +130,38 @@ fun CentralCommandDeckDialog(
         )
     }
 
-    Dialog(
-        onDismissRequest = handleDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
+    val activeStyleIdForLab = customizingStyleId
+    if (activeStyleIdForLab != null) {
+        DeckThemeCustomizationDialog(
+            context = context,
+            styleId = activeStyleIdForLab,
+            onDismiss = {
+                customizingStyleId = null
+                DeckThemeManager.refresh(context)
+                onRefreshNeeded()
+            }
+        )
+    }
+
+    val activeSnapshotForDialog = LocalDeckTheme.current
+    val blurModeForDialog by BackdropBlurModeManager.modeFlow.collectAsState()
+    val useBoundedNativeDialog = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+        BackdropBlurModeManager.shouldUseNativeBlur(
+            context.getSystemService(android.view.WindowManager::class.java),
+            blurModeForDialog
+        ) &&
+        activeSnapshotForDialog.windowBlurRadiusPx > 0
+    val (availW, availH) = remember(context, context.resources.configuration.orientation) {
+        val wm = context.getSystemService(android.view.WindowManager::class.java)
+        BackdropBlurModeManager.computeUsableScreenBoundsPx(wm, context.resources)
+    }
+    val horizontalPadPx = with(density) { 16.dp.toPx() }
+    val verticalPadPx = with(density) { 36.dp.toPx() }
+    val cardWPx = ((availW - horizontalPadPx).coerceAtLeast(1f) * 0.98f).roundToInt().coerceAtLeast(1)
+    val cardHPx = ((availH - verticalPadPx).coerceAtLeast(1f) * 0.88f).roundToInt().coerceAtLeast(1)
+    val cornerPx = with(density) { activeSnapshotForDialog.cornerRadiusDp.dp.toPx() }
+
+    val dialogBody: @Composable () -> Unit = {
         val activeSnapshot = LocalDeckTheme.current
         val isJelly = activeSnapshot.styleId == "jelly"
         val fluidDragOffsetY by animateFloatAsState(
@@ -142,56 +172,66 @@ fun CentralCommandDeckDialog(
 
         val scrimContext = androidx.compose.ui.platform.LocalContext.current
         val activeLayoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
-        val targetAndroidDir = if (activeLayoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) {
-            android.view.View.LAYOUT_DIRECTION_RTL
-        } else {
-            android.view.View.LAYOUT_DIRECTION_LTR
-        }
         val dialogView = LocalView.current
-        val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window
-        SideEffect {
-            if (dialogView.layoutDirection != targetAndroidDir) {
-                dialogView.layoutDirection = targetAndroidDir
-            }
-            dialogView.rootView?.let { root ->
-                if (root.layoutDirection != targetAndroidDir) {
-                    root.layoutDirection = targetAndroidDir
-                }
-            }
-            dialogWindow?.setLayout(
-                android.view.WindowManager.LayoutParams.MATCH_PARENT,
-                android.view.WindowManager.LayoutParams.MATCH_PARENT
+        val dialogWindow = LocalDeckDialogWindow.current ?: (dialogView.parent as? DialogWindowProvider)?.window
+
+        LaunchedEffect(
+            dialogWindow,
+            useBoundedNativeDialog,
+            cardWPx,
+            cardHPx,
+            activeSnapshot.windowBlurRadiusPx,
+            cornerPx,
+            activeSnapshot.dimAmount
+        ) {
+            val win = dialogWindow ?: return@LaunchedEffect
+            BackdropBlurModeManager.applyBoundedDeckDialogWindow(
+                window = win,
+                useBoundedNative = useBoundedNativeDialog,
+                widthPx = cardWPx,
+                heightPx = cardHPx,
+                blurRadiusPx = activeSnapshot.windowBlurRadiusPx,
+                cornerRadiusPx = cornerPx,
+                dimAmount = activeSnapshot.dimAmount,
+                resetVerticalOffsetWhenUnbounded = true
             )
-            dialogWindow?.setDimAmount(activeSnapshot.dimAmount)
         }
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .overlayScrimDismiss(
-                        context = scrimContext,
-                        onTapOutside = handleDismiss
-                    )
-            )
+        // Move the bounded native dialog window itself on vertical drag so SurfaceFlinger's
+        // background blur moves locked to the card instead of staying fixed in place.
+        LaunchedEffect(dialogWindow, useBoundedNativeDialog) {
+            val win = dialogWindow ?: return@LaunchedEffect
+            if (!useBoundedNativeDialog) return@LaunchedEffect
+            snapshotFlow { dragOffsetY.value.roundToInt() }
+                .distinctUntilChanged()
+                .collect { yPx ->
+                    val lp = win.attributes
+                    if (lp.y != yPx) {
+                        lp.y = yPx
+                        win.attributes = lp
+                    }
+                }
+        }
+
+        val cardContent: @Composable () -> Unit = {
             CompositionLocalProvider(
                 LocalDensity provides density,
                 androidx.compose.ui.platform.LocalLayoutDirection provides activeLayoutDirection,
                 LocalDeckCardDragOffsetY provides { if (isJelly) fluidDragOffsetY else dragOffsetY.value }
             ) {
                 DeckGlassCardSurface(
-                    modifier = Modifier
-                        .padding(horizontal = 8.dp, vertical = 18.dp)
-                        .blockScrimPassthrough()
-                        .fillMaxWidth(0.98f)
-                        .fillMaxHeight(0.88f)
-                        .offset { IntOffset(0, dragOffsetY.value.roundToInt()) }
+                    modifier = (if (useBoundedNativeDialog) {
+                        Modifier.fillMaxSize()
+                    } else {
+                        Modifier
+                            .padding(horizontal = 8.dp, vertical = 18.dp)
+                            .blockScrimPassthrough()
+                            .fillMaxWidth(0.98f)
+                            .fillMaxHeight(0.88f)
+                            .offset { IntOffset(0, dragOffsetY.value.roundToInt()) }
+                    })
                         .graphicsLayer {
-                            if (isJelly) {
+                            if (isJelly && !useBoundedNativeDialog) {
                                 val stretch = (dragOffsetY.value / 550f).coerceIn(-0.06f, 0.12f)
                                 scaleY = 1.0f + stretch
                                 scaleX = 1.0f - stretch * 0.45f
@@ -368,6 +408,9 @@ fun CentralCommandDeckDialog(
                         onClearPreview = {
                             previewLockedPreset = null
                             DeckThemeManager.clearPreviewOverride(context)
+                        },
+                        onCustomizeStyle = { styleId ->
+                            customizingStyleId = styleId
                         }
                     )
 
@@ -386,112 +429,12 @@ fun CentralCommandDeckDialog(
                         )
                     }
 
-                    // Card 3: Central Command Header Long-Press Quick Action Selector
-                    var selectedAction by remember {
-                        mutableStateOf(LightspeedPreferences.getCentralCommandLongPressAction(context))
-                    }
-
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.4f)),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, lsColors.textPrimary.copy(alpha = 0.08f))
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    Icons.Default.TouchApp,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    lsString(R.string.fc_lp_title),
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    letterSpacing = 0.8.sp
-                                )
-                            }
-                            val centralCommandLabel = com.sbf.lightspeed.system.LightspeedLanguageEngine.resolve(
-                                com.sbf.lightspeed.system.LightspeedVocabulary.Key.CENTRAL_COMMAND,
-                                langMode
-                            )
-                            Text(
-                                lsString(R.string.fc_lp_sub, centralCommandLabel),
-                                fontSize = 11.5.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                                lineHeight = 16.sp
-                            )
-
-                            val actionOptions = listOf(
-                                "toggle_master_flight" to lsString(R.string.fc_lp_opt_flight),
-                                "toggle_all_deflectors" to lsString(R.string.fc_lp_opt_all_def),
-                                "toggle_left_deflector" to lsString(R.string.fc_lp_opt_left_def),
-                                "toggle_right_deflector" to lsString(R.string.fc_lp_opt_right_def)
-                            )
-
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                actionOptions.forEach { (actionKey, label) ->
-                                    val isSelected = selectedAction == actionKey
-                                    Card(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .clickable {
-                                                selectedAction = actionKey
-                                                LightspeedPreferences.setCentralCommandLongPressAction(context, actionKey)
-                                                LightspeedHapticEngine.tick(context)
-                                            },
-                                        colors = CardDefaults.cardColors(
-                                            containerColor = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-                                            else lsColors.textPrimary.copy(alpha = 0.04f)
-                                        ),
-                                        border = androidx.compose.foundation.BorderStroke(
-                                            1.dp,
-                                            if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-                                            else lsColors.textPrimary.copy(alpha = 0.06f)
-                                        )
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            RadioButton(
-                                                selected = isSelected,
-                                                onClick = {
-                                                    selectedAction = actionKey
-                                                    LightspeedPreferences.setCentralCommandLongPressAction(context, actionKey)
-                                                    LightspeedHapticEngine.tick(context)
-                                                },
-                                                colors = RadioButtonDefaults.colors(selectedColor = MaterialTheme.colorScheme.primary),
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(10.dp))
-                                            Text(
-                                                text = label,
-                                                fontSize = 12.sp,
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                                color = lsColors.textPrimary
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
                 }
 
                 val activePreview = previewLockedPreset
+                val canStartTrialForPreview = remember(unlockEpoch) {
+                    com.sbf.lightspeed.system.LightspeedInfinityManager.canStartTrial(context)
+                }
                 if (activePreview != null && !isInfinityUnlocked) {
                     Spacer(modifier = Modifier.height(8.dp))
                     InfinityLivePreviewBar(
@@ -507,7 +450,22 @@ fun CentralCommandDeckDialog(
                         },
                         onEnterKey = {
                             previewInfinityPrompt = activePreview.localizedName() to true
-                        }
+                        },
+                        onStartTrial = if (canStartTrialForPreview) {
+                            {
+                                if (com.sbf.lightspeed.system.LightspeedInfinityManager.startTrial(context)) {
+                                    DeckThemeManager.clearPreviewOverride(context)
+                                    DeckThemeManager.setStyle(context, activePreview.styleId)
+                                    previewLockedPreset = null
+                                    onRefreshNeeded()
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        lsString(com.sbf.lightspeed.R.string.inf_trial_started_toast),
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        } else null
                     )
                 }
 
@@ -516,12 +474,56 @@ fun CentralCommandDeckDialog(
                     context = context,
                     windowContext = CentralCommandTipWindow.FLIGHT_DECK
                 )
+                Spacer(modifier = Modifier.height(4.dp))
+                }
+                }
+                }
+            }
+        }
+        if (useBoundedNativeDialog) {
+            cardContent()
+        } else {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .overlayScrimDismiss(
+                            context = scrimContext,
+                            onTapOutside = handleDismiss
+                        )
+                )
+                cardContent()
             }
         }
     }
-}
-}
-}
+
+    if (useOwnWindow) {
+        DeckWindowDialog(
+            onDismissRequest = handleDismiss,
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                dismissOnClickOutside = true
+            ),
+            onConfigureWindow = { win ->
+                BackdropBlurModeManager.applyBoundedDeckDialogWindow(
+                    window = win,
+                    useBoundedNative = useBoundedNativeDialog,
+                    widthPx = cardWPx,
+                    heightPx = cardHPx,
+                    blurRadiusPx = activeSnapshotForDialog.windowBlurRadiusPx,
+                    cornerRadiusPx = cornerPx,
+                    dimAmount = activeSnapshotForDialog.dimAmount,
+                    resetVerticalOffsetWhenUnbounded = true
+                )
+            },
+            content = dialogBody
+        )
+    } else {
+        dialogBody()
+    }
 }
 
 @Composable
@@ -536,43 +538,72 @@ fun ProfileNamingDialog(
     var name by remember { mutableStateOf(initialName) }
     val scrimContext = androidx.compose.ui.platform.LocalContext.current
     val activeDensity = LocalDensity.current
+    val activeSnapshotForDialog = LocalDeckTheme.current
+    val blurModeForDialog by BackdropBlurModeManager.modeFlow.collectAsState()
+    val wm = remember(scrimContext) {
+        scrimContext.getSystemService(android.view.WindowManager::class.java)
+    }
+    val useBoundedNativeDialog = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+        BackdropBlurModeManager.shouldUseNativeBlur(wm, blurModeForDialog) &&
+        activeSnapshotForDialog.windowBlurRadiusPx > 0
+    val cardWPx = remember(scrimContext, scrimContext.resources.configuration.orientation) {
+        val (availW, _) = BackdropBlurModeManager.computeUsableScreenBoundsPx(wm, scrimContext.resources)
+        val maxW = (330f * activeDensity.density).roundToInt().coerceAtLeast(1)
+        (availW * 0.78f).roundToInt().coerceIn(1, maxW)
+    }
+    val cornerPx = with(activeDensity) { activeSnapshotForDialog.cornerRadiusDp.dp.toPx() }
 
-    androidx.compose.ui.window.Dialog(
+    DeckWindowDialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        onConfigureWindow = { win ->
+            BackdropBlurModeManager.applyBoundedDeckDialogWindow(
+                window = win,
+                useBoundedNative = useBoundedNativeDialog,
+                widthPx = cardWPx,
+                heightPx = android.view.WindowManager.LayoutParams.WRAP_CONTENT,
+                blurRadiusPx = activeSnapshotForDialog.windowBlurRadiusPx,
+                cornerRadiusPx = cornerPx,
+                dimAmount = activeSnapshotForDialog.dimAmount
+            )
+            @Suppress("DEPRECATION")
+            win.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
     ) {
         CompositionLocalProvider(LocalDensity provides activeDensity) {
         val activeSnapshot = LocalDeckTheme.current
-        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
-        SideEffect {
-            dialogWindow?.setLayout(
-                android.view.WindowManager.LayoutParams.MATCH_PARENT,
-                android.view.WindowManager.LayoutParams.MATCH_PARENT
-            )
-            dialogWindow?.setDimAmount(activeSnapshot.dimAmount)
-            @Suppress("DEPRECATION")
-            dialogWindow?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .imePadding(),
-            contentAlignment = Alignment.Center
+        val dialogWindow = LocalDeckDialogWindow.current ?: (LocalView.current.parent as? DialogWindowProvider)?.window
+        LaunchedEffect(
+            dialogWindow,
+            useBoundedNativeDialog,
+            cardWPx,
+            activeSnapshot.windowBlurRadiusPx,
+            cornerPx,
+            activeSnapshot.dimAmount
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .overlayScrimDismiss(
-                        context = scrimContext,
-                        onTapOutside = onDismiss
-                    )
+            val win = dialogWindow ?: return@LaunchedEffect
+            BackdropBlurModeManager.applyBoundedDeckDialogWindow(
+                window = win,
+                useBoundedNative = useBoundedNativeDialog,
+                widthPx = cardWPx,
+                heightPx = android.view.WindowManager.LayoutParams.WRAP_CONTENT,
+                blurRadiusPx = activeSnapshot.windowBlurRadiusPx,
+                cornerRadiusPx = cornerPx,
+                dimAmount = activeSnapshot.dimAmount
             )
+            @Suppress("DEPRECATION")
+            win.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
+        val namingCard: @Composable () -> Unit = {
         DeckGlassCardSurface(
-            modifier = Modifier
-                .fillMaxWidth(0.78f)
-                .widthIn(max = 330.dp)
-                .wrapContentHeight()
-                .blockScrimPassthrough(),
+            modifier = (if (useBoundedNativeDialog) {
+                Modifier.fillMaxWidth().wrapContentHeight()
+            } else {
+                Modifier
+                    .fillMaxWidth(0.78f)
+                    .widthIn(max = 330.dp)
+                    .wrapContentHeight()
+            }).blockScrimPassthrough(),
             snapshotOverride = activeSnapshot,
             isFlyout = true
         ) {
@@ -638,6 +669,26 @@ fun ProfileNamingDialog(
                 }
             }
         }
+        }
+        if (useBoundedNativeDialog) {
+            namingCard()
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .imePadding(),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .overlayScrimDismiss(
+                            context = scrimContext,
+                            onTapOutside = onDismiss
+                        )
+                )
+                namingCard()
+            }
         }
         }
     }

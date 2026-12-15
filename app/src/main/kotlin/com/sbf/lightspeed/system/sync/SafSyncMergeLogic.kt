@@ -95,7 +95,8 @@ object SafSyncMergeLogic {
     data class ScreenTimeConfigMergeResult(
         val ignoredPackages: Set<String>,
         val weekCycleMode: String,
-        val updatedAtMs: Long
+        val updatedAtMs: Long,
+        val airlockWindowMode: String = ""
     )
 
     enum class SyncCategory {
@@ -144,7 +145,10 @@ object SafSyncMergeLogic {
         val topApps: Map<String, Long>,
         val updatedAtMs: Long,
         val deviceName: String = "",
-        val spans: Map<String, ScreenTimeSpanBucket> = emptyMap()
+        val spans: Map<String, ScreenTimeSpanBucket> = emptyMap(),
+        val opens1d: Map<String, Int> = emptyMap(),
+        val opens24h: Map<String, Int> = emptyMap(),
+        val localIgnoredPackages: Set<String> = emptySet()
     ) {
         fun resolveSpan(spanKey: String): Pair<Long, Map<String, Long>> {
             val bucket = spans[spanKey]
@@ -154,6 +158,77 @@ object SafSyncMergeLogic {
                 totalForegroundMs to topApps
             }
         }
+
+        fun resolveOpens(rolling24h: Boolean): Map<String, Int> =
+            if (rolling24h) opens24h.ifEmpty { opens1d } else opens1d
+    }
+
+    const val MAX_REMOTE_24H_SNAPSHOT_AGE_MS = 12L * 60L * 60L * 1000L
+
+    /**
+     * Returns `true` only for canonical per-device Screen Time snapshot filenames
+     * (`screentime_usage_<deviceId>.json`), rejecting Syncthing/Nextcloud/Koofr/WebDAV
+     * conflict copies such as `screentime_usage_ls-abc.sync-conflict-...json` or
+     * `screentime_usage_ls-abc (1).json`.
+     */
+    fun isCanonicalScreenTimeUsageFileName(fileName: String): Boolean {
+        if (!fileName.startsWith("screentime_usage_") || !fileName.endsWith(".json")) return false
+        val stem = fileName.removePrefix("screentime_usage_").removeSuffix(".json")
+        if (stem.isBlank()) return false
+        if (stem.contains("conflict", ignoreCase = true)) return false
+        return stem.all { it.isLetterOrDigit() || it == '-' || it == '_' }
+    }
+
+    /**
+     * Deduplicates remote snapshots by [DailyScreenTimeSnapshot.deviceId] (keeping the newest
+     * [DailyScreenTimeSnapshot.updatedAtMs] per device), excludes [ownDeviceId] if provided,
+     * and optionally filters out stale snapshots across midnight or past [maxAgeMs].
+     */
+    fun deduplicateAndFilterRemoteSnapshots(
+        snapshots: List<DailyScreenTimeSnapshot>,
+        ownDeviceId: String = "",
+        requiredDateKey: String = "",
+        nowMs: Long = 0L,
+        maxAgeMs: Long = 0L
+    ): List<DailyScreenTimeSnapshot> {
+        if (snapshots.isEmpty()) return emptyList()
+        val latestByDevice = LinkedHashMap<String, DailyScreenTimeSnapshot>()
+        for (snap in snapshots) {
+            if (snap.deviceId.isBlank()) continue
+            if (ownDeviceId.isNotBlank() && snap.deviceId == ownDeviceId) continue
+            if (requiredDateKey.isNotBlank() && snap.dateKey != requiredDateKey) continue
+            if (nowMs > 0L && maxAgeMs > 0L && snap.updatedAtMs > 0L) {
+                val ageMs = nowMs - snap.updatedAtMs
+                if (ageMs > maxAgeMs) continue
+            }
+            val existing = latestByDevice[snap.deviceId]
+            if (existing == null || snap.updatedAtMs >= existing.updatedAtMs) {
+                latestByDevice[snap.deviceId] = snap
+            }
+        }
+        return latestByDevice.values.toList()
+    }
+
+    fun aggregateAppOpens(
+        snapshots: List<DailyScreenTimeSnapshot>,
+        targetPkg: String,
+        rolling24h: Boolean,
+        todayDateKey: String = "",
+        nowMs: Long = 0L,
+        max24hSnapshotAgeMs: Long = MAX_REMOTE_24H_SNAPSHOT_AGE_MS
+    ): Int {
+        if (targetPkg.isBlank()) return 0
+        val filtered = deduplicateAndFilterRemoteSnapshots(
+            snapshots = snapshots,
+            requiredDateKey = if (rolling24h) "" else todayDateKey,
+            nowMs = if (rolling24h) nowMs else 0L,
+            maxAgeMs = if (rolling24h) max24hSnapshotAgeMs else 0L
+        )
+        var sum = 0
+        for (snap in filtered) {
+            sum += (snap.resolveOpens(rolling24h)[targetPkg] ?: 0).coerceAtLeast(0)
+        }
+        return sum
     }
 
     fun aggregateScreenTimeSnapshots(
@@ -493,6 +568,22 @@ object SafSyncMergeLogic {
         )
     }
 
+    /**
+     * Returns surviving [ActionItem]s that transitioned to completed/done for [todayKey]
+     * (or were newly imported already completed for [todayKey]) so their active local
+     * reminder notifications can be dismissed immediately after SAF sync.
+     */
+    fun actionsNeedingNotificationDismissal(
+        previousLocalItems: List<ActionItem>,
+        mergedItems: List<ActionItem>,
+        todayKey: String
+    ): List<ActionItem> {
+        val prevDoneById = previousLocalItems.associate { it.id to it.isDoneToday(todayKey) }
+        return mergedItems.filter { item ->
+            item.isDoneToday(todayKey) && prevDoneById[item.id] != true
+        }
+    }
+
     private fun collapseDuplicateGroup(
         group: List<ActionItem>,
         mergedTombstones: MutableMap<String, Long>,
@@ -527,7 +618,9 @@ object SafSyncMergeLogic {
         localCycle: String,
         remoteCycle: String,
         localUpdatedAt: Long,
-        remoteUpdatedAt: Long
+        remoteUpdatedAt: Long,
+        localAirlockWindowMode: String = "",
+        remoteAirlockWindowMode: String = ""
     ): ScreenTimeConfigMergeResult {
         val mergedIgnored = (localIgnored + remoteIgnored).toSortedSet()
         val winnerCycle = if (remoteUpdatedAt >= localUpdatedAt && remoteCycle.isNotBlank()) {
@@ -535,10 +628,16 @@ object SafSyncMergeLogic {
         } else {
             localCycle
         }
+        val winnerAirlockWindow = if (remoteUpdatedAt >= localUpdatedAt && remoteAirlockWindowMode.isNotBlank()) {
+            remoteAirlockWindowMode
+        } else {
+            localAirlockWindowMode.ifBlank { remoteAirlockWindowMode }
+        }
         return ScreenTimeConfigMergeResult(
             ignoredPackages = mergedIgnored,
             weekCycleMode = winnerCycle,
-            updatedAtMs = maxOf(localUpdatedAt, remoteUpdatedAt)
+            updatedAtMs = maxOf(localUpdatedAt, remoteUpdatedAt),
+            airlockWindowMode = winnerAirlockWindow
         )
     }
 }

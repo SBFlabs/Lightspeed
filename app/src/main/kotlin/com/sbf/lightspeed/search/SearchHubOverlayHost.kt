@@ -2,7 +2,6 @@ package com.sbf.lightspeed.search
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Context
-import android.content.Intent
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
@@ -14,13 +13,19 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -35,6 +40,7 @@ import com.sbf.lightspeed.settings.DeckThemeManager
 import com.sbf.lightspeed.system.OverlayLifecycleOwner
 import com.sbf.lightspeed.system.logSwallowed
 import com.sbf.lightspeed.ui.theme.DeckTheme
+import com.sbf.lightspeed.ui.theme.LightspeedStyle
 import com.sbf.lightspeed.ui.theme.LightspeedTheme
 
 /**
@@ -59,6 +65,9 @@ object SearchHubOverlayHost {
     private val fromLeftState = mutableStateOf(false)
     private val initialTabState = mutableIntStateOf(0)
     private val openQuickNoteState = mutableStateOf(false)
+    private val showSettingsState = mutableStateOf(false)
+    private val dismissOnSettingsBackState = mutableStateOf(false)
+    private val settingsRevisionState = mutableIntStateOf(0)
     private val sessionNonceState = mutableIntStateOf(0)
     private val imeBottomPxState = mutableIntStateOf(0)
     private val safeTopPxState = mutableIntStateOf(0)
@@ -73,7 +82,21 @@ object SearchHubOverlayHost {
         activeBackHandler = handler
     }
 
+    private fun closeSettings() {
+        settingsRevisionState.intValue = settingsRevisionState.intValue + 1
+        SearchWeatherEngine.liveTickState.intValue++
+        if (dismissOnSettingsBackState.value) {
+            dismiss()
+        } else {
+            showSettingsState.value = false
+        }
+    }
+
     private fun handleBackAction() {
+        if (showSettingsState.value) {
+            closeSettings()
+            return
+        }
         if (activeBackHandler?.invoke() != true) {
             dismiss()
         }
@@ -109,18 +132,32 @@ object SearchHubOverlayHost {
         safeRightPxState.intValue = right
     }
 
+    fun showSettings(service: AccessibilityService) {
+        show(
+            service = service,
+            mode = SearchHubMode.DASHBOARD,
+            fromLeftFlank = false,
+            initialTab = 0,
+            openQuickNote = false,
+            openSettingsImmediately = true
+        )
+    }
+
     fun show(
         service: AccessibilityService,
         mode: SearchHubMode,
         fromLeftFlank: Boolean,
         initialTab: Int = 0,
-        openQuickNote: Boolean = false
+        openQuickNote: Boolean = false,
+        openSettingsImmediately: Boolean = false
     ) {
         mainHandler.post {
             activeModeState.value = mode
             fromLeftState.value = fromLeftFlank
             initialTabState.intValue = initialTab.coerceIn(0, 2)
             openQuickNoteState.value = openQuickNote
+            showSettingsState.value = openSettingsImmediately
+            dismissOnSettingsBackState.value = openSettingsImmediately
             sessionNonceState.intValue = sessionNonceState.intValue + 1
 
             if (composeView != null) {
@@ -136,12 +173,12 @@ object SearchHubOverlayHost {
             val snapshot = DeckThemeManager.getSnapshot(service)
             val useNative = BackdropBlurModeManager.shouldUseNativeBlur(wm, blurMode)
             val useScreenshot = BackdropBlurModeManager.shouldUseScreenshotBlur(wm, blurMode)
-            val blurRadiusPx = snapshot.windowBlurRadiusPx.coerceIn(0, 150).takeIf { it > 0 } ?: 75
+            val blurRadiusPx = snapshot.windowBlurRadiusPx.coerceIn(0, 150)
 
             fun attachOverlay() {
                 if (composeView != null || rootContainer != null) return
                 try {
-                screenshotBackdropState.value = if (useScreenshot) {
+                screenshotBackdropState.value = if (useScreenshot && blurRadiusPx > 0) {
                     CentralCommandBackdropBlur.getBlurredCanvasBitmap(blurRadiusPx.toFloat())?.asImageBitmap()
                 } else {
                     null
@@ -214,8 +251,11 @@ object SearchHubOverlayHost {
 
                 view.setContent {
                     val backdrop by screenshotBackdropState
+                    val showSettings by showSettingsState
+                    val dismissOnSettingsBack by dismissOnSettingsBackState
                     LightspeedTheme(forceDark = true) {
                         DeckTheme {
+                            val lsColors = LightspeedStyle.colors
                             Box(Modifier.fillMaxSize()) {
                                 backdrop?.let { bmp ->
                                     Image(
@@ -225,37 +265,46 @@ object SearchHubOverlayHost {
                                         modifier = Modifier.fillMaxSize()
                                     )
                                 }
-                                SearchHubScreen(
-                                    mode = activeModeState.value,
-                                    invokedFromLeft = fromLeftState.value,
-                                    initialTab = initialTabState.intValue,
-                                    openQuickNote = openQuickNoteState.value,
-                                    sessionNonce = sessionNonceState.intValue,
-                                    hostTopInsetPx = safeTopPxState.intValue,
-                                    hostBottomInsetPx = safeBottomPxState.intValue,
-                                    hostLeftInsetPx = safeLeftPxState.intValue,
-                                    hostRightInsetPx = safeRightPxState.intValue,
-                                    hostImeBottomPx = imeBottomPxState.intValue,
-                                    onExit = { dismiss() },
-                                    onOpenSettings = {
-                                        val wasFromLeft = fromLeftState.value
-                                        val prevTab = initialTabState.intValue
-                                        val prevMode = activeModeState.value
-                                        dismiss()
-                                        try {
-                                            service.startActivity(
-                                                Intent(service, SearchHubSettingsActivity::class.java)
-                                                    .putExtra(SearchHubSettingsActivity.EXTRA_RETURN_TO_OVERLAY, true)
-                                                    .putExtra(SearchHubSettingsActivity.EXTRA_FROM_LEFT, wasFromLeft)
-                                                    .putExtra(SearchHubSettingsActivity.EXTRA_INITIAL_TAB, prevTab)
-                                                    .putExtra(SearchHubSettingsActivity.EXTRA_MODE, prevMode.name)
-                                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                                            )
-                                        } catch (e: Exception) {
-                                            logSwallowed("SearchHubOverlayHost", "openSettings", e)
+                                if (!dismissOnSettingsBack) {
+                                    SearchHubScreen(
+                                        mode = activeModeState.value,
+                                        invokedFromLeft = fromLeftState.value,
+                                        initialTab = initialTabState.intValue,
+                                        openQuickNote = openQuickNoteState.value,
+                                        sessionNonce = sessionNonceState.intValue,
+                                        settingsRevision = settingsRevisionState.intValue,
+                                        hostTopInsetPx = safeTopPxState.intValue,
+                                        hostBottomInsetPx = safeBottomPxState.intValue,
+                                        hostLeftInsetPx = safeLeftPxState.intValue,
+                                        hostRightInsetPx = safeRightPxState.intValue,
+                                        hostImeBottomPx = imeBottomPxState.intValue,
+                                        onExit = { dismiss() },
+                                        onOpenSettings = {
+                                            showSettingsState.value = true
                                         }
+                                    )
+                                }
+                                AnimatedVisibility(
+                                    visible = showSettings,
+                                    enter = fadeIn(tween(160)),
+                                    exit = fadeOut(tween(140))
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .fillMaxSize()
+                                            .background(Color.Black.copy(alpha = 0.88f))
+                                            .background(lsColors.dialogSurface.copy(alpha = 0.24f))
+                                    ) {
+                                        SearchHubSettingsScreen(
+                                            onBack = { closeSettings() },
+                                            hostTopInsetPx = safeTopPxState.intValue,
+                                            hostBottomInsetPx = safeBottomPxState.intValue,
+                                            hostLeftInsetPx = safeLeftPxState.intValue,
+                                            hostRightInsetPx = safeRightPxState.intValue,
+                                            hostImeBottomPx = imeBottomPxState.intValue
+                                        )
                                     }
-                                )
+                                }
                             }
                         }
                     }
@@ -276,12 +325,12 @@ object SearchHubOverlayHost {
                     gravity = Gravity.TOP or Gravity.START
                     dimAmount = 0f
                     softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
-                        if (mode == SearchHubMode.SEARCH || openQuickNote) {
+                        if (!openSettingsImmediately && (mode == SearchHubMode.SEARCH || openQuickNote)) {
                             WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
                         } else {
                             WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN
                         }
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && useNative) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && useNative && blurRadiusPx > 0) {
                         flags = flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
                         blurBehindRadius = blurRadiusPx
                     }
@@ -325,6 +374,8 @@ object SearchHubOverlayHost {
     fun dismiss() {
         mainHandler.post {
             activeBackHandler = null
+            showSettingsState.value = false
+            dismissOnSettingsBackState.value = false
             imeBottomPxState.intValue = 0
             safeTopPxState.intValue = 0
             safeBottomPxState.intValue = 0

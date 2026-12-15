@@ -10,6 +10,7 @@ object ShizukuGate {
     private const val LEGACY_KEY_MODE = "mode"
     const val KEY_SHIZUKU_GATE_MODE = "pref_shizuku_gate_mode"
     const val KEY_SHIZUKU_GATE_DENIED = "pref_shizuku_gate_denied"
+    const val KEY_SHIZUKU_EXPLICIT_DISABLED = "pref_shizuku_explicit_disabled"
     const val MODE_UNSET = 0
     const val MODE_FULL = 1
     const val MODE_ACCESSIBILITY_ONLY = 2
@@ -42,9 +43,37 @@ object ShizukuGate {
     fun getMode(): Int = prefs?.getInt(KEY_SHIZUKU_GATE_MODE, MODE_UNSET) ?: MODE_UNSET
     fun setMode(mode: Int) { prefs?.edit()?.putInt(KEY_SHIZUKU_GATE_MODE, mode)?.apply() }
     fun isAccessibilityOnly(): Boolean = getMode() == MODE_ACCESSIBILITY_ONLY
+    fun isExplicitlyDisabled(): Boolean = prefs?.getBoolean(KEY_SHIZUKU_EXPLICIT_DISABLED, false) ?: false
     fun isShizukuUsable(context: Context? = null): Boolean = ElevatedTaskCloser.isShizukuActive
     private fun isDenied(): Boolean = prefs?.getBoolean(KEY_SHIZUKU_GATE_DENIED, false) ?: false
     private fun setDenied(value: Boolean) { prefs?.edit()?.putBoolean(KEY_SHIZUKU_GATE_DENIED, value)?.apply() }
+
+    /**
+     * Auto-promotes [MODE_ACCESSIBILITY_ONLY] / [MODE_UNSET] to [MODE_FULL] when Shizuku is
+     * already running and granted, unless the user explicitly disabled Shizuku in System Override.
+     */
+    fun promoteIfGranted() {
+        if (shouldAutoPromoteMode(getMode(), isExplicitlyDisabled(), granted = true)) {
+            setMode(MODE_FULL)
+        }
+        if (isDenied()) {
+            setDenied(false)
+        }
+    }
+
+    /** Pure JVM policy helper: granted Shizuku is usable unless explicitly disabled in System Override. */
+    fun resolveShizukuUsable(
+        explicitlyDisabled: Boolean,
+        binderAlive: Boolean,
+        permissionGranted: Boolean
+    ): Boolean = !explicitlyDisabled && binderAlive && permissionGranted
+
+    /** Pure JVM policy helper: promotes MODE_UNSET or MODE_ACCESSIBILITY_ONLY to MODE_FULL when granted. */
+    fun shouldAutoPromoteMode(
+        currentMode: Int,
+        explicitlyDisabled: Boolean,
+        granted: Boolean
+    ): Boolean = !explicitlyDisabled && granted && currentMode != MODE_FULL
 
     fun requestIfAllowed(): Boolean {
         if (getMode() == MODE_UNSET) return false
@@ -81,13 +110,17 @@ object ShizukuGate {
     }
 
     fun chooseFull() {
+        prefs?.edit()?.putBoolean(KEY_SHIZUKU_EXPLICIT_DISABLED, false)?.apply()
         setMode(MODE_FULL)
         setDenied(false)
         requestedThisProcess = false
         requestIfAllowed()
     }
 
-    fun chooseAccessibilityOnly() { setMode(MODE_ACCESSIBILITY_ONLY) }
+    fun chooseAccessibilityOnly(explicitOverride: Boolean = false) {
+        setMode(MODE_ACCESSIBILITY_ONLY)
+        prefs?.edit()?.putBoolean(KEY_SHIZUKU_EXPLICIT_DISABLED, explicitOverride)?.apply()
+    }
 
     private var lastNeedsToast = 0L
     fun blockedByMode(context: Context): Boolean {

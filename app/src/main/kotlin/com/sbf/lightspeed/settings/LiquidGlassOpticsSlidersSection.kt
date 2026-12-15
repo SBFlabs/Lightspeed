@@ -201,6 +201,8 @@ internal fun ThemeSliderRow(
  */
 @Composable
 internal fun ThemeOpticalSlidersSection(
+    styleId: String,
+    hasGlowSupport: Boolean,
     opacity: Float,
     onOpacityChange: (Float) -> Unit,
     backdropOpacity: Float,
@@ -209,12 +211,8 @@ internal fun ThemeOpticalSlidersSection(
     onBlurRadiusChange: (Int) -> Unit,
     cornerRadius: Float,
     onCornerRadiusChange: (Float) -> Unit,
-    borderWidth: Float,
-    onBorderWidthChange: (Float) -> Unit,
     glowStrength: Float,
-    onGlowStrengthChange: (Float) -> Unit,
-    highlightStrength: Float,
-    onHighlightStrengthChange: (Float) -> Unit
+    onGlowStrengthChange: (Float) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(
@@ -259,20 +257,22 @@ internal fun ThemeOpticalSlidersSection(
             onValueChange = onBackdropOpacityChange
         )
 
-        // Blur Radius Slider
-        ThemeSliderRow(
-            title = lsString(R.string.lg_blur_radius),
-            sliderKey = "lg_blur_radius",
-            valueLabel = "${blurRadius}px",
-            currentValueForDialog = "$blurRadius",
-            defaultValueDisplay = "32",
-            value = blurRadius.toFloat(),
-            range = 0f..80f,
-            steps = 79,
-            precisionStep = 1f,
-            onResetToDefault = { onBlurRadiusChange(32) },
-            onValueChange = { onBlurRadiusChange(it.roundToInt()) }
-        )
+        // Blur Radius Slider (hidden on Material 3, raised to 120px cap)
+        if (styleId != DeckStylePresets.MATERIAL_3.styleId) {
+            ThemeSliderRow(
+                title = lsString(R.string.lg_blur_radius),
+                sliderKey = "lg_blur_radius",
+                valueLabel = "${blurRadius}px",
+                currentValueForDialog = "$blurRadius",
+                defaultValueDisplay = "32",
+                value = blurRadius.toFloat(),
+                range = 0f..120f,
+                steps = 119,
+                precisionStep = 1f,
+                onResetToDefault = { onBlurRadiusChange(32) },
+                onValueChange = { onBlurRadiusChange(it.roundToInt()) }
+            )
+        }
 
         // Corner Radius Slider
         ThemeSliderRow(
@@ -289,53 +289,23 @@ internal fun ThemeOpticalSlidersSection(
             onValueChange = onCornerRadiusChange
         )
 
-        // Border Width Slider
-        ThemeSliderRow(
-            title = lsString(R.string.lg_rim_stroke),
-            sliderKey = "lg_rim_stroke",
-            valueLabel = String.format(Locale.US, "%.1fdp", borderWidth),
-            currentValueForDialog = String.format(Locale.US, "%.1f", borderWidth),
-            defaultValueDisplay = "1.0",
-            value = borderWidth,
-            range = 0f..4f,
-            steps = 39,
-            precisionStep = 0.1f,
-            onResetToDefault = { onBorderWidthChange(1.0f) },
-            onValueChange = onBorderWidthChange
-        )
-
-        // Bloom / Glow Strength Slider
-        ThemeSliderRow(
-            title = lsString(R.string.lg_bloom_halo),
-            sliderKey = "lg_bloom_halo",
-            valueLabel = "${(glowStrength * 100).roundToInt()}%",
-            currentValueForDialog = "${(glowStrength * 100).roundToInt()}",
-            defaultValueDisplay = "35",
-            value = glowStrength,
-            range = 0f..1f,
-            precisionStep = 0.01f,
-            onParseTypedValue = { raw ->
-                raw.filter { it.isDigit() || it == '.' }.toFloatOrNull()?.let { if (it > 1f) it / 100f else it }
-            },
-            onResetToDefault = { onGlowStrengthChange(0.35f) },
-            onValueChange = onGlowStrengthChange
-        )
-
-        // Specular Gleam / Highlight Slider
-        ThemeSliderRow(
-            title = lsString(R.string.lg_spec_gloss),
-            sliderKey = "lg_spec_gloss",
-            valueLabel = "${(highlightStrength * 100).roundToInt()}%",
-            currentValueForDialog = "${(highlightStrength * 100).roundToInt()}",
-            defaultValueDisplay = "25",
-            value = highlightStrength,
-            range = 0f..1f,
-            precisionStep = 0.01f,
-            onParseTypedValue = { raw ->
-                raw.filter { it.isDigit() || it == '.' }.toFloatOrNull()?.let { if (it > 1f) it / 100f else it }
-            },
-            onResetToDefault = { onHighlightStrengthChange(0.25f) },
-            onValueChange = onHighlightStrengthChange
-        )
+        // Bloom / Glow Strength Slider (only for themes with non-transparent glowColorArgb)
+        if (hasGlowSupport) {
+            ThemeSliderRow(
+                title = lsString(R.string.lg_bloom_halo),
+                sliderKey = "lg_bloom_halo",
+                valueLabel = "${(glowStrength * 100).roundToInt()}%",
+                currentValueForDialog = "${(glowStrength * 100).roundToInt()}",
+                defaultValueDisplay = "35",
+                value = glowStrength,
+                range = 0f..1f,
+                precisionStep = 0.01f,
+                onParseTypedValue = { raw ->
+                    raw.filter { it.isDigit() || it == '.' }.toFloatOrNull()?.let { if (it > 1f) it / 100f else it }
+                },
+                onResetToDefault = { onGlowStrengthChange(0.35f) },
+                onValueChange = onGlowStrengthChange
+            )
+        }
     }
 }

@@ -121,13 +121,15 @@ object LightspeedHudModernRenderer {
         val contentRight = cardRect.right - (16f * d)
         val contentW = (contentRight - contentLeft).coerceAtLeast(40f * d)
 
-        // Value Readout (Top-Right)
-        valueTextPaint.textSize = 14.5f * d
-        valueTextPaint.textAlign = Paint.Align.RIGHT
+        // Value Readout (Top-Right) — auto-scale down cleanly for long labels (e.g. Synthetic Gravity in portrait)
         val cleanVal = value.removePrefix("[").removeSuffix("]").trim()
-        val valW = valueTextPaint.measureText(cleanVal)
+        val maxValW = (contentW * 0.68f).coerceAtLeast(80f * d)
+        fitTextSizeToWidth(cleanVal, valueTextPaint, 14.5f * d, 9.5f * d, maxValW)
+        valueTextPaint.textAlign = Paint.Align.RIGHT
+        val safeVal = ellipsizeText(cleanVal, valueTextPaint, maxValW)
+        val valW = valueTextPaint.measureText(safeVal)
         val textBaselineY = if (hasGauge) cardRect.top + (24f * d) else cardRect.centerY() + (5f * d)
-        canvas.drawText(cleanVal, contentRight, textBaselineY, valueTextPaint)
+        canvas.drawText(safeVal, contentRight, textBaselineY, valueTextPaint)
 
         // Title Readout (Top-Left)
         titleTextPaint.color = Color.argb(225, 235, 242, 255)
@@ -351,20 +353,23 @@ object LightspeedHudModernRenderer {
             d = d
         )
 
-        // Right Bold Value Readout
+        // Right Bold Value Readout — auto-scale down cleanly for long labels
         val cleanVal = value.removePrefix("[").removeSuffix("]").trim()
-        valueTextPaint.textSize = 15f * d
-        valueTextPaint.textAlign = Paint.Align.RIGHT
+        val titleLeft = iconCx + (16f * d)
         val valRight = cardRect.right - (18f * d)
-        val valW = valueTextPaint.measureText(cleanVal)
+        val totalRowW = (valRight - titleLeft).coerceAtLeast(60f * d)
+        val maxValW = (totalRowW * 0.68f).coerceAtLeast(80f * d)
+        fitTextSizeToWidth(cleanVal, valueTextPaint, 15f * d, 9.5f * d, maxValW)
+        valueTextPaint.textAlign = Paint.Align.RIGHT
+        val safeVal = ellipsizeText(cleanVal, valueTextPaint, maxValW)
+        val valW = valueTextPaint.measureText(safeVal)
         val textY = cardRect.centerY() + (5.2f * d)
-        canvas.drawText(cleanVal, valRight, textY, valueTextPaint)
+        canvas.drawText(safeVal, valRight, textY, valueTextPaint)
 
         // Center-Left Title
         titleTextPaint.color = Color.argb(235, 245, 248, 255)
         titleTextPaint.textSize = 11f * d
         titleTextPaint.textAlign = Paint.Align.LEFT
-        val titleLeft = iconCx + (16f * d)
         val maxTitleW = (valRight - valW - titleLeft - (10f * d)).coerceAtLeast(30f * d)
         val safeTitle = ellipsizeText(title, titleTextPaint, maxTitleW)
         canvas.drawText(safeTitle, titleLeft, textY - (0.8f * d), titleTextPaint)
@@ -665,6 +670,28 @@ object LightspeedHudModernRenderer {
         }
     }
 
+    internal fun computeFittedTextSize(
+        baseSizePx: Float,
+        minSizePx: Float,
+        measuredWidthPx: Float,
+        maxWidthPx: Float
+    ): Float = computeHudFittedTextSize(baseSizePx, minSizePx, measuredWidthPx, maxWidthPx)
+
+    internal fun fitTextSizeToWidth(
+        text: String,
+        paint: Paint,
+        baseSizePx: Float,
+        minSizePx: Float,
+        maxWidthPx: Float
+    ): Float {
+        paint.textSize = baseSizePx
+        if (text.isEmpty() || maxWidthPx <= 0f) return baseSizePx
+        val measured = paint.measureText(text)
+        val fitted = computeFittedTextSize(baseSizePx, minSizePx, measured, maxWidthPx)
+        paint.textSize = fitted
+        return fitted
+    }
+
     internal fun ellipsizeText(text: String, paint: Paint, maxWidth: Float): String {
         if (paint.measureText(text) <= maxWidth) return text
         var t = text
@@ -673,4 +700,14 @@ object LightspeedHudModernRenderer {
         }
         return "$t…"
     }
+}
+
+internal fun computeHudFittedTextSize(
+    baseSizePx: Float,
+    minSizePx: Float,
+    measuredWidthPx: Float,
+    maxWidthPx: Float
+): Float {
+    if (measuredWidthPx <= 0f || maxWidthPx <= 0f || measuredWidthPx <= maxWidthPx) return baseSizePx
+    return (baseSizePx * (maxWidthPx / measuredWidthPx)).coerceIn(minSizePx, baseSizePx)
 }

@@ -48,6 +48,8 @@ object LightspeedEyeRestOverlay {
     private var windowManager: WindowManager? = null
     private var lifecycleOwner: OverlayLifecycleOwner? = null
 
+    fun isShowing(): Boolean = composeView != null
+
     fun showFullscreen(context: Context, onDismiss: () -> Unit, onSnooze: () -> Unit) {
         mainHandler.post {
             dismiss()

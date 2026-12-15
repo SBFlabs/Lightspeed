@@ -44,6 +44,8 @@ fun HudTacticalHardwareSection(
     onToggleSubVolume: () -> Unit,
     isSubHullTapExpanded: Boolean,
     onToggleSubHullTap: () -> Unit,
+    isSubHullTapDiagnosticsExpanded: Boolean = false,
+    onToggleSubHullTapDiagnostics: (() -> Unit)? = null,
     isSubHapticsExpanded: Boolean = false,
     onToggleSubHaptics: (() -> Unit)? = null,
     currentThreshold: Float,
@@ -61,6 +63,15 @@ fun HudTacticalHardwareSection(
     languageMode: LightspeedLanguageEngine.LanguageMode = LightspeedLanguageEngine.modeFlow.value
 ) {
     val (tacticalTitle, tacticalSub) = LightspeedLanguageEngine.resolvePair(LightspeedVocabulary.Key.TACTICAL_HARDWARE, languageMode)
+
+    var localSubHullTapDiagnosticsExpanded by rememberSaveable {
+        mutableStateOf(prefs.getBoolean(LightspeedPreferences.KEY_SUB_HULLTAP_DIAGNOSTICS_EXPANDED, false))
+    }
+    val effectiveSubHullTapDiagnosticsExpanded = if (onToggleSubHullTapDiagnostics != null) isSubHullTapDiagnosticsExpanded else localSubHullTapDiagnosticsExpanded
+    val effectiveToggleSubHullTapDiagnostics = onToggleSubHullTapDiagnostics ?: {
+        localSubHullTapDiagnosticsExpanded = !localSubHullTapDiagnosticsExpanded
+        prefs.edit().putBoolean(LightspeedPreferences.KEY_SUB_HULLTAP_DIAGNOSTICS_EXPANDED, localSubHullTapDiagnosticsExpanded).apply()
+    }
 
     var localSubHapticsExpanded by rememberSaveable {
         mutableStateOf(prefs.getBoolean("pref_sub_haptics_expanded", false))
@@ -403,20 +414,16 @@ fun HudTacticalHardwareSection(
                     }
                 }
 
-                // Live Impulse Calibration Meter (Active strictly when this section is expanded)
-                HullTapLiveImpulseMeter(
-                    currentThreshold = currentThreshold,
-                    currentZImpulseProvider = currentZImpulseProvider,
-                    thresholdCrossedFlashProvider = thresholdCrossedFlashProvider
-                )
+                var calibrationVersion by remember { mutableIntStateOf(0) }
 
+                key(calibrationVersion) {
                 PrefFloatDottedSliderRow(
                     context = context,
                     prefs = prefs,
                     keyResName = LightspeedPreferences.KEY_BACK_TAP_THRESHOLD,
                     title = lsString(R.string.hw_strike_thresh),
-                    minVal = 3.0f,
-                    maxVal = 18.0f,
+                    minVal = com.sbf.lightspeed.system.LightspeedBackTapEngine.MIN_THRESHOLD,
+                    maxVal = com.sbf.lightspeed.system.LightspeedBackTapEngine.MAX_THRESHOLD,
                     step = 0.5f,
                     defaultVal = com.sbf.lightspeed.system.LightspeedBackTapEngine.DEFAULT_THRESHOLD,
                     unit = "m/s²",
@@ -425,6 +432,7 @@ fun HudTacticalHardwareSection(
                         safeReloadPreferences()
                     }
                 )
+                }
 
                 GestureMappingRow(
                     context = context,
@@ -453,6 +461,35 @@ fun HudTacticalHardwareSection(
                     showToolsQuickAccess = true,
                     installedTools = installedTools
                 )
+
+                // Collapsed-by-default Diagnostics & Calibration (sensor meter + calibration + [NIGHTLY] trace capture)
+                CollapsibleSubSection(
+                    title = lsString(R.string.hw_btap_diag_title),
+                    subtitle = lsString(R.string.hw_btap_diag_sub),
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Default.Speed,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    isExpanded = effectiveSubHullTapDiagnosticsExpanded,
+                    onToggle = effectiveToggleSubHullTapDiagnostics
+                ) {
+                    HullTapLiveImpulseMeter(
+                        currentThreshold = currentThreshold,
+                        currentZImpulseProvider = currentZImpulseProvider,
+                        thresholdCrossedFlashProvider = thresholdCrossedFlashProvider
+                    )
+                    HullTapCalibrationPanel(
+                        onCalibrated = {
+                            calibrationVersion++
+                            onThresholdChange(it)
+                            safeReloadPreferences()
+                        }
+                    )
+                }
             }
 
             // Tactile & Haptics Engine Sub-Accordion
@@ -504,7 +541,7 @@ private fun HullTapLiveImpulseMeter(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        "LIVE IMPULSE METER",
+                        lsString(R.string.hw_btap_live_meter),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = accent,
@@ -557,7 +594,7 @@ private fun HullTapLiveImpulseMeter(
             ) {
                 Text("0.0", fontSize = 10.sp, color = LightspeedStyle.colors.textPrimary.copy(alpha = 0.5f))
                 Text(
-                    if (thresholdCrossedFlash) "✓ THRESHOLD BREACHED" else String.format(Locale.US, "Threshold: %.1f m/s²", currentThreshold),
+                    if (thresholdCrossedFlash) lsString(R.string.hw_btap_thresh_breached) else lsString(R.string.hw_btap_thresh_fmt, String.format(Locale.US, "%.1f", currentThreshold)),
                     fontSize = 10.5.sp,
                     fontWeight = if (thresholdCrossedFlash) FontWeight.Bold else FontWeight.Normal,
                     color = accent

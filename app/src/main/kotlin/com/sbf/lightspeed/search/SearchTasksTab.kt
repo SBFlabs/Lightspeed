@@ -116,11 +116,15 @@ fun SearchTasksTab(openAddSignal: Int, refreshSignal: Int = 0) {
 
     fun toggleItem(item: ActionItem) {
         val checked = item.isDoneToday(todayKey)
-        val updated = if (item.effectiveRecurrence() == ActionRecurrenceMode.DAILY) {
+        val isDaily = item.effectiveRecurrence() == ActionRecurrenceMode.DAILY
+        val updated = if (isDaily) {
             val nextDates = if (checked) item.completedDates - todayKey else (item.completedDates + todayKey).distinct()
             item.copy(completedDates = nextDates, updatedAt = System.currentTimeMillis())
         } else {
             item.copy(done = !checked, updatedAt = System.currentTimeMillis())
+        }
+        if (!checked) {
+            SearchReminderReceiver.dismissNotification(context, item.id, isDaily, item.dayPhase)
         }
         persist(items.map { if (it.id == item.id) updated else it })
     }

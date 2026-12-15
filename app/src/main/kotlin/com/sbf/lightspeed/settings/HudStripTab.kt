@@ -38,6 +38,7 @@ fun HudStripTabContent(
     isStatusBarGeoExpandedState: MutableState<Boolean>,
     isStatusBarGesturesExpandedState: MutableState<Boolean>,
     isSubHullTapExpandedState: MutableState<Boolean>,
+    isSubHullTapDiagnosticsExpandedState: MutableState<Boolean>,
     isSubPowerExpandedState: MutableState<Boolean>,
     isSubVolumeExpandedState: MutableState<Boolean>,
     isSyntheticGravityExpandedState: MutableState<Boolean>,
@@ -82,6 +83,7 @@ fun HudStripTabContent(
     var isStatusBarGeoExpanded by isStatusBarGeoExpandedState
     var isStatusBarGesturesExpanded by isStatusBarGesturesExpandedState
     var isSubHullTapExpanded by isSubHullTapExpandedState
+    var isSubHullTapDiagnosticsExpanded by isSubHullTapDiagnosticsExpandedState
     var isSubPowerExpanded by isSubPowerExpandedState
     var isSubVolumeExpanded by isSubVolumeExpandedState
     var isSyntheticGravityExpanded by isSyntheticGravityExpandedState
@@ -260,6 +262,11 @@ fun HudStripTabContent(
                                 onToggleSubHullTap = {
                                     isSubHullTapExpanded = !isSubHullTapExpanded
                                     prefs.edit().putBoolean(LightspeedPreferences.KEY_SUB_HULLTAP_EXPANDED, isSubHullTapExpanded).apply()
+                                },
+                                isSubHullTapDiagnosticsExpanded = isSubHullTapDiagnosticsExpanded,
+                                onToggleSubHullTapDiagnostics = {
+                                    isSubHullTapDiagnosticsExpanded = !isSubHullTapDiagnosticsExpanded
+                                    prefs.edit().putBoolean(LightspeedPreferences.KEY_SUB_HULLTAP_DIAGNOSTICS_EXPANDED, isSubHullTapDiagnosticsExpanded).apply()
                                 },
                                 currentThreshold = currentThreshold,
                                 onThresholdChange = { currentThreshold = it },

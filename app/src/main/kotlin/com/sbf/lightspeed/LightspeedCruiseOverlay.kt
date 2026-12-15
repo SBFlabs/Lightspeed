@@ -97,7 +97,13 @@ class LightspeedCruiseOverlay @JvmOverloads constructor(
     internal var countdownModalTitle: String = "TARGET"
     internal var countdownModalCatId: String = "comm"
     internal var isScreenTimeInfoBubbleOpen: Boolean = false
+    /** Undo slot for the last deleted Gear Set (see GearSetUndo.kt). */
+    internal val gearSetUndo = GearSetUndoState()
+    internal val gearSetUndoBarRect = android.graphics.RectF()
+    internal val gearSetUndoExpiry = Runnable { gearSetUndo.clear(); invalidate() }
     internal var screenTimeInfoBubbleRect: android.graphics.RectF = android.graphics.RectF()
+    /** Span token of the Screen Time card whose `!` badge owns [screenTimeInfoBubbleRect] (last drawn wins). */
+    internal var screenTimeInfoSpanToken: String = "1d"
     internal var isBatterySpanInfoBubbleOpen: Boolean = false
     internal var batterySpanInfoBubbleRect: android.graphics.RectF = android.graphics.RectF()
     internal var batterySpanInfoKey: String = "7d"
@@ -158,6 +164,7 @@ class LightspeedCruiseOverlay @JvmOverloads constructor(
     internal var firewallAppRowRects = mutableMapOf<String, android.graphics.RectF>()
     internal var firewallCachedApps: List<FirewallAppEntry> = emptyList()
     internal var isVitalsModalOpen: Boolean = false
+    internal var isVitalsModalStandalone: Boolean = false
     internal var vitalsModalSpanKey: String = "3H"
     internal var vitalsModalScrollOffset: Float = 0f
     internal var vitalsModalMaxScroll: Float = 0f
@@ -226,6 +233,16 @@ class LightspeedCruiseOverlay @JvmOverloads constructor(
     internal var alertsHistoryFastRailRect: android.graphics.RectF = android.graphics.RectF()
     internal val alertsHistoryWindowPillRects = mutableMapOf<String, android.graphics.RectF>()
     internal val alertsHistoryAppPillRects = mutableMapOf<String, android.graphics.RectF>()
+    internal val alertsHistoryEntryRects = mutableListOf<Pair<android.graphics.RectF, com.sbf.lightspeed.system.LightspeedNotificationListener.RecentAlertEntry>>()
+    internal var alertsHistoryListBounds: android.graphics.RectF = android.graphics.RectF()
+    internal var alertsHistoryExpandedEntry: com.sbf.lightspeed.system.LightspeedNotificationListener.RecentAlertEntry? = null
+    internal var alertsHistoryDetailCardRect: android.graphics.RectF = android.graphics.RectF()
+    internal var alertsHistoryDetailCloseRect: android.graphics.RectF = android.graphics.RectF()
+    internal var alertsHistoryDetailOpenRect: android.graphics.RectF = android.graphics.RectF()
+    internal var alertsHistoryDetailCopyRect: android.graphics.RectF = android.graphics.RectF()
+    internal val alertsHistoryDetailLinkRects = mutableListOf<Pair<android.graphics.RectF, String>>()
+    internal var alertsHistoryDetailScrollOffset: Float = 0f
+    internal var alertsHistoryDetailMaxScroll: Float = 0f
     internal val tuneFontPillRects = mutableMapOf<Int, android.graphics.RectF>()
     internal var tuneFontDropdownRect: android.graphics.RectF = android.graphics.RectF()
     internal var isTuneFontDropdownOpen: Boolean = false

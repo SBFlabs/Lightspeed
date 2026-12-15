@@ -309,11 +309,7 @@ internal fun LightspeedCruiseOverlay.handleSingleHudCardTap(
             if (!LightspeedUsageStats.hasUsageAccess(context)) {
                 triggerHardwareHaptic(20, 100)
                 dismissOverlay()
-                try {
-                    context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    })
-                } catch (_: Exception) {}
+                com.sbf.lightspeed.system.LightspeedPermissionIntents.openUsageAccessSettings(context)
                 return true
             }
             val cardDp = resolveCardRenderDensity(bounds, dp)
@@ -337,12 +333,17 @@ internal fun LightspeedCruiseOverlay.handleSingleHudCardTap(
                     invalidate()
                     return true
                 } else if (spanHit != null && RectF(spanHit).apply { inset(-2f * cardDp, -4f * cardDp) }.contains(x, y)) {
-                    LightspeedCruiseHudPods.cycleTimeSpan(context, catId, slotIndex)
+                    // Right ~45% of the span chip toggles FIX/ROLL; the left part cycles DAY/WK/MO/YR.
+                    if (x >= spanHit.left + spanHit.width() * 0.55f) {
+                        LightspeedCruiseHudPods.toggleTimeSpanMode(context, catId, slotIndex)
+                    } else {
+                        LightspeedCruiseHudPods.cycleTimeSpan(context, catId, slotIndex)
+                    }
                     triggerHardwareHaptic(16, 80)
                     invalidate()
                     return true
                 } else if (deviceFilterHit != null && RectF(deviceFilterHit).apply { inset(-2f * cardDp, -4f * cardDp) }.contains(x, y)) {
-                    LightspeedCruiseHudPods.cycleScreenTimeDeviceFilter(context)
+                    LightspeedCruiseHudPods.cycleScreenTimeDeviceFilter(context, catId, slotIndex)
                     screenTimeAppsScrollOffset = 0f
                     triggerHardwareHaptic(16, 80)
                     invalidate()
@@ -360,15 +361,22 @@ internal fun LightspeedCruiseOverlay.handleSingleHudCardTap(
             val ignoreHit = screenTimeIgnoreBtnRects[slotIndex]
             if (ignoreHit != null && !ignoreHit.isEmpty && RectF(ignoreHit).apply { inset(-3f * cardDp, -3f * cardDp) }.contains(x, y)) {
                 triggerHardwareHaptic(18, 90)
-                dismissOverlay()
-                try {
-                    val intent = Intent(context, com.sbf.lightspeed.settings.ConsciousAirlockConfigActivity::class.java).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        putExtra(com.sbf.lightspeed.settings.ConsciousAirlockConfigActivity.EXTRA_MODE, com.sbf.lightspeed.settings.ConsciousAirlockConfigActivity.MODE_SCREEN_TIME_IGNORE)
-                        putExtra(com.sbf.lightspeed.settings.ConsciousAirlockConfigActivity.EXTRA_RETURN_CATEGORY_ID, catId)
+                val svc = LightspeedAccessibilityService.instance
+                if (svc != null) {
+                    com.sbf.lightspeed.settings.ScreenTimeIgnoreOverlayHost.show(svc) {
+                        postInvalidate()
                     }
-                    context.startActivity(intent)
-                } catch (_: Exception) {}
+                } else {
+                    dismissOverlay()
+                    try {
+                        val intent = Intent(context, com.sbf.lightspeed.settings.ConsciousAirlockConfigActivity::class.java).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            putExtra(com.sbf.lightspeed.settings.ConsciousAirlockConfigActivity.EXTRA_MODE, com.sbf.lightspeed.settings.ConsciousAirlockConfigActivity.MODE_SCREEN_TIME_IGNORE)
+                            putExtra(com.sbf.lightspeed.settings.ConsciousAirlockConfigActivity.EXTRA_RETURN_CATEGORY_ID, catId)
+                        }
+                        context.startActivity(intent)
+                    } catch (_: Exception) {}
+                }
                 return true
             }
 
@@ -436,6 +444,32 @@ internal fun LightspeedCruiseOverlay.handleSingleHudCardTap(
             }
             if ((bMode == "apps" || bMode == "chart") && vitalsBatterySettingsBtnRects[slotIndex]?.let { !it.isEmpty && RectF(it).apply { inset(-4f * cardDp, -4f * cardDp) }.contains(x, y) } == true) {
                 triggerHardwareHaptic(20, 100)
+                if (bMode == "apps" && !com.sbf.lightspeed.system.ElevatedTaskCloser.isShizukuActive) {
+                    val binderAlive = try { rikka.shizuku.Shizuku.pingBinder() } catch (_: Exception) { false }
+                    if (binderAlive && !com.sbf.lightspeed.system.ShizukuGate.isExplicitlyDisabled()) {
+                        try {
+                            rikka.shizuku.Shizuku.requestPermission(com.sbf.lightspeed.system.ElevatedTaskCloser.SHIZUKU_REQ_CODE)
+                        } catch (_: Exception) {
+                            com.sbf.lightspeed.system.ShizukuGate.chooseFull()
+                        }
+                        postInvalidate()
+                        return true
+                    }
+                    val shizukuLaunch = try {
+                        context.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")?.apply {
+                            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                    } catch (_: Exception) { null }
+                    if (shizukuLaunch != null) {
+                        dismissOverlay()
+                        uiHandler.postDelayed({
+                            try { context.startActivity(shizukuLaunch) } catch (_: Exception) {
+                                com.sbf.lightspeed.system.NativeSettingsLauncher.openBatteryUsage(context)
+                            }
+                        }, 50L)
+                        return true
+                    }
+                }
                 dismissOverlay()
                 uiHandler.postDelayed({
                     if (bMode == "chart") {
@@ -454,9 +488,14 @@ internal fun LightspeedCruiseOverlay.handleSingleHudCardTap(
                 openVitalsTaskManagerModal(initialTab = "storage", storageVolumeFilter = "SD")
                 return true
             } else if (bMode == "vitals" && y <= bounds.top + 96f * cardDp) {
-                val initTab = if (x < bounds.left + bounds.width() / 3f) "cpu" else "ram"
+                val thirdW = bounds.width() / 3f
+                val isCpu = x < bounds.left + thirdW
+                val isSwap = x >= bounds.left + thirdW * 2f
                 triggerHardwareHaptic(20, 100)
-                openVitalsTaskManagerModal(initialTab = initTab)
+                openVitalsTaskManagerModal(
+                    initialTab = if (isCpu) "cpu" else "ram",
+                    ramSortBySwap = if (isCpu) null else isSwap
+                )
                 return true
             } else if (bMode == "system") {
                 val mappedNetSpan = LightspeedNetworkUsageAnalyzer.mapSystemHudSpanToAnalyzerSpan(
@@ -631,7 +670,11 @@ internal fun LightspeedCruiseOverlay.drawCategoryTopHudStrip(
     val activeModes = activeCategoryHudItems.mapTo(mutableSetOf()) {
         LightspeedCruiseHudPods.normalizeHudMode(it.type)
     }
-    LightspeedCruiseHudPods.onHudFrameDrawn(catId)
+    LightspeedCruiseHudPods.onHudFrameDrawn(
+        categoryId = catId,
+        context = context,
+        hasScreenTime = LightspeedCruiseHudPods.MODE_LS_SCREEN_TIME in activeModes
+    )
     LightspeedCruiseHudPods.onSnapshotUpdated = { postInvalidate() }
     LightspeedCruiseHudPods.refreshTelemetryAsync(
         context = context,

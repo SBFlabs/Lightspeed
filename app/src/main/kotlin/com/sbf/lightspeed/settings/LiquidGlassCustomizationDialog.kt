@@ -4,19 +4,22 @@ import com.sbf.lightspeed.R
 import com.sbf.lightspeed.system.lsString
 
 import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Alignment
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -29,26 +32,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.sbf.lightspeed.system.LightspeedHapticEngine
 import com.sbf.lightspeed.system.defaultPrefs
 import com.sbf.lightspeed.ui.theme.LightspeedStyle
 
 /**
- * Universal In-Place Optical Customization Dialog for all 12 Deck styles.
- *
- * Requirements:
- * 1. In-place live rendering: The dialog surface ITSELF renders in the theme being tuned
- *    and responds in real-time to slider changes. No separate fake preview box.
- * 2. Multi-profile preset management per theme (save, select, rename, delete custom profiles).
- * 3. Save & Restore Defaults action buttons.
- * 4. Discard warning confirmation prompt on exit if unsaved changes exist.
+ * In-place Style Lab editor body rendered inside the active Flight Control Deck / Central Command
+ * [DeckGlassCardSurface]. Streams [liveSnapshot] updates to the host surface without spawning a
+ * separate Dialog window.
  */
 @Composable
-fun DeckThemeCustomizationDialog(
+internal fun StyleLabEditorContent(
     context: Context,
-    styleId: String = DeckStylePresets.PRISM.styleId,
+    styleId: String,
+    onLiveSnapshotChanged: (DeckThemeSnapshot) -> Unit,
     onDismiss: () -> Unit
 ) {
     val prefs = remember { context.defaultPrefs() }
@@ -58,24 +56,28 @@ fun DeckThemeCustomizationDialog(
     }
 
     // Editable optical tuning states
-    var blurRadius by remember { mutableIntStateOf(initialCustomization.blurRadius) }
-    var opacity by remember { mutableFloatStateOf(initialCustomization.opacity) }
-    var backdropOpacity by remember { mutableFloatStateOf(initialCustomization.backdropOpacity) }
+    var blurRadius by remember(styleId) { mutableIntStateOf(initialCustomization.blurRadius) }
+    var opacity by remember(styleId) { mutableFloatStateOf(initialCustomization.opacity) }
+    var backdropOpacity by remember(styleId) { mutableFloatStateOf(initialCustomization.backdropOpacity) }
 
     // Stream live backdropOpacity to Central Command's scrim and window dim while Live Lab is open
     LaunchedEffect(backdropOpacity) {
         DeckThemeManager.setLiveBackdropOpacityOverride(backdropOpacity)
     }
+    LaunchedEffect(blurRadius) {
+        CentralCommandActivity.previewAnyLiveBlurRadius(blurRadius)
+    }
     DisposableEffect(Unit) {
         onDispose {
             DeckThemeManager.setLiveBackdropOpacityOverride(null)
+            CentralCommandActivity.previewAnyLiveBlurRadius(null)
         }
     }
-    var cornerRadius by remember { mutableFloatStateOf(initialCustomization.cornerRadius) }
-    var borderWidth by remember { mutableFloatStateOf(initialCustomization.borderWidth) }
-    var glowStrength by remember { mutableFloatStateOf(initialCustomization.glowStrength) }
-    var highlightStrength by remember { mutableFloatStateOf(initialCustomization.highlightStrength) }
-    var customTintArgb by remember { mutableStateOf(initialCustomization.customTintArgb) }
+    var cornerRadius by remember(styleId) { mutableFloatStateOf(initialCustomization.cornerRadius) }
+    val borderWidth = initialCustomization.borderWidth
+    var glowStrength by remember(styleId) { mutableFloatStateOf(initialCustomization.glowStrength) }
+    val highlightStrength = initialCustomization.highlightStrength
+    var customTintArgb by remember(styleId) { mutableStateOf(initialCustomization.customTintArgb) }
     var blurMode by remember { mutableStateOf(BackdropBlurModeManager.getMode(context)) }
 
     // Multi-profile state
@@ -88,7 +90,7 @@ fun DeckThemeCustomizationDialog(
     // Discard warning state
     var showDiscardPrompt by remember { mutableStateOf(false) }
 
-    // Real-time dynamic snapshot for the dialog container surface itself
+    // Real-time dynamic snapshot for the host container surface itself
     val liveSnapshot = remember(
         basePreset,
         blurRadius,
@@ -141,15 +143,17 @@ fun DeckThemeCustomizationDialog(
         )
     }
 
+    LaunchedEffect(liveSnapshot) {
+        onLiveSnapshotChanged(liveSnapshot)
+    }
+
     // Track whether any parameters were modified from the saved state
     val hasUnsavedChanges = remember(
         blurRadius,
         opacity,
         backdropOpacity,
         cornerRadius,
-        borderWidth,
         glowStrength,
-        highlightStrength,
         customTintArgb,
         initialCustomization
     ) {
@@ -157,9 +161,7 @@ fun DeckThemeCustomizationDialog(
             opacity != initialCustomization.opacity ||
             backdropOpacity != initialCustomization.backdropOpacity ||
             cornerRadius != initialCustomization.cornerRadius ||
-            borderWidth != initialCustomization.borderWidth ||
             glowStrength != initialCustomization.glowStrength ||
-            highlightStrength != initialCustomization.highlightStrength ||
             customTintArgb != initialCustomization.customTintArgb
     }
 
@@ -173,6 +175,10 @@ fun DeckThemeCustomizationDialog(
         }
     }
 
+    BackHandler {
+        handleDismissAttempt()
+    }
+
     fun applyProfile(profile: ThemeProfileManager.ThemeProfile) {
         LightspeedHapticEngine.tick(context)
         val p = profile.params
@@ -180,9 +186,7 @@ fun DeckThemeCustomizationDialog(
         p["opacity"]?.let { opacity = it }
         p["backdrop_opacity"]?.let { backdropOpacity = it }
         p["corner"]?.let { cornerRadius = it }
-        p["border"]?.let { borderWidth = it }
         p["glow"]?.let { glowStrength = it }
-        p["highlight"]?.let { highlightStrength = it }
         val tint = p["tint"]?.toLong()
         customTintArgb = if (tint != null && tint > 0) tint else null
     }
@@ -211,9 +215,7 @@ fun DeckThemeCustomizationDialog(
         opacity = basePreset.panelAlpha
         backdropOpacity = basePreset.dimAmount
         cornerRadius = basePreset.cornerRadiusDp
-        borderWidth = basePreset.borderWidthDp
         glowStrength = basePreset.glowStrength
-        highlightStrength = basePreset.highlightStrength
         customTintArgb = null
     }
 
@@ -267,131 +269,201 @@ fun DeckThemeCustomizationDialog(
         )
     }
 
-    // Main Dialog Host
-    val scrimContext = androidx.compose.ui.platform.LocalContext.current
-    val activeDensity = LocalDensity.current
-    Dialog(
-        onDismissRequest = { handleDismissAttempt() },
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    val hasGlowSupport = remember(basePreset.glowColorArgb) {
+        (basePreset.glowColorArgb ushr 24) != 0L
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 4.dp, vertical = 4.dp)
     ) {
-        CompositionLocalProvider(LocalDensity provides activeDensity) {
-        val dialogWindow = (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
-        androidx.compose.runtime.SideEffect {
-            dialogWindow?.setLayout(
-                android.view.WindowManager.LayoutParams.MATCH_PARENT,
-                android.view.WindowManager.LayoutParams.MATCH_PARENT
-            )
-            dialogWindow?.setDimAmount(liveSnapshot.dimAmount)
-        }
-        androidx.compose.foundation.layout.Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = androidx.compose.ui.Alignment.Center
-        ) {
-            androidx.compose.foundation.layout.Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .overlayScrimDismiss(
-                        context = scrimContext,
-                        onTapOutside = { handleDismissAttempt() },
-                        onLongPressOutside = {
-                            com.sbf.lightspeed.system.LightspeedOverlayDismissCoordinator.dismissAll(scrimContext)
-                        }
-                    )
-            )
-        // The dialog card ITSELF renders directly in the live theme optics
-        DeckGlassCardSurface(
+        // 1. Header Bar
+        ThemeCustomizationHeader(
+            displayName = basePreset.localizedName(),
+            onCloseClick = { handleDismissAttempt() }
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // 2. Scrollable Body: Profiles, Sliders & Color Tint Infusion
+        Column(
             modifier = Modifier
-                .fillMaxWidth(0.86f)
-                .widthIn(max = 440.dp)
-                .fillMaxHeight(0.88f)
-                .blockScrimPassthrough(),
-            snapshotOverride = liveSnapshot
+                .weight(1f)
+                .verticalScrollWithEdgeFade(),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
-            ) {
-                // 1. Header Bar
-                ThemeCustomizationHeader(
-                    displayName = basePreset.localizedName(),
-                    onCloseClick = { handleDismissAttempt() }
-                )
+            // Multi-Profile Preset Manager Section
+            ThemeProfileSection(
+                profiles = profiles,
+                onSelectProfile = { applyProfile(it) },
+                onRenameProfile = { profileToRename = it },
+                onDeleteProfile = {
+                    LightspeedHapticEngine.tick(context)
+                    ThemeProfileManager.deleteProfile(prefs, styleId, it)
+                    profiles = ThemeProfileManager.getProfiles(prefs, styleId)
+                },
+                onAddProfile = { isAddingNewProfile = true }
+            )
 
-                // 2. Scrollable Body: Profiles, Sliders & Color Tint Infusion
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .verticalScrollWithEdgeFade(),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    // Multi-Profile Preset Manager Section
-                    ThemeProfileSection(
-                        profiles = profiles,
-                        onSelectProfile = { applyProfile(it) },
-                        onRenameProfile = { profileToRename = it },
-                        onDeleteProfile = {
-                            LightspeedHapticEngine.tick(context)
-                            ThemeProfileManager.deleteProfile(prefs, styleId, it)
-                            profiles = ThemeProfileManager.getProfiles(prefs, styleId)
-                        },
-                        onAddProfile = { isAddingNewProfile = true }
-                    )
+            HorizontalDivider(color = LightspeedStyle.colors.textPrimary.copy(alpha = 0.08f), thickness = 0.8.dp)
 
-                    HorizontalDivider(color = LightspeedStyle.colors.textPrimary.copy(alpha = 0.08f), thickness = 0.8.dp)
+            // Optical Sliders Section
+            ThemeOpticalSlidersSection(
+                styleId = styleId,
+                hasGlowSupport = hasGlowSupport,
+                opacity = opacity,
+                onOpacityChange = { opacity = it },
+                backdropOpacity = backdropOpacity,
+                onBackdropOpacityChange = { backdropOpacity = it },
+                blurRadius = blurRadius,
+                onBlurRadiusChange = { blurRadius = it },
+                cornerRadius = cornerRadius,
+                onCornerRadiusChange = { cornerRadius = it },
+                glowStrength = glowStrength,
+                onGlowStrengthChange = { glowStrength = it }
+            )
 
-                    // Optical Sliders Section
-                    ThemeOpticalSlidersSection(
-                        opacity = opacity,
-                        onOpacityChange = { opacity = it },
-                        backdropOpacity = backdropOpacity,
-                        onBackdropOpacityChange = { backdropOpacity = it },
-                        blurRadius = blurRadius,
-                        onBlurRadiusChange = { blurRadius = it },
-                        cornerRadius = cornerRadius,
-                        onCornerRadiusChange = { cornerRadius = it },
-                        borderWidth = borderWidth,
-                        onBorderWidthChange = { borderWidth = it },
-                        glowStrength = glowStrength,
-                        onGlowStrengthChange = { glowStrength = it },
-                        highlightStrength = highlightStrength,
-                        onHighlightStrengthChange = { highlightStrength = it }
-                    )
+            HorizontalDivider(color = LightspeedStyle.colors.textPrimary.copy(alpha = 0.08f), thickness = 0.8.dp)
 
-                    HorizontalDivider(color = LightspeedStyle.colors.textPrimary.copy(alpha = 0.08f), thickness = 0.8.dp)
-
-                    // Global Backdrop Blur Engine Selector (Shared Across All 12 Themes)
-                    BackdropBlurModeSelector(
-                        selectedMode = blurMode,
-                        onModeSelected = { newMode ->
-                            blurMode = newMode
-                            BackdropBlurModeManager.setMode(context, newMode)
-                            LightspeedHapticEngine.tick(context)
-                        }
-                    )
-
-                    // Color Tint Override Palette (Adaptive dynamically follows system wallpaper)
-                    if (basePreset.styleId != DeckStylePresets.ADAPTIVE.styleId) {
-                        ThemeColorTintSection(
-                            context = context,
-                            baseTintArgb = basePreset.tintArgb,
-                            customTintArgb = customTintArgb,
-                            onTintChanged = { customTintArgb = it }
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
+            // Global Backdrop Blur Engine Selector (Shared Across All 12 Themes)
+            BackdropBlurModeSelector(
+                selectedMode = blurMode,
+                onModeSelected = { newMode ->
+                    blurMode = newMode
+                    BackdropBlurModeManager.setMode(context, newMode)
+                    LightspeedHapticEngine.tick(context)
                 }
+            )
 
-                // 3. Bottom Action Bar: Restore Defaults & Save
-                ThemeCustomizationBottomBar(
-                    hasUnsavedChanges = hasUnsavedChanges,
-                    onRestoreDefaults = { restoreDefaults() },
-                    onSaveAndApply = { saveCurrentChanges() }
+            // Color Tint Override Palette (Adaptive dynamically follows system wallpaper)
+            if (basePreset.styleId != DeckStylePresets.ADAPTIVE.styleId) {
+                ThemeColorTintSection(
+                    context = context,
+                    baseTintArgb = basePreset.tintArgb,
+                    customTintArgb = customTintArgb,
+                    onTintChanged = { customTintArgb = it }
                 )
             }
+
+            Spacer(modifier = Modifier.height(10.dp))
         }
+
+        // 3. Bottom Action Bar: Restore Defaults & Save
+        ThemeCustomizationBottomBar(
+            hasUnsavedChanges = hasUnsavedChanges,
+            onRestoreDefaults = { restoreDefaults() },
+            onSaveAndApply = { saveCurrentChanges() }
+        )
+    }
+}
+
+/**
+ * Standalone Dialog wrapper for callers outside [CentralCommandDeckDialog].
+ */
+@Composable
+fun DeckThemeCustomizationDialog(
+    context: Context,
+    styleId: String = DeckStylePresets.PRISM.styleId,
+    onDismiss: () -> Unit
+) {
+    val basePreset = remember(styleId) { DeckStylePresets.resolve(styleId) }
+    var liveSnapshot by remember(styleId) { mutableStateOf(basePreset) }
+    var blurMode by remember { mutableStateOf(BackdropBlurModeManager.getMode(context)) }
+    val scrimContext = androidx.compose.ui.platform.LocalContext.current
+    val activeDensity = LocalDensity.current
+    val wm = remember(scrimContext) {
+        scrimContext.getSystemService(Context.WINDOW_SERVICE) as? android.view.WindowManager
+    }
+    val useBoundedNativeDialog = BackdropBlurModeManager.shouldUseNativeBlur(wm, blurMode) && liveSnapshot.windowBlurRadiusPx > 0
+    val (availWidthPx, availHeightPx) = BackdropBlurModeManager.computeUsableScreenBoundsPx(wm, scrimContext.resources)
+    val horizontalPadPx = with(activeDensity) { 24.dp.toPx() }
+    val verticalPadPx = with(activeDensity) { 36.dp.toPx() }
+    val cardWPx = ((availWidthPx - horizontalPadPx).coerceAtLeast(1f) * 0.98f).toInt().coerceAtLeast(1)
+    val cardHPx = ((availHeightPx - verticalPadPx).coerceAtLeast(1f) * 0.88f).toInt().coerceAtLeast(1)
+    val cardWDp = with(activeDensity) { cardWPx.toDp() }
+    val cardHDp = with(activeDensity) { cardHPx.toDp() }
+
+    val cornerPx = with(activeDensity) { liveSnapshot.cornerRadiusDp.dp.toPx() }
+    DeckWindowDialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        onConfigureWindow = { win ->
+            BackdropBlurModeManager.applyBoundedDeckDialogWindow(
+                window = win,
+                useBoundedNative = useBoundedNativeDialog,
+                widthPx = cardWPx,
+                heightPx = cardHPx,
+                blurRadiusPx = liveSnapshot.windowBlurRadiusPx,
+                cornerRadiusPx = cornerPx,
+                dimAmount = liveSnapshot.dimAmount
+            )
         }
+    ) {
+        CompositionLocalProvider(LocalDensity provides activeDensity) {
+            val dialogWindow = LocalDeckDialogWindow.current
+                ?: (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+            val dialogComponent = androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider
+            androidx.compose.runtime.SideEffect {
+                blurMode = BackdropBlurModeManager.getMode(context)
+                if (dialogWindow != null) {
+                    BackdropBlurModeManager.applyBoundedDeckDialogWindow(
+                        window = dialogWindow,
+                        useBoundedNative = useBoundedNativeDialog,
+                        widthPx = cardWPx,
+                        heightPx = cardHPx,
+                        blurRadiusPx = liveSnapshot.windowBlurRadiusPx,
+                        cornerRadiusPx = cornerPx,
+                        dimAmount = liveSnapshot.dimAmount
+                    )
+                }
+                if (useBoundedNativeDialog) {
+                    (dialogComponent as? android.app.Dialog)?.setCanceledOnTouchOutside(true)
+                }
+            }
+            val labCard: @Composable (Modifier) -> Unit = { cardMod ->
+                DeckGlassCardSurface(
+                    modifier = cardMod.blockScrimPassthrough(),
+                    snapshotOverride = liveSnapshot
+                ) {
+                    Box(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp)) {
+                        StyleLabEditorContent(
+                            context = context,
+                            styleId = styleId,
+                            onLiveSnapshotChanged = { liveSnapshot = it },
+                            onDismiss = onDismiss
+                        )
+                    }
+                }
+            }
+            if (useBoundedNativeDialog) {
+                labCard(Modifier.size(width = cardWDp, height = cardHDp))
+            } else {
+                // Unbounded MATCH_PARENT dialog window (e.g. Infinix / native blur off):
+                // wrap in a centering Box + outside-tap scrim so Compose's exact root
+                // constraints do not stretch the floating Live Lab card to 100% fullscreen.
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .imePadding(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .overlayScrimDismiss(
+                                context = scrimContext,
+                                onTapOutside = onDismiss
+                            )
+                    )
+                    labCard(
+                        Modifier
+                            .padding(horizontal = 12.dp, vertical = 18.dp)
+                            .fillMaxWidth(0.98f)
+                            .fillMaxHeight(0.88f)
+                    )
+                }
+            }
         }
     }
 }

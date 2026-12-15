@@ -141,7 +141,8 @@ object LightspeedHudRenderer {
         if (com.sbf.lightspeed.settings.CentralCommandActivity.isCrossWindowBlurActive &&
             mode != com.sbf.lightspeed.settings.BackdropBlurMode.SCREENSHOT
         ) return
-        val effectiveBlurPx = spec.blurRadiusPx.coerceAtLeast(28f)
+        val effectiveBlurPx = spec.blurRadiusPx
+        if (effectiveBlurPx <= 0f) return
 
         val bmp = com.sbf.lightspeed.settings.CentralCommandBackdropBlur.getBlurredCanvasBitmap(effectiveBlurPx) ?: return
         val targetPath = clipPath ?: circleClipPath.apply {
@@ -402,10 +403,13 @@ object LightspeedHudRenderer {
         }
         canvas.drawText(safeTitle, cx, topY + (18f * d), headerTextPaint)
 
-        // 5. Value Readout
-        valueTextPaint.textSize = 19f * d
+        // 5. Value Readout (auto-scale down cleanly for long portrait labels like Synthetic Gravity)
+        val displayVal = "[ $value ]"
+        val maxValW = cardW - (28f * d)
+        LightspeedHudModernRenderer.fitTextSizeToWidth(displayVal, valueTextPaint, 19f * d, 11f * d, maxValW)
         valueTextPaint.textAlign = Paint.Align.CENTER
-        canvas.drawText("[ $value ]", cx, topY + (41f * d), valueTextPaint)
+        val safeVal = LightspeedHudModernRenderer.ellipsizeText(displayVal, valueTextPaint, maxValW)
+        canvas.drawText(safeVal, cx, topY + (41f * d), valueTextPaint)
 
         // 6. Gauge
         if (hasGauge) {

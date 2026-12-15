@@ -10,6 +10,7 @@ import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.BatterySaver
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Brightness6
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DisplaySettings
@@ -98,6 +99,7 @@ internal fun resolveSystemActionIcon(token: String): ImageVector = when (token) 
     "system:perimeter_watchdog" -> Icons.Default.Security
     "system:core_watchdog" -> Icons.Default.Shield
     "system:battery_exemption" -> Icons.Default.BatterySaver
+    "system:culprit_hunter" -> Icons.Default.BugReport
 
     // Screen Orientation & Synthetic Gravity
     "system:auto_rotate_toggle",

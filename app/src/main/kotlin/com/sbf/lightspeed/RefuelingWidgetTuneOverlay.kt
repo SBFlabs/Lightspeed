@@ -140,7 +140,7 @@ fun RefuelingWidgetTuneModal(
 ) {
     val context = LocalContext.current
     val activeDensity = LocalDensity.current
-    Dialog(
+    com.sbf.lightspeed.settings.DeckWindowDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {

@@ -2,8 +2,11 @@ package com.sbf.lightspeed.settings
 
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Launch
@@ -27,14 +31,22 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sbf.lightspeed.R
+import com.sbf.lightspeed.system.LightspeedHapticEngine
+import com.sbf.lightspeed.system.LightspeedLanguageEngine
+import com.sbf.lightspeed.system.LightspeedLanguageEngine.LanguageMode
+import com.sbf.lightspeed.system.LightspeedVocabulary
 import com.sbf.lightspeed.system.lsString
 import com.sbf.lightspeed.ui.theme.LightspeedStyle
 
@@ -47,6 +59,16 @@ internal fun WelcomeIntroCardsContent(
     context: Context
 ) {
     val lsColors = LightspeedStyle.colors
+    val currentLangMode by LightspeedLanguageEngine.modeFlow.collectAsState()
+    val (cockpitTitle, cockpitSub) = LightspeedLanguageEngine.resolvePair(LightspeedVocabulary.Key.COCKPIT, currentLangMode)
+    val (commandTitle, commandSub) = LightspeedLanguageEngine.resolvePair(LightspeedVocabulary.Key.CENTRAL_COMMAND, currentLangMode)
+
+    WelcomeTerminologyStyleSelector(
+        context = context,
+        activeMode = currentLangMode
+    )
+
+    HorizontalDivider(color = lsColors.borderSubtle.copy(alpha = 0.55f), thickness = 0.6.dp)
 
     WelcomeSectionBlock(title = lsString(R.string.wel_what_is_title)) {
         Text(
@@ -65,12 +87,12 @@ internal fun WelcomeIntroCardsContent(
         )
         WelcomeStationRow(
             stepLabel = "2",
-            name = lsString(R.string.vocab_vessel_cockpit),
+            name = if (cockpitSub != null) "$cockpitTitle · $cockpitSub" else cockpitTitle,
             description = lsString(R.string.wel_station_cockpit_desc)
         )
         WelcomeStationRow(
             stepLabel = "3",
-            name = lsString(R.string.vocab_vessel_central_command),
+            name = if (commandSub != null) "$commandTitle · $commandSub" else commandTitle,
             description = lsString(R.string.wel_station_command_desc)
         )
     }
@@ -138,7 +160,86 @@ internal fun WelcomeIntroCardsContent(
 }
 
 @Composable
+private fun WelcomeTerminologyStyleSelector(
+    context: Context,
+    activeMode: LanguageMode
+) {
+    val lsColors = LightspeedStyle.colors
+    val options = listOf(
+        LanguageMode.CO_PILOT to lsString(R.string.wel_style_copilot),
+        LanguageMode.CLEAR_COMMS to lsString(R.string.wel_style_clear),
+        LanguageMode.VESSEL_LORE to lsString(R.string.wel_style_vessel)
+    )
+    val hintText = when (activeMode) {
+        LanguageMode.CO_PILOT -> lsString(R.string.wel_style_hint_copilot)
+        LanguageMode.CLEAR_COMMS -> lsString(R.string.wel_style_hint_clear)
+        LanguageMode.VESSEL_LORE -> lsString(R.string.wel_style_hint_vessel)
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            text = lsString(R.string.wel_style_label),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            color = lsColors.accentInfo
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            options.forEach { (mode, label) ->
+                val selected = activeMode == mode
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(
+                            if (selected) lsColors.accent.copy(alpha = 0.20f)
+                            else lsColors.textPrimary.copy(alpha = 0.06f)
+                        )
+                        .border(
+                            width = if (selected) 1.dp else 0.7.dp,
+                            color = if (selected) lsColors.accent.copy(alpha = 0.70f)
+                            else lsColors.borderSubtle.copy(alpha = 0.50f),
+                            shape = RoundedCornerShape(9.dp)
+                        )
+                        .clickable {
+                            if (activeMode != mode) {
+                                LightspeedHapticEngine.tick(context)
+                                LightspeedLanguageEngine.setMode(context, mode)
+                            }
+                        }
+                        .padding(horizontal = 6.dp, vertical = 7.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        fontSize = 11.5.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (selected) lsColors.accent else lsColors.textPrimary.copy(alpha = 0.86f),
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+        Text(
+            text = hintText,
+            fontSize = 11.5.sp,
+            lineHeight = 15.sp,
+            color = lsColors.textSecondary
+        )
+    }
+}
+
+@Composable
 internal fun WelcomeActionRow(
+    primaryLabel: String = lsString(R.string.wel_next_whats_new),
     onSkip: () -> Unit,
     onNext: () -> Unit
 ) {
@@ -179,7 +280,7 @@ internal fun WelcomeActionRow(
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Text(
-                    text = lsString(R.string.wel_next_whats_new),
+                    text = primaryLabel,
                     color = lsColors.accent,
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.5.sp,

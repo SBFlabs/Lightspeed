@@ -113,7 +113,9 @@ fun LightspeedTheme(
     val userFontFamilyKey = savedFontFamilyKey ?: remember { LightspeedPreferences.getCentralCommandFontFamily(context) }
     val savedApplyGlobally by LightspeedPreferences.applyFontGloballyFlow.collectAsState()
     val applyFontGlobally = savedApplyGlobally ?: remember { LightspeedPreferences.getApplyFontGlobally(context) }
-    val isSettingsHost = context is CentralCommandActivity || context is MainActivity
+    val isSettingsHost = context is CentralCommandActivity ||
+        context is MainActivity ||
+        com.sbf.lightspeed.settings.CentralCommandOverlayHost.isShowing()
     val effectiveFontFamilyKey = if (isSettingsHost || applyFontGlobally) userFontFamilyKey else "system_default"
     val resolvedFontFamily = remember(effectiveFontFamilyKey) {
         DeviceFontScanner.resolveComposeFontFamily(effectiveFontFamilyKey)

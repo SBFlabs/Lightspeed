@@ -88,6 +88,24 @@ object NightlyFeatures {
         get() = !IS_SEARCH_HUB_TAGGED_NIGHTLY || BuildConfig.DEBUG
 
     /**
+     * Shizuku Wi-Fi Band Lock (5 GHz / 2.4 GHz Coex channel guard) in System Override.
+     * Tagged Nightly-Only while validating multi-day behavior across OEMs.
+     */
+    const val IS_WIFI_BAND_LOCK_TAGGED_NIGHTLY = true
+
+    val isWifiBandLockEnabled: Boolean
+        get() = !IS_WIFI_BAND_LOCK_TAGGED_NIGHTLY || BuildConfig.DEBUG
+
+    /**
+     * Shizuku Developer Options, USB Debugging, and Wi-Fi Debugging quick toggles in System Override.
+     * Graduated to Public Stable in v1.6.1.
+     */
+    const val IS_DEV_DEBUG_TOGGLES_TAGGED_NIGHTLY = false
+
+    val isDevDebugTogglesEnabled: Boolean
+        get() = !IS_DEV_DEBUG_TOGGLES_TAGGED_NIGHTLY || BuildConfig.DEBUG
+
+    /**
      * Returns an inventory of all experimental features and their active gating status.
      * Used for pre-release audits and compliance verification.
      */
@@ -148,6 +166,20 @@ object NightlyFeatures {
                 isNightlyOnly = IS_SEARCH_HUB_TAGGED_NIGHTLY,
                 isEnabledInCurrentBuild = isSearchHubEnabled,
                 badge = if (IS_SEARCH_HUB_TAGGED_NIGHTLY) (if (BuildConfig.DEBUG) BADGE_SUFFIX.trim() else "HIDDEN_IN_STABLE") else "STABLE"
+            ),
+            NightlyFeatureItem(
+                name = "Shizuku Wi-Fi Band Lock",
+                description = "Auto / 5 GHz Only / 2.4 GHz Only Coex channel guard card inside System Override (LightspeedWifiBandEngine)",
+                isNightlyOnly = IS_WIFI_BAND_LOCK_TAGGED_NIGHTLY,
+                isEnabledInCurrentBuild = isWifiBandLockEnabled,
+                badge = if (IS_WIFI_BAND_LOCK_TAGGED_NIGHTLY) (if (BuildConfig.DEBUG) BADGE_SUFFIX.trim() else "HIDDEN_IN_STABLE") else "STABLE"
+            ),
+            NightlyFeatureItem(
+                name = "Shizuku Dev & Debug Quick Toggles",
+                description = "Developer Options, USB Debugging, and Wi-Fi Debugging toggle card inside System Override (SystemOverrideDevDebugCard)",
+                isNightlyOnly = IS_DEV_DEBUG_TOGGLES_TAGGED_NIGHTLY,
+                isEnabledInCurrentBuild = isDevDebugTogglesEnabled,
+                badge = if (IS_DEV_DEBUG_TOGGLES_TAGGED_NIGHTLY) (if (BuildConfig.DEBUG) BADGE_SUFFIX.trim() else "HIDDEN_IN_STABLE") else "STABLE"
             )
         )
     }

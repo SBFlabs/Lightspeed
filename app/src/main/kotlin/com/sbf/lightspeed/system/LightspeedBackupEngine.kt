@@ -11,6 +11,7 @@ import com.sbf.lightspeed.LightspeedAccessibilityService
 import com.sbf.lightspeed.destroyAppWidgetHost
 import com.sbf.lightspeed.settings.BackdropBlurModeManager
 import com.sbf.lightspeed.settings.DeckThemeManager
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -49,6 +50,7 @@ object LightspeedBackupEngine {
         LightspeedPreferences.KEY_SAF_SYNC_SCREENTIME_ENABLED,
         LightspeedPreferences.KEY_SAF_SYNC_VAULT_ENABLED,
         LightspeedPreferences.KEY_SAF_SCREENTIME_UPDATED_AT,
+        LightspeedPreferences.KEY_SAF_SYNC_PENDING_DIRTY,
         LightspeedPreferences.KEY_SCREEN_TIME_LOCAL_IGNORED_PACKAGES,
         LightspeedPreferences.KEY_LIVE_SYNC_CARD_COLLAPSED,
         LightspeedPreferences.KEY_LIVE_SYNC_CARD_AT_BOTTOM,
@@ -56,6 +58,7 @@ object LightspeedBackupEngine {
         LightspeedPreferences.KEY_CLOAK_SHIZUKU_TOGGLE_TOKEN,
         LightspeedPreferences.KEY_ALLOW_EXTERNAL_AUTOMATION,
         ShizukuGate.KEY_SHIZUKU_GATE_DENIED,
+        ShizukuGate.KEY_SHIZUKU_EXPLICIT_DISABLED,
     )
 
     private val RESTRICTED_SYSTEM_STATE_KEYS = setOf(
@@ -67,8 +70,9 @@ object LightspeedBackupEngine {
         "stealth_locked_audio_apps",
     )
 
-    private fun isExcludedKey(key: String): Boolean =
+    internal fun isExcludedKey(key: String): Boolean =
         key.startsWith("pending_") ||
+        key.startsWith("pref_saf_sync_") ||
         key in TRANSIENT_KEYS ||
         key in RESTRICTED_SYSTEM_STATE_KEYS ||
         key.startsWith("key_last_crash") ||
@@ -207,6 +211,27 @@ object LightspeedBackupEngine {
         }
     }
 
+    private const val MAX_PRE_RESTORE_SNAPSHOTS = 5
+
+    /** Saves a rolling pre-restore Config Vault safety snapshot (latest 5 kept) before importing a backup. */
+    private fun saveRollingPreRestoreSnapshot(context: Context) {
+        try {
+            val dir = File(context.filesDir, "vault_snapshots").apply { mkdirs() }
+            val out = File(dir, "pre_restore_${System.currentTimeMillis()}.json")
+            out.writeText(exportToJson(context), Charsets.UTF_8)
+            val snapshots = dir.listFiles { f -> f.isFile && f.name.startsWith("pre_restore_") && f.name.endsWith(".json") }
+                ?.sortedByDescending { it.lastModified() }
+                ?: return
+            if (snapshots.size > MAX_PRE_RESTORE_SNAPSHOTS) {
+                for (old in snapshots.drop(MAX_PRE_RESTORE_SNAPSHOTS)) {
+                    try { old.delete() } catch (_: Exception) {}
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Skipping pre-restore safety snapshot", e)
+        }
+    }
+
     fun importFromJson(context: Context, jsonString: String): Result<Int> {
         return try {
             val cleanJson = jsonString.trim().removePrefix("\uFEFF").trim()
@@ -215,6 +240,7 @@ object LightspeedBackupEngine {
             }
 
             val root = JSONObject(cleanJson)
+            saveRollingPreRestoreSnapshot(context)
             val settingsObject = if (root.has("settings") && root.optJSONObject("settings") != null) {
                 root.getJSONObject("settings")
             } else {
@@ -508,47 +534,11 @@ object LightspeedBackupEngine {
             }
 
             // Always flush all in-memory caches and hot reload live overlay
-            try {
-                CockpitGearRepository.clearCache()
-                CockpitGimbalConfigCache.flush()
-                LightspeedShortcutManager.clearMemoryCache()
-                LightspeedIconManager.clearCache()
-                com.sbf.lightspeed.system.sonic.SonicAppVolumeEngine.refreshActiveAudioPlayers(context)
-                com.sbf.lightspeed.system.sonic.SonicVoiceIsolationEngine.initialize(context)
-                com.sbf.lightspeed.system.sonic.SonicChannelRouter.applyRoutingRules(context)
-                com.sbf.lightspeed.system.bot.LightspeedBotEngine.stopReplay()
-                com.sbf.lightspeed.system.bot.LightspeedBotEngine.stopContinuousLoop()
-                com.sbf.lightspeed.system.bot.LightspeedBotTrackpadOverlay.reload(context)
-                com.sbf.lightspeed.system.bot.LightspeedBotTrackpadOverlay.refreshMacroButtonsState()
-                com.sbf.lightspeed.widget.LightspeedWidgetHostEngine.startIfNeeded(context)
-                com.sbf.lightspeed.widget.LightspeedStackWidgetProvider.notifyUpdate(context)
-                com.sbf.lightspeed.widget.SpacePodWidgetProvider.notifyUpdate(context)
-                com.sbf.lightspeed.widget.LightspeedFolderWidgetProvider.notifyUpdate(context)
-                LightspeedPreferences.refreshDeckGlassStyle(context)
-                LightspeedPreferences.refreshDeckBackdropStyle(context)
-                LightspeedPreferences.refreshLiquidGlassConfig(context)
-                LightspeedPreferences.refreshCentralCommandTypography(context)
-                LightspeedLanguageEngine.init(context)
-                com.sbf.lightspeed.system.display.LightspeedEyeCareEngine.init(context)
-                com.sbf.lightspeed.system.display.LightspeedSmartPixelsOverlay.init(context)
-                com.sbf.lightspeed.system.display.LightspeedTelemetryHudOverlay.init(context)
-                LightspeedBackTapEngine.reloadPreferences()
-                BackdropBlurModeManager.init(context)
-                DeckThemeManager.refresh(context)
-                LightspeedAccessibilityService.instance?.overlayView?.let { overlay ->
-                    overlay.dataBridge.refreshCacheAsync {
-                        overlay.post {
-                            overlay.categoryAppsCache.clear()
-                            overlay.categoryGridCache.clear()
-                            overlay.categoryHeightCache.clear()
-                            overlay.lastLoadedCategoryId = null
-                            overlay.destroyAppWidgetHost()
-                            overlay.invalidate()
-                        }
-                    }
-                }
-                safeReloadPreferences()
-            } catch (e: Exception) { logSwallowed(TAG, "importFromJson:323", e) }
+            LightspeedHotReloadCoordinator.reloadAll(
+                context = context,
+                includeAudioAndWidgets = true,
+                destroyCruiseWidgetHost = true
+            )
             Log.i(TAG, "Imported and committed $importedCount settings entries successfully")
             Result.success(importedCount)
         } catch (e: Exception) {
@@ -637,43 +627,16 @@ object LightspeedBackupEngine {
             java.io.File(context.filesDir, "shortcut_icons").deleteRecursively()
         } catch (e: Exception) { logSwallowed(TAG, "resetToDefaults:icons", e) }
         LightspeedPreferences.initializeDefaults(context)
-        CockpitGearRepository.clearCache()
-        CockpitGimbalConfigCache.flush()
-        LightspeedShortcutManager.clearMemoryCache()
-        LightspeedIconManager.clearCache()
-        com.sbf.lightspeed.system.bot.LightspeedBotEngine.stopReplay()
-        com.sbf.lightspeed.system.bot.LightspeedBotEngine.stopContinuousLoop()
-        com.sbf.lightspeed.system.bot.LightspeedBotTrackpadOverlay.reload(context)
-        com.sbf.lightspeed.system.bot.LightspeedBotTrackpadOverlay.refreshMacroButtonsState()
-        LightspeedPreferences.refreshDeckGlassStyle(context)
-        LightspeedPreferences.refreshDeckBackdropStyle(context)
-        LightspeedPreferences.refreshLiquidGlassConfig(context)
-        LightspeedPreferences.refreshCentralCommandTypography(context)
-        LightspeedLanguageEngine.init(context)
-        com.sbf.lightspeed.system.display.LightspeedEyeCareEngine.init(context)
-        com.sbf.lightspeed.system.display.LightspeedSmartPixelsOverlay.init(context)
-        com.sbf.lightspeed.system.display.LightspeedTelemetryHudOverlay.init(context)
-        LightspeedBackTapEngine.reloadPreferences()
-        DeckThemeManager.refresh(context)
-        BackdropBlurModeManager.init(context)
-        LightspeedAccessibilityService.instance?.overlayView?.let { overlay ->
-            overlay.dataBridge.refreshCacheAsync {
-                overlay.post {
-                    overlay.categoryAppsCache.clear()
-                    overlay.categoryGridCache.clear()
-                    overlay.categoryHeightCache.clear()
-                    overlay.lastLoadedCategoryId = null
-                    overlay.invalidate()
-                }
-            }
-        }
-        safeReloadPreferences()
+        LightspeedHotReloadCoordinator.reloadAll(
+            context = context,
+            includeAudioAndWidgets = false,
+            destroyCruiseWidgetHost = false
+        )
         Log.i(TAG, "All preferences reset to default values")
     }
 
     private fun isActionTokenKey(key: String): Boolean {
         return key.startsWith("pref_macro_action_") ||
-                key == "pref_central_command_long_press_action" ||
                 key == LightspeedPreferences.KEY_POWER_SINGLE_PRESS ||
                 key == LightspeedPreferences.KEY_POWER_DOUBLE_PRESS ||
                 key == LightspeedPreferences.KEY_POWER_HOLD ||

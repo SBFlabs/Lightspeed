@@ -262,7 +262,7 @@ fun DeckGlassCardSurface(
     val shape = remember(shapeOverride, snapshot.cornerRadiusDp) {
         shapeOverride ?: RoundedCornerShape(snapshot.cornerRadiusDp.dp)
     }
-    val dialogWindow = (view.parent as? DialogWindowProvider)?.window
+    val dialogWindow = LocalDeckDialogWindow.current ?: (view.parent as? DialogWindowProvider)?.window
 
     DisposableEffect(dialogWindow) {
         if (dialogWindow != null) {
@@ -277,28 +277,26 @@ fun DeckGlassCardSurface(
 
     // Hardware window blur for modal dialog windows & standalone overlay decks.
     // Keyed via LaunchedEffect so scrolling or unrelated recompositions never mutate WindowManager attributes.
+    val density = LocalDensity.current
+    val cornerPx = with(density) { snapshot.cornerRadiusDp.dp.toPx() }
     LaunchedEffect(
         dialogWindow,
         snapshot.dimAmount,
         snapshot.windowBlurRadiusPx,
         blurMode,
-        useLightweightHudBlur
+        useLightweightHudBlur,
+        cornerPx
     ) {
         val currentDialogWindow = dialogWindow ?: (view.parent as? DialogWindowProvider)?.window
-        currentDialogWindow?.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
         BackdropBlurModeManager.applyWindowDimAmount(currentDialogWindow, snapshot.dimAmount)
-        val effectiveWindowBlurPx = if (useLightweightHudBlur) {
-            maxOf(snapshot.windowBlurRadiusPx, 72)
-        } else {
-            snapshot.windowBlurRadiusPx
-        }
         BackdropBlurModeManager.applyWindowBlurFlags(
             view = view,
-            blurRadiusPx = effectiveWindowBlurPx,
+            blurRadiusPx = snapshot.windowBlurRadiusPx,
             mode = blurMode,
             window = currentDialogWindow,
-            clampMinRadius = 20,
-            clampMaxRadius = 150
+            clampMinRadius = 0,
+            clampMaxRadius = 150,
+            cornerRadiusPx = cornerPx
         )
     }
 
@@ -470,6 +468,8 @@ fun DeckThemedDropdownMenu(
                 LocalTextStyle provides activeTextStyle
             ) {
                 val view = LocalView.current
+                val dropdownDialogWindow = LocalDeckDialogWindow.current ?: (view.parent as? DialogWindowProvider)?.window
+                val dropdownCornerPx = with(activeDensity) { snapshot.cornerRadiusDp.dp.toPx() }
                 SideEffect {
                     if (view.layoutDirection != targetAndroidDir) {
                         view.layoutDirection = targetAndroidDir
@@ -479,15 +479,16 @@ fun DeckThemedDropdownMenu(
                             root.layoutDirection = targetAndroidDir
                         }
                     }
-                    val dialogWindow = (view.parent as? DialogWindowProvider)?.window
+                    val dialogWindow = dropdownDialogWindow
                     dialogWindow?.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
                     BackdropBlurModeManager.applyWindowBlurFlags(
                         view = view,
                         blurRadiusPx = snapshot.windowBlurRadiusPx,
                         mode = blurMode,
                         window = dialogWindow,
-                        clampMinRadius = 20,
-                        clampMaxRadius = 120
+                        clampMinRadius = 0,
+                        clampMaxRadius = 120,
+                        cornerRadiusPx = dropdownCornerPx
                     )
                 }
                 val isJelly = snapshot.styleId == "jelly"

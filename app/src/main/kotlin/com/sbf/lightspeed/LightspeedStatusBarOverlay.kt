@@ -362,6 +362,8 @@ class LightspeedStatusBarOverlay(
                 val isShadeStyle = com.sbf.lightspeed.system.LightspeedHudRenderer.isFramelessShadeStyle(activeHud.style)
                 if (!isShadeStyle) {
                     isFadingOutHud = false
+                    hudAlpha = 1f
+                    com.sbf.lightspeed.system.LightspeedHudWindowHost.hide()
                     hudAlpha = 0f
                     currentTransientHudState = null
                     if (com.sbf.lightspeed.system.LightspeedKeyEngine.currentNavState?.isActive != true) {
@@ -377,6 +379,7 @@ class LightspeedStatusBarOverlay(
                 animateHudAlpha(0f, 130L) {
                     if (!isFadingOutHud) return@animateHudAlpha
                     isFadingOutHud = false
+                    com.sbf.lightspeed.system.LightspeedHudWindowHost.hide()
                     currentTransientHudState = null
                     if (com.sbf.lightspeed.system.LightspeedKeyEngine.currentNavState?.isActive != true) {
                         restoreWindowLayout()
@@ -414,6 +417,7 @@ class LightspeedStatusBarOverlay(
                     if (currentTransientHudState == null) {
                         hudFadeAnimator?.cancel()
                         hudAlpha = 0f
+                        com.sbf.lightspeed.system.LightspeedHudWindowHost.hide()
                         restoreWindowLayout()
                     }
                 }
@@ -483,6 +487,7 @@ class LightspeedStatusBarOverlay(
         hudFadeAnimator?.cancel()
         hudFadeAnimator = null
         currentTransientHudState = null
+        com.sbf.lightspeed.system.LightspeedHudWindowHost.dismiss()
         scrubContinuumProgress = 0f
         scrubContinuumTargetDeck = null
         prefs.unregisterOnSharedPreferenceChangeListener(prefListener)
@@ -492,32 +497,71 @@ class LightspeedStatusBarOverlay(
 
     fun isHudActive(): Boolean = (currentTransientHudState != null) || (com.sbf.lightspeed.system.LightspeedKeyEngine.currentNavState?.isActive == true)
 
+    internal fun resolveActiveHudStyleAndMode(): Pair<String?, String> {
+        val navState = com.sbf.lightspeed.system.LightspeedKeyEngine.currentNavState
+        val isNavActive = navState != null && navState.isActive
+        return if (isNavActive) {
+            val style = prefs.getString(
+                com.sbf.lightspeed.system.LightspeedPreferences.KEY_HUD_STYLE_DEFAULT,
+                com.sbf.lightspeed.system.LightspeedPreferences.DEFAULT_HUD_STYLE
+            )
+            val mode = com.sbf.lightspeed.system.LightspeedPreferences.resolveHudColorMode(prefs, actionToken = "system:gear_nav")
+            style to mode
+        } else {
+            val transient = currentTransientHudState
+            val mode = transient?.colorMode ?: com.sbf.lightspeed.system.LightspeedPreferences.resolveHudColorMode(prefs)
+            transient?.style to mode
+        }
+    }
+
     internal fun expandForHud() {
         val wm = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return
         val lp = layoutParams as? WindowManager.LayoutParams ?: return
+        val (activeStyle, activeColorMode) = resolveActiveHudStyleAndMode()
+        val isShadeStyle = com.sbf.lightspeed.system.LightspeedHudRenderer.isFramelessShadeStyle(activeStyle)
+        val useNativeHudWindow = com.sbf.lightspeed.system.LightspeedHudWindowHost.shouldUseNativeWindow(
+            context = context,
+            style = activeStyle,
+            colorMode = activeColorMode
+        )
         val blurMode = com.sbf.lightspeed.settings.BackdropBlurModeManager.getMode(context)
-        val isShadeStyle = com.sbf.lightspeed.system.LightspeedHudRenderer.isFramelessShadeStyle(currentTransientHudState?.style)
-        if (!isShadeStyle &&
-            com.sbf.lightspeed.settings.BackdropBlurModeManager.shouldUseScreenshotBlur(wm, blurMode) &&
-            !com.sbf.lightspeed.settings.CentralCommandBackdropBlur.hasHudBackdrop() &&
-            !com.sbf.lightspeed.settings.CentralCommandBackdropBlur.isHudCapturing
-        ) {
-            com.sbf.lightspeed.settings.CentralCommandBackdropBlur.prepareForHudOnly(wm) {
-                postInvalidateOnAnimation()
+        val hudBlurRadius = com.sbf.lightspeed.settings.DeckThemeManager.snapshotFlow.value.windowBlurRadiusPx.coerceIn(0, 150)
+
+        if (useNativeHudWindow) {
+            // Native bounded blur lives in LightspeedHudWindowHost; keep statusBarOverlay slim
+            // unless a continuum pull-to-deck progress bar needs to draw below the HUD card.
+            val needsContinuumSpace = scrubContinuumProgress > 0.12f && scrubContinuumTargetDeck != null
+            if (!needsContinuumSpace) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    ((lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND) != 0 || lp.blurBehindRadius != 0)
+                ) {
+                    lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
+                    lp.blurBehindRadius = 0
+                    try { wm.updateViewLayout(this, lp) } catch (e: Exception) { logSwallowed("LightspeedStatusBarOverlay", "expandForHud:clearBlur", e) }
+                }
+                return
+            }
+        } else {
+            com.sbf.lightspeed.system.LightspeedHudWindowHost.hide()
+            if (!isShadeStyle &&
+                com.sbf.lightspeed.settings.BackdropBlurModeManager.shouldUseScreenshotBlur(wm, blurMode) &&
+                hudBlurRadius > 0 &&
+                !com.sbf.lightspeed.settings.CentralCommandBackdropBlur.hasHudBackdrop() &&
+                !com.sbf.lightspeed.settings.CentralCommandBackdropBlur.isHudCapturing
+            ) {
+                com.sbf.lightspeed.settings.CentralCommandBackdropBlur.prepareForHudOnly(wm) {
+                    postInvalidateOnAnimation()
+                }
             }
         }
+
         val d = resources.displayMetrics.density
         val screenW = resources.displayMetrics.widthPixels
         val targetH = (260 * d).toInt()
         var layoutDirty = lp.height != targetH || lp.width != screenW
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val useNative = !isShadeStyle && com.sbf.lightspeed.settings.BackdropBlurModeManager.shouldUseNativeBlur(wm, blurMode)
             val hasBlurFlag = (lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND) != 0
-            if (useNative && !hasBlurFlag) {
-                lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-                lp.blurBehindRadius = com.sbf.lightspeed.settings.DeckThemeManager.snapshotFlow.value.windowBlurRadiusPx.coerceIn(0, 150)
-                layoutDirty = true
-            } else if (!useNative && hasBlurFlag) {
+            if (hasBlurFlag || lp.blurBehindRadius != 0) {
                 lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
                 lp.blurBehindRadius = 0
                 layoutDirty = true
@@ -628,6 +672,9 @@ class LightspeedStatusBarOverlay(
             inst.uiHandler.post {
                 inst.scrubContinuumProgress = clamped
                 inst.scrubContinuumTargetDeck = targetDeck
+                if (clamped > 0.12f && targetDeck != null && inst.isHudActive()) {
+                    inst.expandForHud()
+                }
                 inst.postInvalidateOnAnimation()
             }
         }
@@ -642,6 +689,7 @@ class LightspeedStatusBarOverlay(
                 inst.scrubContinuumProgress = 0f
                 inst.scrubContinuumTargetDeck = null
                 inst.currentTransientHudState = null
+                com.sbf.lightspeed.system.LightspeedHudWindowHost.hide()
                 inst.restoreWindowLayout()
                 inst.invalidate()
             }

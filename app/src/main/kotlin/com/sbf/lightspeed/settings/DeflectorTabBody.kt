@@ -349,8 +349,10 @@ fun DeflectorTabBody(
                         else LightspeedPreferences.isRightDeflectorEnabled(context)
                     )
                 }
-                var startupMode by remember {
-                    mutableStateOf(prefs.getString(LightspeedPreferences.KEY_DEFLECTOR_DEFAULT_STATE, "always_armed") ?: "always_armed")
+                val excludedPrefKey = if (isLeft) {
+                    LightspeedPreferences.KEY_LEFT_DEFLECTOR_EXCLUDED_APPS
+                } else {
+                    LightspeedPreferences.KEY_RIGHT_DEFLECTOR_EXCLUDED_APPS
                 }
 
                 DeflectorMasterCard(
@@ -363,11 +365,7 @@ fun DeflectorTabBody(
                         LightspeedAccessibilityService.instance?.updateOverlaysVisibility()
                         LightspeedFlightNotificationManager.update(context)
                     },
-                    startupMode = startupMode,
-                    onStartupModeChange = { mode ->
-                        startupMode = mode
-                        prefs.edit().putString(LightspeedPreferences.KEY_DEFLECTOR_DEFAULT_STATE, mode).apply()
-                    },
+                    excludedAppsPrefKey = excludedPrefKey,
                     context = context,
                     prefs = prefs,
                     onRefreshNeeded = onRefreshNeeded

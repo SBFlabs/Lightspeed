@@ -199,7 +199,7 @@ fun CentralCommandWhatsNewMorphPanel(
 ) {
     val lsColors = LightspeedStyle.colors
     val unlockEpoch by LightspeedInfinityManager.unlockEpoch.collectAsState()
-    val isUnlocked = remember(unlockEpoch) { LightspeedInfinityManager.isUnlocked(context) }
+    val isUnlocked = remember(unlockEpoch) { LightspeedInfinityManager.isPermanentlyUnlocked(context) }
     var showingWelcomePage by remember(startOnWelcome) { mutableStateOf(startOnWelcome) }
     var lastWelcomeBackPressMs by remember { mutableLongStateOf(0L) }
 
@@ -320,9 +320,9 @@ fun CentralCommandWhatsNewMorphPanel(
                     modifier = Modifier.padding(vertical = 8.dp)
                 )
 
-                if (!isWelcomeStep && !isFreshInstallGate) {
+                if (!isWelcomeStep && !isFreshInstallGate && !isUnlocked) {
                     InfinitySupportMissionLine(
-                        isUnlocked = isUnlocked,
+                        isUnlocked = false,
                         onOpenInfinity = onOpenInfinityUnlock
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -358,8 +358,19 @@ fun CentralCommandWhatsNewMorphPanel(
 
                 if (isWelcomeStep) {
                     WelcomeActionRow(
+                        primaryLabel = if (isFreshInstallGate) {
+                            lsString(R.string.wel_setup_core)
+                        } else {
+                            lsString(R.string.wel_next_whats_new)
+                        },
                         onSkip = onDismiss,
-                        onNext = { showingWelcomePage = false }
+                        onNext = {
+                            if (isFreshInstallGate) {
+                                onDismiss()
+                            } else {
+                                showingWelcomePage = false
+                            }
+                        }
                     )
                 } else {
                     WhatsNewActionRow(
@@ -391,7 +402,7 @@ fun LightspeedSupporterReminderDialog(
     val lsColors = LightspeedStyle.colors
     val prefs = remember { context.defaultPrefs() }
     val unlockEpoch by LightspeedInfinityManager.unlockEpoch.collectAsState()
-    val isUnlocked = remember(unlockEpoch) { LightspeedInfinityManager.isUnlocked(context) }
+    val isUnlocked = remember(unlockEpoch) { LightspeedInfinityManager.isPermanentlyUnlocked(context) }
     val isUpdateBanner = milestoneBadge.contains("UPDATE", ignoreCase = true) ||
         milestoneBadge.contains("v${BuildConfig.VERSION_NAME}", ignoreCase = true)
     var doNotShowAgain by remember {
@@ -429,13 +440,15 @@ fun LightspeedSupporterReminderDialog(
                 textAlign = TextAlign.Center
             )
 
-            Spacer(modifier = Modifier.height(6.dp))
+            if (!isUnlocked) {
+                Spacer(modifier = Modifier.height(6.dp))
 
-            InfinitySupportMissionLine(
-                isUnlocked = isUnlocked,
-                onBeforeAction = saveOptOutIfChecked,
-                onOpenInfinity = onOpenInfinityUnlock
-            )
+                InfinitySupportMissionLine(
+                    isUnlocked = false,
+                    onBeforeAction = saveOptOutIfChecked,
+                    onOpenInfinity = onOpenInfinityUnlock
+                )
+            }
 
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -558,30 +571,12 @@ private fun InfinitySupportMissionLine(
 
 @Composable
 private fun ReleaseHighlightSectionsContent() {
-    val lsColors = LightspeedStyle.colors
-    UpdateHighlightSection(
-        title = lsString(R.string.wn_hl_cruise_title),
+    UpdateHighlightBullets(
         bullets = listOf(
-            lsString(R.string.wn_hl_cruise_b1),
-            lsString(R.string.wn_hl_cruise_b2),
-            lsString(R.string.wn_hl_cruise_b3)
-        )
-    )
-    HorizontalDivider(color = lsColors.borderSubtle.copy(alpha = 0.45f), thickness = 0.5.dp)
-    UpdateHighlightSection(
-        title = lsString(R.string.wn_hl_refuel_title),
-        bullets = listOf(
-            lsString(R.string.wn_hl_refuel_b1),
-            lsString(R.string.wn_hl_refuel_b2),
-            lsString(R.string.wn_hl_refuel_b3)
-        )
-    )
-    HorizontalDivider(color = lsColors.borderSubtle.copy(alpha = 0.45f), thickness = 0.5.dp)
-    UpdateHighlightSection(
-        title = lsString(R.string.wn_hl_display_title),
-        bullets = listOf(
-            lsString(R.string.wn_hl_display_b1),
-            lsString(R.string.wn_hl_display_b2)
+            lsString(R.string.wn_hl_b1),
+            lsString(R.string.wn_hl_b2),
+            lsString(R.string.wn_hl_b3),
+            lsString(R.string.wn_hl_b4)
         )
     )
 }
@@ -675,8 +670,7 @@ private fun SupporterCommunitySection(
 }
 
 @Composable
-private fun UpdateHighlightSection(
-    title: String,
+private fun UpdateHighlightBullets(
     bullets: List<String>
 ) {
     val lsColors = LightspeedStyle.colors
@@ -684,20 +678,14 @@ private fun UpdateHighlightSection(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(
-            text = title,
-            fontSize = 13.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = lsColors.textPrimary
-        )
         bullets.forEach { bullet ->
             Text(
                 text = "• $bullet",
                 fontSize = 12.5.sp,
                 lineHeight = 18.sp,
-                color = lsColors.textPrimary.copy(alpha = 0.86f)
+                color = lsColors.textPrimary.copy(alpha = 0.88f)
             )
         }
     }

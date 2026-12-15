@@ -112,7 +112,9 @@ internal fun LightspeedCruiseOverlay.handleCockpitHangarAccordionTouch(
             }
             if (deleteBayRect.contains(x, y)) {
                 if (setsList.size > 1) {
-                    setsList.removeAt(activeGearSetIndex)
+                    val deletedIndex = activeGearSetIndex
+                    val deletedId = setsList.removeAt(deletedIndex)
+                    armGearSetUndo(deletedId, deletedIndex)
                     if (activeGearSetIndex >= setsList.size) {
                         activeGearSetIndex = setsList.size - 1
                     }

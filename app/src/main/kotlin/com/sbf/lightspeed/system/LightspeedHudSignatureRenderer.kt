@@ -88,13 +88,8 @@ object LightspeedHudSignatureRenderer {
 
         val contentLeft = badgeCx + badgeR + 12f * d
         val contentRight = cardRect.right - 14f * d
+        val contentW = (contentRight - contentLeft).coerceAtLeast(40f * d)
         val cleanVal = value.removePrefix("[").removeSuffix("]").trim()
-
-        // Top row: Sub-telemetry + Primary Value
-        valueTextPaint.textSize = 14.5f * d
-        valueTextPaint.textAlign = Paint.Align.RIGHT
-        val textBaselineY = cardRect.top + 26f * d
-        canvas.drawText(cleanVal, contentRight, textBaselineY, valueTextPaint)
 
         val subTag = when (styleKey) {
             "signature_sonic_eq" -> {
@@ -113,16 +108,31 @@ object LightspeedHudSignatureRenderer {
             }
             "signature_chrono_dial" -> "SLEEP HORIZON · STEP ${stepIndex.coerceAtLeast(0) + 1}/${totalSteps.coerceAtLeast(1)}"
             "signature_gravity_gyro" -> if (hasGauge) {
-                "GYRO AXIS · STEP ${stepIndex.coerceAtLeast(0) + 1}/${totalSteps.coerceAtLeast(1)}"
+                "GYRO · ${stepIndex.coerceAtLeast(0) + 1}/${totalSteps.coerceAtLeast(1)}"
             } else {
-                "GYRO AXIS · ATTITUDE"
+                "GYRO · ATTITUDE"
             }
             else -> "THRUSTER · VELOCITY VECTOR"
         }
+
+        // Top row: Sub-telemetry (left) + Primary Value (right) with auto-fit sizing so portrait never truncates
         titleTextPaint.color = Color.argb(215, 225, 236, 252)
         titleTextPaint.textSize = 9.5f * d
         titleTextPaint.textAlign = Paint.Align.LEFT
-        val valW = valueTextPaint.measureText(cleanVal)
+        val idealSubW = titleTextPaint.measureText(subTag)
+        val reservedSubW = if (styleKey == "signature_gravity_gyro") {
+            idealSubW.coerceAtMost(contentW * 0.34f)
+        } else {
+            (contentW * 0.32f).coerceAtMost(idealSubW)
+        }
+        val maxValW = (contentW - reservedSubW - 8f * d).coerceAtLeast(contentW * 0.56f)
+        LightspeedHudModernRenderer.fitTextSizeToWidth(cleanVal, valueTextPaint, 14.5f * d, 9.2f * d, maxValW)
+        valueTextPaint.textAlign = Paint.Align.RIGHT
+        val safeVal = LightspeedHudModernRenderer.ellipsizeText(cleanVal, valueTextPaint, maxValW)
+        val textBaselineY = cardRect.top + 26f * d
+        canvas.drawText(safeVal, contentRight, textBaselineY, valueTextPaint)
+
+        val valW = valueTextPaint.measureText(safeVal)
         val safeSub = LightspeedHudModernRenderer.ellipsizeText(
             subTag,
             titleTextPaint,

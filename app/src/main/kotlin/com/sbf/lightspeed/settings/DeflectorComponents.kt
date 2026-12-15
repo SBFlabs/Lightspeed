@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sbf.lightspeed.LightspeedAccessibilityService
+import com.sbf.lightspeed.system.LightspeedHapticEngine
 import com.sbf.lightspeed.system.LightspeedPreferences
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Security
@@ -93,8 +95,7 @@ fun DeflectorMasterCard(
     flankName: String,
     isEnabled: Boolean,
     onToggle: (Boolean) -> Unit,
-    startupMode: String,
-    onStartupModeChange: (String) -> Unit,
+    excludedAppsPrefKey: String,
     context: Context? = null,
     prefs: SharedPreferences? = null,
     onRefreshNeeded: (() -> Unit)? = null
@@ -178,91 +179,62 @@ fun DeflectorMasterCard(
                 )
             }
 
-            HorizontalDivider(color = lsColors.textPrimary.copy(alpha = 0.08f), thickness = 0.8.dp)
-
-            val isAlwaysArmed = startupMode != "standby_by_default"
-            val isWideCard = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 412
-            if (isWideCard) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
+            if (context != null && prefs != null) {
+                HorizontalDivider(color = lsColors.textPrimary.copy(alpha = 0.08f), thickness = 0.8.dp)
+                SensorAppExclusionRow(
+                    context = context,
+                    prefs = prefs,
+                    prefKey = excludedAppsPrefKey,
+                    pickerTitle = "Disable $flankName in Apps",
+                    subtitleEmpty = "Active in all apps (including Cybernetic Arm)",
+                    onChanged = {
+                        LightspeedAccessibilityService.instance?.updateOverlaysVisibility()
+                        onRefreshNeeded?.invoke()
+                    }
+                )
+                val restoreNativeBackKey = if (excludedAppsPrefKey == LightspeedPreferences.KEY_LEFT_DEFLECTOR_EXCLUDED_APPS) {
+                    LightspeedPreferences.KEY_LEFT_DEFLECTOR_RESTORE_NATIVE_BACK
+                } else {
+                    LightspeedPreferences.KEY_RIGHT_DEFLECTOR_RESTORE_NATIVE_BACK
+                }
+                var restoreNativeBack by remember(restoreNativeBackKey) {
+                    mutableStateOf(prefs.getBoolean(restoreNativeBackKey, true))
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                         Text(
-                            "Startup Default",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            text = "Restore native back in excluded apps",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
                             color = lsColors.textPrimary
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            FilterChip(
-                                selected = isAlwaysArmed,
-                                onClick = { onStartupModeChange("always_armed") },
-                                label = { Text(lsString(R.string.def_armed_boot), fontSize = 10.5.sp, fontWeight = if (isAlwaysArmed) FontWeight.Bold else FontWeight.Normal, maxLines = 1) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
-                                    selectedLabelColor = MaterialTheme.colorScheme.primary
-                                ),
-                                modifier = Modifier.height(28.dp)
-                            )
-                            FilterChip(
-                                selected = !isAlwaysArmed,
-                                onClick = { onStartupModeChange("standby_by_default") },
-                                label = { Text(lsString(R.string.def_off_default), fontSize = 10.5.sp, fontWeight = if (!isAlwaysArmed) FontWeight.Bold else FontWeight.Normal, maxLines = 1) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
-                                    selectedLabelColor = MaterialTheme.colorScheme.primary
-                                ),
-                                modifier = Modifier.height(28.dp)
-                            )
-                        }
-                    }
-                } else {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
                         Text(
-                            "STARTUP DEFAULT STATE",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = lsColors.textPrimary.copy(alpha = 0.8f)
+                            text = if (restoreNativeBack) "Android edge back returns while excluded" else "Keep edge completely silent (ideal for games)",
+                            fontSize = 9.5.sp,
+                            color = lsColors.textSecondary,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                         )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            FilterChip(
-                                selected = isAlwaysArmed,
-                                onClick = { onStartupModeChange("always_armed") },
-                                label = {
-                                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                        Text(lsString(R.string.def_armed_boot), fontSize = 10.5.sp, fontWeight = if (isAlwaysArmed) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
-                                    }
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
-                                    selectedLabelColor = MaterialTheme.colorScheme.primary
-                                ),
-                                modifier = Modifier.weight(1f).height(28.dp)
-                            )
-                            FilterChip(
-                                selected = !isAlwaysArmed,
-                                onClick = { onStartupModeChange("standby_by_default") },
-                                label = {
-                                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                        Text(lsString(R.string.def_off_default), fontSize = 10.5.sp, fontWeight = if (!isAlwaysArmed) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
-                                    }
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
-                                    selectedLabelColor = MaterialTheme.colorScheme.primary
-                                ),
-                                modifier = Modifier.weight(1f).height(28.dp)
-                            )
-                        }
                     }
+                    Switch(
+                        checked = restoreNativeBack,
+                        onCheckedChange = { checked ->
+                            restoreNativeBack = checked
+                            prefs.edit().putBoolean(restoreNativeBackKey, checked).apply()
+                            LightspeedAccessibilityService.instance?.updateOverlaysVisibility()
+                            onRefreshNeeded?.invoke()
+                        },
+                        modifier = Modifier.height(22.dp),
+                        colors = deckSwitchColors()
+                    )
                 }
+            }
 
             if (context != null && prefs != null) {
                 HorizontalDivider(color = lsColors.textPrimary.copy(alpha = 0.08f), thickness = 0.8.dp)
@@ -322,6 +294,87 @@ fun DeflectorMasterCard(
         }
     }
 }
+
+@Composable
+internal fun SensorAppExclusionRow(
+    context: Context,
+    prefs: SharedPreferences,
+    prefKey: String,
+    pickerTitle: String,
+    subtitleEmpty: String,
+    onChanged: () -> Unit = {}
+) {
+    val lsColors = LightspeedStyle.colors
+    var showPicker by remember { mutableStateOf(false) }
+    var excludedCount by remember(prefKey) {
+        mutableIntStateOf((prefs.getStringSet(prefKey, emptySet()) ?: emptySet()).size)
+    }
+
+    if (showPicker) {
+        ConsciousAirlockAppPickerDialog(
+            context = context,
+            prefs = prefs,
+            onDismissRequest = { showPicker = false },
+            prefKey = prefKey,
+            title = pickerTitle,
+            subtitleTemplate = { count ->
+                if (count == 0) subtitleEmpty else "Disabled in $count ${if (count == 1) "app" else "apps"}"
+            },
+            loaderStyle = AppPickerLoaderStyle.RADAR_SCAN,
+            onSelectionChanged = { next ->
+                excludedCount = next.size
+                onChanged()
+            }
+        )
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f))
+            .clickable {
+                LightspeedHapticEngine.tick(context)
+                showPicker = true
+            }
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(
+                text = "Disable in Specific Apps",
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = lsColors.textPrimary
+            )
+            Text(
+                text = if (excludedCount == 0) subtitleEmpty else "Disabled in $excludedCount ${if (excludedCount == 1) "app" else "apps"}",
+                fontSize = 10.sp,
+                color = if (excludedCount > 0) MaterialTheme.colorScheme.primary else lsColors.textSecondary,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+        }
+        Surface(
+            shape = RoundedCornerShape(7.dp),
+            color = MaterialTheme.colorScheme.primary.copy(alpha = if (excludedCount > 0) 0.22f else 0.12f),
+            border = androidx.compose.foundation.BorderStroke(
+                0.8.dp,
+                MaterialTheme.colorScheme.primary.copy(alpha = if (excludedCount > 0) 0.55f else 0.30f)
+            )
+        ) {
+            Text(
+                text = if (excludedCount > 0) "Edit ($excludedCount)" else "Select",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+            )
+        }
+    }
+}
+
 
 @Composable
 fun DeflectorLandscapeGeometryCard(
@@ -530,5 +583,7 @@ fun DeflectorLandscapeGeometryCard(
         }
     }
 }
+
+
 
 

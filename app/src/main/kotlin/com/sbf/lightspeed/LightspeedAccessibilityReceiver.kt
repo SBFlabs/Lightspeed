@@ -72,6 +72,7 @@ internal fun LightspeedAccessibilityService.registerSystemStateReceiver() {
                     hideBaySleepBlackout()
                     com.sbf.lightspeed.system.LightspeedOrientationManager.onScreenOff(this@registerSystemStateReceiver)
                     com.sbf.lightspeed.system.LightspeedPowerKeyEngine.onScreenOff(this@registerSystemStateReceiver)
+                    com.sbf.lightspeed.system.LightspeedVolumeKeyEngine.onScreenOff()
                     com.sbf.lightspeed.system.LightspeedTimeoutEngine.onScreenOff()
                     com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.setScreenInteractive(this@registerSystemStateReceiver, false)
                     com.sbf.lightspeed.system.display.LightspeedDisplayWellnessResetEngine.onScreenOff(this@registerSystemStateReceiver)
@@ -259,9 +260,14 @@ internal fun LightspeedAccessibilityService.teardown() {
         try { unregisterReceiver(it) } catch (e: Exception) { logSwallowed("LightspeedAccessibilityReceiver", "teardown:149", e) }
         systemStateReceiver = null
     }
-    mediaScrubberOverlayView?.let {
-        try { windowManager?.removeView(it) } catch (e: Exception) { logSwallowed("LightspeedAccessibilityReceiver", "teardown:153", e) }
-        mediaScrubberOverlayView = null
+    val activeMediaDlg = mediaScrubberDialog
+    mediaScrubberDialog = null
+    val activeMediaView = mediaScrubberOverlayView
+    mediaScrubberOverlayView = null
+    if (activeMediaDlg != null) {
+        try { activeMediaDlg.dismiss() } catch (e: Exception) { logSwallowed("LightspeedAccessibilityReceiver", "teardown:mediaDialog", e) }
+    } else if (activeMediaView != null) {
+        try { windowManager?.removeView(activeMediaView) } catch (e: Exception) { logSwallowed("LightspeedAccessibilityReceiver", "teardown:153", e) }
     }
     overlayView?.let {
         it.dataBridge.destroy()

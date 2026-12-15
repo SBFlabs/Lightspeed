@@ -27,8 +27,8 @@ android {
         applicationId = "com.sbf.lightspeed"
         minSdk = 26
         targetSdk = 36
-        versionCode = 19
-        versionName = "1.6.0"
+        versionCode = 20
+        versionName = "1.6.1"
         manifestPlaceholders["appName"] = "Lightspeed"
     }
 
@@ -126,6 +126,8 @@ dependencies {
     // Elevated system IPC (Shizuku & compatible forks) - MIT License (Zero copyleft)
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
+    // Hidden API exemption for Shizuku Binder system services (Android 11-17) - Apache 2.0
+    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
 
     // Realtime neural voice isolation & DSP - MIT License
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")

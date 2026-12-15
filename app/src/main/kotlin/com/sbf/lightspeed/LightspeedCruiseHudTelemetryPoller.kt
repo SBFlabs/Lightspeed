@@ -11,6 +11,7 @@ import android.os.StatFs
 import android.os.storage.StorageManager
 import com.sbf.lightspeed.system.LightspeedPreferences
 import com.sbf.lightspeed.system.LightspeedUsageStats
+import com.sbf.lightspeed.system.LightspeedUsageWindows
 import com.sbf.lightspeed.system.defaultPrefs
 import kotlinx.coroutines.launch
 import java.io.File
@@ -272,7 +273,8 @@ internal object LightspeedCruiseHudTelemetryPoller {
                 if (span in LightspeedCruiseHudPods.inFlightUsageSpans) continue
                 val lastSpanMs = LightspeedCruiseHudPods.lastUsageRefreshMsBySpan[span] ?: 0L
                 val missingSpan = !LightspeedCruiseHudPods.usageCacheBySpan.containsKey(span)
-                if (force || missingSpan || (now - lastSpanMs) >= 10_000L) {
+                val minRefreshMs = if (span in setOf("7d", "30d", "365d", "cwk", "cmo", "cyr", "all")) 60_000L else 10_000L
+                if (force || missingSpan || (now - lastSpanMs) >= minRefreshMs) {
                     spansToFetch.add(span)
                 }
             }
@@ -359,16 +361,11 @@ internal object LightspeedCruiseHudTelemetryPoller {
                             LightspeedCruiseHudPods.latestBatterySnapshot =
                                 LightspeedCruiseHudPods.latestBatterySnapshot.copy(screenThreeHourMs = fetchedMap.values.sum())
                         } else {
-                            val days = when (span) {
-                                "1d" -> 1
-                                "3d" -> 3
-                                "7d" -> 7
-                                "30d" -> 30
-                                "365d" -> 365
-                                "all" -> 3650
-                                else -> 1
+                            val windowResult = LightspeedUsageWindows.compute(appCtx, span)
+                            val fetchedMap = windowResult?.byPackage ?: emptyMap()
+                            if (windowResult != null) {
+                                LightspeedCruiseHudPods.usageSourceBySpan[span] = windowResult
                             }
-                            val fetchedMap = LightspeedUsageStats.usageMillisByPackage(appCtx, days)
                             LightspeedCruiseHudPods.usageCacheBySpan[span] = fetchedMap
                             if (span == "1d") {
                                 LightspeedCruiseHudPods.latestBatterySnapshot =
@@ -383,9 +380,12 @@ internal object LightspeedCruiseHudTelemetryPoller {
                                 LightspeedCruiseHudPods.latestBatterySnapshot =
                                     LightspeedCruiseHudPods.latestBatterySnapshot.copy(screenThirtyDayMs = fetchedMap.values.sum())
                             }
-                            if (days > 1 && days < 3650) {
-                                LightspeedCruiseHudPods.usageAvailableSpanMsBySpan[span] =
-                                    LightspeedUsageStats.getAvailableUsageSpanMs(appCtx, days)
+                            if (windowResult != null && span != "1d") {
+                                val windowLen = windowResult.endMs - windowResult.startMs
+                                val covered = if (windowResult.firstDataMs > 0L) {
+                                    (windowResult.endMs - windowResult.firstDataMs).coerceIn(0L, windowLen)
+                                } else 0L
+                                LightspeedCruiseHudPods.usageAvailableSpanMsBySpan[span] = covered
                             }
                         }
                         LightspeedCruiseHudPods.lastUsageRefreshMsBySpan[span] = System.currentTimeMillis()

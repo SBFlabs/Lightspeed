@@ -565,18 +565,8 @@ fun NotificationAccessDialog(
                 text = lsString(R.string.cc_dlg_open_settings),
                 onClick = {
                     showState.value = false
-                    try {
-                        val intent = Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        context.startActivity(intent)
-                    } catch (_: Exception) {
-                        try {
-                            val intent = Intent(android.provider.Settings.ACTION_SETTINGS).apply {
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            }
-                            context.startActivity(intent)
-                        } catch (e: Exception) { logSwallowed("CentralCommandDialogs", "NotificationAccessDialog:548", e) }
+                    if (!com.sbf.lightspeed.system.LightspeedPermissionIntents.openNotificationListenerSettings(context)) {
+                        logSwallowed("CentralCommandDialogs", "NotificationAccessDialog:548", IllegalStateException("No settings activity"))
                     }
                 },
                 isActive = true

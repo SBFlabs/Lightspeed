@@ -3,23 +3,29 @@ package com.sbf.lightspeed
 import com.sbf.lightspeed.system.logSwallowed
 import com.sbf.lightspeed.system.safeReloadPreferences
 
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
+import android.view.Gravity
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
+import com.sbf.lightspeed.settings.BackdropBlurMode
+import com.sbf.lightspeed.settings.BackdropBlurModeManager
+import com.sbf.lightspeed.settings.CentralCommandActivity
+import com.sbf.lightspeed.settings.CentralCommandBackdropBlur
+import com.sbf.lightspeed.settings.CentralCommandOverlayHost
+import com.sbf.lightspeed.settings.DeckThemeManager
 import com.sbf.lightspeed.settings.MainSettingsScreen
 import com.sbf.lightspeed.system.LightspeedPreferences
 import com.sbf.lightspeed.system.defaultPrefs
-import com.sbf.lightspeed.system.ElevatedTaskCloser
 import com.sbf.lightspeed.ui.theme.DeckTheme
 import com.sbf.lightspeed.ui.theme.LightspeedTheme
 import rikka.shizuku.Shizuku
@@ -27,9 +33,21 @@ import com.sbf.lightspeed.system.ShizukuGate
 
 class MainActivity : ComponentActivity() {
 
+    private var delegatedToOverlayHost = false
+    private var lastAppliedUseNative: Boolean? = null
+    private var lastAppliedBlurRadius: Int = -1
+    private var lastAppliedCornerPx: Float = -1f
+    private var lastAppliedPanelW: Int = -1
+    private var lastAppliedPanelH: Int = -1
+
     private val notifPermissionLauncher = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
-    ) { _ -> }
+    ) { _ ->
+        val activeService = LightspeedAccessibilityService.instance
+        if (activeService != null && !delegatedToOverlayHost) {
+            delegateToOverlayHost(activeService, intent)
+        }
+    }
 
     private val binderReceivedListener = Shizuku.OnBinderReceivedListener {
         checkAndRequest()
@@ -41,19 +59,124 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun delegateToOverlayHost(service: LightspeedAccessibilityService, launchIntent: Intent?) {
+        delegatedToOverlayHost = true
+        val appCtx = applicationContext
+        com.sbf.lightspeed.system.LightspeedShortcutManager.purgeCorruptedIcons(appCtx)
+        CoroutineScope(Dispatchers.Default).launch {
+            LightspeedToggleActivity.updateDynamicShortcuts(appCtx)
+        }
+        CentralCommandOverlayHost.show(service, launchIntent)
+        super.finish()
+        overrideZeroTransition()
+    }
+
+    private fun applyBoundedWindowBlur() {
+        val snapshot = DeckThemeManager.getSnapshot(this)
+        val effectiveBlurPx = snapshot.windowBlurRadiusPx.coerceIn(0, 150)
+        val effectiveDimAmount = (DeckThemeManager.liveBackdropOpacityOverride.value ?: snapshot.dimAmount).coerceIn(0f, 0.95f)
+        val fallbackBitmap = CentralCommandBackdropBlur.backdropBitmap
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val activeBlurMode = BackdropBlurModeManager.getMode(this)
+            val nativeSupported = BackdropBlurModeManager.isNativeBlurSupported(windowManager)
+            val useNative = BackdropBlurModeManager.shouldUseNativeBlur(windowManager, activeBlurMode) &&
+                effectiveBlurPx > 0
+            val useScreenshot = BackdropBlurModeManager.shouldUseScreenshotBlur(windowManager, activeBlurMode) &&
+                effectiveBlurPx > 0
+
+            CentralCommandActivity.updateCrossWindowBlurState(nativeSupported && activeBlurMode != BackdropBlurMode.SCREENSHOT)
+            CentralCommandActivity.updateBoundedWindowBlurState(useNative)
+            val targetRadius = if (useNative) effectiveBlurPx else 0
+
+            window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            val lp = window.attributes
+            if (lp.blurBehindRadius != 0) {
+                lp.blurBehindRadius = 0
+                window.attributes = lp
+            }
+
+            if (useNative) {
+                val dm = resources.displayMetrics
+                val (availW, availH) = BackdropBlurModeManager.computeUsableScreenBoundsPx(windowManager, resources)
+                val horizontalPadPx = (32f * dm.density).toInt()
+                val verticalPadPx = (40f * dm.density).toInt()
+                val panelW = ((availW - horizontalPadPx).coerceAtLeast(1) * 0.96f).toInt().coerceAtLeast(1)
+                val panelH = ((availH - verticalPadPx).coerceAtLeast(1) * 0.94f).toInt().coerceAtLeast(1)
+                val cornerPx = snapshot.cornerRadiusDp * dm.density
+                val hasDecor = window.peekDecorView() != null
+                if (!hasDecor || lastAppliedUseNative != true || panelW != lastAppliedPanelW || panelH != lastAppliedPanelH) {
+                    window.setLayout(panelW, panelH)
+                    window.setGravity(Gravity.CENTER)
+                    if (hasDecor) {
+                        lastAppliedPanelW = panelW
+                        lastAppliedPanelH = panelH
+                    }
+                }
+                if (!hasDecor || lastAppliedUseNative != true || lastAppliedBlurRadius != targetRadius || kotlin.math.abs(lastAppliedCornerPx - cornerPx) > 0.5f) {
+                    BackdropBlurModeManager.applyBoundedWindowBackgroundBlur(
+                        window = window,
+                        targetRadius = targetRadius,
+                        cornerRadiusPx = cornerPx
+                    )
+                    if (hasDecor) {
+                        lastAppliedBlurRadius = targetRadius
+                        lastAppliedCornerPx = cornerPx
+                    }
+                }
+                if (hasDecor) {
+                    lastAppliedUseNative = true
+                }
+                setFinishOnTouchOutside(true)
+            } else {
+                val hasDecor = window.peekDecorView() != null
+                if (!hasDecor || lastAppliedUseNative != false) {
+                    window.setLayout(
+                        WindowManager.LayoutParams.MATCH_PARENT,
+                        WindowManager.LayoutParams.MATCH_PARENT
+                    )
+                    BackdropBlurModeManager.applyBoundedWindowBackgroundBlur(
+                        window = window,
+                        targetRadius = 0
+                    )
+                    if (hasDecor) {
+                        lastAppliedUseNative = false
+                        lastAppliedBlurRadius = 0
+                        lastAppliedCornerPx = 0f
+                        lastAppliedPanelW = -1
+                        lastAppliedPanelH = -1
+                    }
+                }
+            }
+
+            val targetDim = if (useScreenshot && fallbackBitmap != null) 0f else effectiveDimAmount
+            BackdropBlurModeManager.applyWindowDimAmount(window, targetDim)
+        } else {
+            CentralCommandActivity.updateCrossWindowBlurState(false)
+            CentralCommandActivity.updateBoundedWindowBlurState(false)
+            BackdropBlurModeManager.applyWindowDimAmount(window, effectiveDimAmount)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
 
+        val needsNotifPerm = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        val activeService = LightspeedAccessibilityService.instance
+        if (activeService != null && !needsNotifPerm) {
+            delegateToOverlayHost(activeService, intent)
+            return
+        }
+
+        overrideZeroTransition()
         window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
-        com.sbf.lightspeed.settings.CentralCommandBackdropBlur.registerHostWindow(window)
-        com.sbf.lightspeed.settings.CentralCommandBackdropBlur.prepareForCentralCommand(windowManager)
+        CentralCommandBackdropBlur.registerHostWindow(window)
+        CentralCommandBackdropBlur.prepareForCentralCommand(windowManager)
 
-        // 1. Request Notification permission on Android 13+
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                notifPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-            }
+        // 1. Request Notification permission on Android 13+ only once Accessibility Core is active
+        //    so Day-1 fresh installs are never ambushed by a cold OS dialog over Welcome / Core Setup.
+        if (needsNotifPerm && activeService != null) {
+            notifPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         }
 
         try {
@@ -68,39 +191,12 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            val snapshot = com.sbf.lightspeed.settings.DeckThemeManager.snapshotFlow.collectAsState().value
-            val liveBackdropOverride = com.sbf.lightspeed.settings.DeckThemeManager.liveBackdropOpacityOverride.collectAsState().value
-            val blurMode = com.sbf.lightspeed.settings.BackdropBlurModeManager.modeFlow.collectAsState().value
-            val fallbackBitmap = com.sbf.lightspeed.settings.CentralCommandBackdropBlur.backdropBitmap
+            val snapshot = DeckThemeManager.snapshotFlow.collectAsState().value
+            val liveBackdropOverride = DeckThemeManager.liveBackdropOpacityOverride.collectAsState().value
+            val blurMode = BackdropBlurModeManager.modeFlow.collectAsState().value
+            val fallbackBitmap = CentralCommandBackdropBlur.backdropBitmap
             androidx.compose.runtime.LaunchedEffect(snapshot, liveBackdropOverride, fallbackBitmap, blurMode) {
-                val effectiveDimAmount = (liveBackdropOverride ?: snapshot.dimAmount).coerceIn(0f, 0.95f)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    val activeBlurMode = com.sbf.lightspeed.settings.BackdropBlurModeManager.getMode(this@MainActivity)
-                    val nativeSupported = com.sbf.lightspeed.settings.BackdropBlurModeManager.isNativeBlurSupported(windowManager)
-                    val useNative = com.sbf.lightspeed.settings.BackdropBlurModeManager.shouldUseNativeBlur(windowManager, activeBlurMode) &&
-                        snapshot.windowBlurRadiusPx > 0
-                    val useScreenshot = com.sbf.lightspeed.settings.BackdropBlurModeManager.shouldUseScreenshotBlur(windowManager, activeBlurMode) &&
-                        snapshot.windowBlurRadiusPx > 0
-
-                    com.sbf.lightspeed.settings.CentralCommandActivity.updateCrossWindowBlurState(nativeSupported && activeBlurMode != com.sbf.lightspeed.settings.BackdropBlurMode.SCREENSHOT)
-                    if (useNative) {
-                        window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-                        val lp = window.attributes
-                        lp.blurBehindRadius = snapshot.windowBlurRadiusPx.coerceIn(0, 150)
-                        window.attributes = lp
-                        com.sbf.lightspeed.settings.BackdropBlurModeManager.applyWindowDimAmount(window, effectiveDimAmount)
-                    } else {
-                        window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-                        val lp = window.attributes
-                        lp.blurBehindRadius = 0
-                        window.attributes = lp
-                        val targetDim = if (useScreenshot && fallbackBitmap != null) 0f else effectiveDimAmount
-                        com.sbf.lightspeed.settings.BackdropBlurModeManager.applyWindowDimAmount(window, targetDim)
-                    }
-                } else {
-                    com.sbf.lightspeed.settings.CentralCommandActivity.updateCrossWindowBlurState(false)
-                    com.sbf.lightspeed.settings.BackdropBlurModeManager.applyWindowDimAmount(window, effectiveDimAmount)
-                }
+                applyBoundedWindowBlur()
             }
 
             LightspeedTheme {
@@ -109,18 +205,41 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+
+        applyBoundedWindowBlur()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val activeService = LightspeedAccessibilityService.instance
+        if (activeService != null) {
+            delegateToOverlayHost(activeService, intent)
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && !delegatedToOverlayHost) {
+            applyBoundedWindowBlur()
+        }
     }
 
     override fun onResume() {
         super.onResume()
-        if (com.sbf.lightspeed.settings.CentralCommandBackdropBlur.backdropBitmap == null) {
-            com.sbf.lightspeed.settings.CentralCommandBackdropBlur.prepareForCentralCommand(windowManager)
+        if (delegatedToOverlayHost) return
+        if (CentralCommandBackdropBlur.backdropBitmap == null) {
+            CentralCommandBackdropBlur.prepareForCentralCommand(windowManager) {
+                runOnUiThread { applyBoundedWindowBlur() }
+            }
         }
+        applyBoundedWindowBlur()
         checkAndRequest()
     }
 
     override fun onPause() {
         super.onPause()
+        if (delegatedToOverlayHost) return
         defaultPrefs().edit()
             .putBoolean(LightspeedPreferences.KEY_SIDEBAR_LEFT_PREVIEW, false)
             .putBoolean(LightspeedPreferences.KEY_STATUSBAR_PREVIEW, false)
@@ -157,8 +276,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        com.sbf.lightspeed.settings.CentralCommandBackdropBlur.unregisterHostWindow(window)
-        com.sbf.lightspeed.settings.CentralCommandBackdropBlur.onWindowHidden(isChangingConfigurations)
+        if (delegatedToOverlayHost) return
+        CentralCommandBackdropBlur.unregisterHostWindow(window)
+        CentralCommandBackdropBlur.onWindowHidden(isChangingConfigurations)
         try {
             Shizuku.removeBinderReceivedListener(binderReceivedListener)
             Shizuku.removeRequestPermissionResultListener(permissionResultListener)

@@ -19,9 +19,13 @@ class SearchHubScrubTest {
         assertEquals(1, computeSearchHubScrubTabIndex(flankDistance = 232f, scrubStartFlankDist = startFlankDist, stepPx = stepPx))
         assertEquals(1, computeSearchHubScrubTabIndex(flankDistance = 363f, scrubStartFlankDist = startFlankDist, stepPx = stepPx))
 
-        // Crossing 2+ steps inward selects and clamps at Tab 2 (Notes)
+        // Crossing 2 steps inward selects Tab 2 (Notes)
         assertEquals(2, computeSearchHubScrubTabIndex(flankDistance = 364f, scrubStartFlankDist = startFlankDist, stepPx = stepPx))
-        assertEquals(2, computeSearchHubScrubTabIndex(flankDistance = 900f, scrubStartFlankDist = startFlankDist, stepPx = stepPx))
+        assertEquals(2, computeSearchHubScrubTabIndex(flankDistance = 495f, scrubStartFlankDist = startFlankDist, stepPx = stepPx))
+
+        // Crossing 3+ steps inward selects and clamps at Stop 3 (Quick Note)
+        assertEquals(3, computeSearchHubScrubTabIndex(flankDistance = 496f, scrubStartFlankDist = startFlankDist, stepPx = stepPx))
+        assertEquals(3, computeSearchHubScrubTabIndex(flankDistance = 900f, scrubStartFlankDist = startFlankDist, stepPx = stepPx))
     }
 
     @Test

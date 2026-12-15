@@ -278,7 +278,8 @@ fun buildFlatItemsList(
                                 "system:shields_down",
                                 "system:core_watchdog",
                                 "system:perimeter_watchdog",
-                                "system:battery_exemption"
+                                "system:battery_exemption",
+                                "system:culprit_hunter"
                             )
                         )
                     )

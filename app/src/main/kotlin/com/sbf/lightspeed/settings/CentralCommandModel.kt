@@ -64,6 +64,7 @@ class HudStripAccordionState(
     val isSubVolumeExpandedState: MutableState<Boolean>,
     val isSubPowerExpandedState: MutableState<Boolean>,
     val isSubHullTapExpandedState: MutableState<Boolean>,
+    val isSubHullTapDiagnosticsExpandedState: MutableState<Boolean>,
     val isStatusBarGeoExpandedState: MutableState<Boolean>,
     val isStatusBarScrubExpandedState: MutableState<Boolean>,
     val isStatusBarGesturesExpandedState: MutableState<Boolean>,
@@ -165,6 +166,7 @@ class CentralCommandState(
     val isSubVolumeExpandedState get() = hudStrip.isSubVolumeExpandedState
     val isSubPowerExpandedState get() = hudStrip.isSubPowerExpandedState
     val isSubHullTapExpandedState get() = hudStrip.isSubHullTapExpandedState
+    val isSubHullTapDiagnosticsExpandedState get() = hudStrip.isSubHullTapDiagnosticsExpandedState
     val isStatusBarGeoExpandedState get() = hudStrip.isStatusBarGeoExpandedState
     val isStatusBarScrubExpandedState get() = hudStrip.isStatusBarScrubExpandedState
     val isStatusBarGesturesExpandedState get() = hudStrip.isStatusBarGesturesExpandedState

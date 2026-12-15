@@ -32,9 +32,19 @@ object ElevatedTaskCloser {
 
     val isShizukuActive: Boolean
         get() {
-            if (ShizukuGate.isAccessibilityOnly()) return false
+            if (ShizukuGate.isExplicitlyDisabled()) return false
             return try {
-                Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+                val binderAlive = Shizuku.pingBinder()
+                val permGranted = binderAlive && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+                val usable = ShizukuGate.resolveShizukuUsable(
+                    explicitlyDisabled = false,
+                    binderAlive = binderAlive,
+                    permissionGranted = permGranted
+                )
+                if (usable) {
+                    ShizukuGate.promoteIfGranted()
+                }
+                usable
             } catch (_: Exception) { false }
         }
 

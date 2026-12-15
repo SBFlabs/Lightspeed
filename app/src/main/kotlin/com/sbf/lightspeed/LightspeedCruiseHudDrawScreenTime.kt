@@ -13,6 +13,7 @@ import com.sbf.lightspeed.settings.DeckThemeManager
 import com.sbf.lightspeed.settings.resolveCanvasPalette
 import com.sbf.lightspeed.system.LightspeedPreferences
 import com.sbf.lightspeed.system.LightspeedUsageStats
+import com.sbf.lightspeed.system.defaultPrefs
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -33,7 +34,7 @@ internal fun LightspeedCruiseOverlay.drawScreenTimeHudWidget(
 ) {
     val span = LightspeedCruiseHudPods.getTimeSpan(context, catId, slotIndex)
     val scope = LightspeedCruiseHudPods.getTimeScope(context, catId, slotIndex)
-    val spanLabel = LightspeedCruiseHudPods.TIME_SPAN_OPTIONS.firstOrNull { it.first == span }?.second ?: "DAY"
+    val spanLabel = LightspeedCruiseHudPods.timeSpanChipLabel(span)
     val scopeLabel = LightspeedCruiseHudPods.TIME_SCOPE_OPTIONS.firstOrNull { it.first == scope }?.second ?: "DEVICE"
     val hasAccess = LightspeedUsageStats.hasUsageAccess(context)
     val remoteSnapshots = if (hasAccess) {
@@ -42,7 +43,7 @@ internal fun LightspeedCruiseOverlay.drawScreenTimeHudWidget(
         emptyList()
     }
     val deviceFilter = if (remoteSnapshots.isNotEmpty()) {
-        LightspeedCruiseHudPods.getScreenTimeDeviceFilter(context)
+        LightspeedCruiseHudPods.getScreenTimeDeviceFilter(context, catId, slotIndex)
     } else {
         "this"
     }
@@ -53,6 +54,7 @@ internal fun LightspeedCruiseOverlay.drawScreenTimeHudWidget(
         null
     }
 
+    screenTimeInfoSpanToken = span
     // Top Header with Main Widget Caption, [THIS DEVICE] [SPAN] [SCOPE] pills & Info Badge
     drawWidgetChipHeader(
         canvas = canvas,
@@ -66,6 +68,7 @@ internal fun LightspeedCruiseOverlay.drawScreenTimeHudWidget(
         density = density,
         alpha = alpha,
         showInfoBadge = true,
+        infoBadgeWarn = isScreenTimeSpanPartial(context, span),
         slotIndex = slotIndex
     )
 
@@ -91,6 +94,28 @@ internal fun LightspeedCruiseOverlay.drawScreenTimeHudWidget(
         "sec" -> cachedApps.filterNot { it.packageName in ignoredPkgs }.sumOf { localUsageMap[it.packageName] ?: 0L }
         else -> localUsageMap.entries.filterNot { it.key in ignoredPkgs }.sumOf { it.value }
     }
+    val prefs = context.defaultPrefs()
+    val filteredRemoteSnapshots = remoteSnapshots.map { snap ->
+        val devIgnored = com.sbf.lightspeed.system.ScreenTimeExclusions.effectiveIgnoredForDevice(
+            context = context,
+            prefs = prefs,
+            deviceId = snap.deviceId,
+            fallbackLocal = snap.localIgnoredPackages
+        )
+        if (devIgnored.isEmpty()) snap
+        else {
+            val nextTop = snap.topApps.filterKeys { it !in devIgnored }
+            val nextSpans = snap.spans.mapValues { (_, b) ->
+                val ft = b.topApps.filterKeys { it !in devIgnored }
+                b.copy(totalForegroundMs = ft.values.sum(), topApps = ft)
+            }
+            snap.copy(
+                totalForegroundMs = nextTop.values.sum(),
+                topApps = nextTop,
+                spans = nextSpans
+            )
+        }
+    }
     val (totalMs, usageMap) = when {
         deviceFilter == "this" -> localTotalMs to localUsageMap
         deviceFilter == "all" -> {
@@ -110,14 +135,14 @@ internal fun LightspeedCruiseOverlay.drawScreenTimeHudWidget(
                 maxApps = 100
             )
             com.sbf.lightspeed.system.sync.SafSyncMergeLogic.aggregateScreenTimeSnapshots(
-                snapshots = listOf(localSnap) + remoteSnapshots,
+                snapshots = listOf(localSnap) + filteredRemoteSnapshots,
                 ignoredPackages = ignoredPkgs,
                 spanKey = span
             )
         }
         else -> {
             val targetId = deviceFilter.removePrefix("dev:")
-            val targetSnap = remoteSnapshots.firstOrNull { it.deviceId == targetId }
+            val targetSnap = filteredRemoteSnapshots.firstOrNull { it.deviceId == targetId }
             if (targetSnap != null) {
                 com.sbf.lightspeed.system.sync.SafSyncMergeLogic.aggregateScreenTimeSnapshots(
                     snapshots = listOf(targetSnap),
@@ -131,7 +156,7 @@ internal fun LightspeedCruiseOverlay.drawScreenTimeHudWidget(
     }
 
     val totalStr = LightspeedCruiseHudPods.flipDigitsIfActive(
-        LightspeedCruiseHudPods.formatDurationCompact(totalMs),
+        LightspeedCruiseHudPods.formatDurationSpan(totalMs),
         seedOffset = 1
     )
 
@@ -167,7 +192,13 @@ internal fun LightspeedCruiseOverlay.drawScreenTimeHudWidget(
     textPaint.typeface = overlayTypeface(isBold = false)
     textPaint.textSize = 9.0f * density
     textPaint.color = accent
-    canvas.drawText(clipTextToWidth(localDateStr, leftColMaxW), leftColX, bounds.top + 63f * density, textPaint)
+    val sourceTag = if (deviceFilter != "this") {
+        lsString(R.string.hud_src_synced).ifBlank { "SYNCED" }
+    } else {
+        LightspeedCruiseHudPods.getUsageSourceTag(span)
+    }
+    val dateLine = if (sourceTag != null) "$localDateStr · $sourceTag" else localDateStr
+    canvas.drawText(clipTextToWidth(dateLine, leftColMaxW), leftColX, bounds.top + 63f * density, textPaint)
 
     textPaint.textSize = 9.2f * density
     textPaint.color = Color.argb(215, 200, 220, 245)
@@ -353,9 +384,10 @@ internal fun LightspeedCruiseOverlay.drawScreenTimeHudWidget(
 
         var rowY = listTop + 11.5f * density
         var appIdx = 0
+        val barMaxMs = allScopedApps.maxOfOrNull { it.second }?.takeIf { it > 0L } ?: totalMs
         for ((appLabel, ms) in allScopedApps) {
             val appDurStr = LightspeedCruiseHudPods.flipDigitsIfActive(
-                LightspeedCruiseHudPods.formatDurationCompact(ms),
+                LightspeedCruiseHudPods.formatDurationSpan(ms),
                 seedOffset = 10 + appIdx
             )
             appIdx++
@@ -373,8 +405,8 @@ internal fun LightspeedCruiseOverlay.drawScreenTimeHudWidget(
             val maxNameW = (rightColRight - durW - rightColLeft - 6f * density).coerceAtLeast(28f * density)
             canvas.drawText(clipTextToWidth(appLabel, maxNameW), rightColLeft, rowY, textPaint)
 
-            // Progress bar
-            val barRatio = if (totalMs > 0L) (ms.toFloat() / totalMs).coerceIn(0.04f, 1f) else 0.04f
+            // Progress bar scaled relative to the top visible (non-ignored) app
+            val barRatio = if (barMaxMs > 0L) (ms.toFloat() / barMaxMs).coerceIn(0.04f, 1f) else 0.04f
             val barTop = rowY + 3.5f * density
             highlightPaint.style = Paint.Style.FILL
             highlightPaint.color = Color.argb(40, 255, 255, 255)
@@ -533,4 +565,13 @@ internal fun LightspeedCruiseOverlay.drawScreenTimeHudWidget(
             textPaint
         )
     }
+}
+
+/** True when Lightspeed's recorded history is shorter than the selected Screen Time window. */
+internal fun isScreenTimeSpanPartial(context: android.content.Context, spanToken: String): Boolean {
+    val cal = Calendar.getInstance()
+    val recorded = com.sbf.lightspeed.system.LightspeedUsageWindows.store(context).dayCount()
+    return com.sbf.lightspeed.system.ScreenTimeSpanModel.isPartial(
+        spanToken, recorded, cal.get(Calendar.DAY_OF_MONTH), cal.get(Calendar.DAY_OF_YEAR)
+    )
 }

@@ -317,6 +317,22 @@
      "url": "https://github.com/search?q={q}"
     },
     {
+     "id": "gitlab",
+     "name": "GitLab",
+     "aliases": [
+      "gl"
+     ],
+     "url": "https://gitlab.com/search?search={q}"
+    },
+    {
+     "id": "codeberg",
+     "name": "Codeberg",
+     "aliases": [
+      "cb"
+     ],
+     "url": "https://codeberg.org/explore/repos?q={q}"
+    },
+    {
      "id": "stackoverflow",
      "name": "Stack Overflow",
      "aliases": [
@@ -412,6 +428,45 @@
       "cl"
      ],
      "url": "https://claude.ai/new?q={q}"
+    },
+    {
+     "id": "wolframalpha",
+     "name": "WolframAlpha",
+     "aliases": [
+      "wa"
+     ],
+     "url": "https://www.wolframalpha.com/input?i={q}"
+    }
+   ]
+  },
+  {
+   "id": "apps_shopping",
+   "name": "Apps & Shopping",
+   "engines": [
+    {
+     "id": "play_store",
+     "name": "Google Play Store",
+     "aliases": [
+      "gp",
+      "play"
+     ],
+     "url": "https://play.google.com/store/search?q={q}&c=apps"
+    },
+    {
+     "id": "fdroid",
+     "name": "F-Droid",
+     "aliases": [
+      "fd"
+     ],
+     "url": "https://search.f-droid.org/?q={q}"
+    },
+    {
+     "id": "amazon",
+     "name": "Amazon",
+     "aliases": [
+      "az"
+     ],
+     "url": "https://www.amazon.com/s?k={q}"
     }
    ]
   }

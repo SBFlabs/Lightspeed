@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sbf.lightspeed.R
+import com.sbf.lightspeed.system.LightspeedHapticEngine
 import com.sbf.lightspeed.system.LightspeedInfinityManager
 import com.sbf.lightspeed.system.LightspeedLanguageEngine
 import com.sbf.lightspeed.system.LightspeedPreferences
@@ -64,10 +65,13 @@ fun HudConfigVaultSection(
     val scope = rememberCoroutineScope()
     val unlockEpoch by LightspeedInfinityManager.unlockEpoch.collectAsState()
     val isInfinityUnlocked = remember(unlockEpoch) { LightspeedInfinityManager.isUnlocked(context) }
+    val canStartTrial = remember(unlockEpoch) { LightspeedInfinityManager.canStartTrial(context) }
     val syncStatus by LightspeedSafSyncEngine.status.collectAsState()
     val remoteInventory by LightspeedSafSyncEngine.remoteInventory.collectAsState()
     var showInfinityDialog by remember { mutableStateOf(false) }
     var syncScope by remember { mutableStateOf(LightspeedSafSyncEngine.getSyncScope(context)) }
+    var enabledVaultSlices by remember { mutableStateOf(LightspeedSafSyncEngine.getEnabledVaultSlices(context)) }
+    var gearSetIds by remember { mutableStateOf(LightspeedSafSyncEngine.discoverGearSetIds(context)) }
     var pendingGateFolderName by remember { mutableStateOf<String?>(null) }
     var pendingGateInventory by remember { mutableStateOf<LightspeedSafSyncEngine.RemoteFolderInventory?>(null) }
     var showClearRemoteDialog by remember { mutableStateOf(false) }
@@ -84,12 +88,22 @@ fun HudConfigVaultSection(
     LaunchedEffect(isExpanded) {
         if (isExpanded) {
             syncScope = LightspeedSafSyncEngine.getSyncScope(context)
+            gearSetIds = LightspeedSafSyncEngine.discoverGearSetIds(context)
+            enabledVaultSlices = LightspeedSafSyncEngine.getEnabledVaultSlices(context, gearSetIds)
             val status = LightspeedSafSyncEngine.refreshStatus(context)
             if (status.state != LightspeedSafSyncEngine.SyncState.DISABLED &&
                 status.state != LightspeedSafSyncEngine.SyncState.NEEDS_RECONNECT
             ) {
                 LightspeedSafSyncEngine.inspectRemoteFolder(context)
             }
+        }
+    }
+
+    LaunchedEffect(remoteInventory.remoteGearSetIds) {
+        if (isExpanded) {
+            val updated = LightspeedSafSyncEngine.discoverGearSetIds(context)
+            gearSetIds = updated
+            enabledVaultSlices = LightspeedSafSyncEngine.getEnabledVaultSlices(context, updated)
         }
     }
 
@@ -284,6 +298,62 @@ fun HudConfigVaultSection(
                     }
                 }
 
+                if (!isInfinityUnlocked && !isLiveSyncCollapsed && canStartTrial) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1.25f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(lsColors.accentGold.copy(alpha = 0.16f))
+                                .border(0.9.dp, lsColors.accentGold.copy(alpha = 0.48f), RoundedCornerShape(10.dp))
+                                .clickable {
+                                    LightspeedHapticEngine.tick(context)
+                                    if (LightspeedInfinityManager.startTrial(context)) {
+                                        Toast.makeText(
+                                            context,
+                                            lsString(R.string.inf_trial_started_toast),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                                .padding(vertical = 8.dp, horizontal = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = lsString(R.string.inf_trial_start_btn),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = lsColors.accentGold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(0.9f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(lsColors.textPrimary.copy(alpha = 0.08f))
+                                .border(0.8.dp, lsColors.borderSubtle, RoundedCornerShape(10.dp))
+                                .clickable { showInfinityDialog = true }
+                                .padding(vertical = 8.dp, horizontal = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = lsString(R.string.inf_btn_get_key_short),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = lsColors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
                 if (isInfinityUnlocked && !isLiveSyncCollapsed) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -366,13 +436,22 @@ fun HudConfigVaultSection(
                             color = lsColors.textPrimary.copy(alpha = 0.08f),
                             thickness = 0.5.dp
                         )
-                        SafSyncCategoryTogglesBlock(
+                        SafSyncGranularAccordionsBlock(
                             scopeState = syncScope,
-                            compact = true,
+                            enabledSlices = enabledVaultSlices,
+                            gearSetIds = gearSetIds,
                             onToggleCategory = { cat, enabled ->
                                 val next = syncScope.withCategory(cat, enabled)
                                 syncScope = next
                                 LightspeedSafSyncEngine.setCategoryEnabled(context, cat, enabled)
+                            },
+                            onToggleSlice = { sliceId, enabled ->
+                                LightspeedSafSyncEngine.setVaultSliceEnabled(context, sliceId, enabled)
+                                enabledVaultSlices = if (enabled) {
+                                    enabledVaultSlices + sliceId
+                                } else {
+                                    enabledVaultSlices - sliceId
+                                }
                             }
                         )
                         Row(
@@ -430,8 +509,16 @@ fun HudConfigVaultSection(
                                     fontSize = 11.sp,
                                     color = lsColors.textSecondary
                                 )
+                                val vaultLabel = when {
+                                    remoteInventory.vaultSliceCount > 0 ->
+                                        lsString(R.string.saf_sync_remote_vault_slices_count, remoteInventory.vaultSliceCount)
+                                    remoteInventory.hasConfigVault ->
+                                        "${lsString(R.string.saf_sync_cat_vault)}: $yes"
+                                    else ->
+                                        "${lsString(R.string.saf_sync_cat_vault)}: $no"
+                                }
                                 Text(
-                                    text = "• ${lsString(R.string.saf_sync_cat_vault)}: ${if (remoteInventory.hasConfigVault) yes else no}",
+                                    text = "• $vaultLabel",
                                     fontSize = 11.sp,
                                     color = lsColors.textSecondary
                                 )

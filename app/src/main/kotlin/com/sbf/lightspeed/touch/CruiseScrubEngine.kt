@@ -22,9 +22,16 @@ data class ScrubResult(
 object CruiseScrubEngine {
 
     private var wasAboveCeilingZone = false
+    private val scrubIpcExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val pendingStreamVol = java.util.concurrent.atomic.AtomicInteger(-1)
+    private val lastDispatchedStreamVol = java.util.concurrent.atomic.AtomicInteger(-1)
+    private val pendingBrightness = java.util.concurrent.atomic.AtomicInteger(-1)
+    private val lastDispatchedBrightness = java.util.concurrent.atomic.AtomicInteger(-1)
 
     fun resetScrubState() {
         wasAboveCeilingZone = false
+        lastDispatchedStreamVol.set(-1)
+        lastDispatchedBrightness.set(-1)
     }
 
     fun dispatchScrubHud(
@@ -123,11 +130,26 @@ object CruiseScrubEngine {
         } else currentPct
         val targetPct = (curPct + (steps * volStep)).coerceIn(0, 100)
         val targetStreamVol = kotlin.math.round(targetPct * maxVol / 100f).toInt().coerceIn(0, maxVol)
-        val currentVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val prevStreamVol = lastDispatchedStreamVol.get().let {
+            if (it >= 0) it else audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        }
         val showNativeUi = prefs.getBoolean(LightspeedPreferences.KEY_VOLUME_SHOW_NATIVE_SLIDER, false)
         val flags = if (showNativeUi) AudioManager.FLAG_SHOW_UI else 0
-        if (targetStreamVol != currentVol) {
-            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, targetStreamVol, flags)
+        if (targetStreamVol != prevStreamVol) {
+            lastDispatchedStreamVol.set(targetStreamVol)
+            val prevPending = pendingStreamVol.getAndSet(targetStreamVol)
+            if (prevPending == -1) {
+                val appCtx = context.applicationContext
+                scrubIpcExecutor.execute {
+                    val v = pendingStreamVol.getAndSet(-1)
+                    if (v >= 0) {
+                        try {
+                            val am = appCtx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                            am.setStreamVolume(AudioManager.STREAM_MUSIC, v, flags)
+                        } catch (_: Exception) {}
+                    }
+                }
+            }
             onHaptic?.invoke()
         }
         return ScrubResult(
@@ -313,9 +335,23 @@ object CruiseScrubEngine {
 
         val targetBrightness = rawTargetBrightness.coerceIn(1, 255)
 
-        val curSysBright = com.sbf.lightspeed.system.display.LightspeedDisplayWellnessResetEngine.getSystemBrightness(context)
-        if (abs(targetBrightness - curSysBright) >= 1) {
-            com.sbf.lightspeed.system.display.LightspeedDisplayWellnessResetEngine.setSystemBrightness(context, targetBrightness)
+        val prevBright = lastDispatchedBrightness.get().let {
+            if (it >= 0) it else curBright
+        }
+        if (abs(targetBrightness - prevBright) >= 1) {
+            lastDispatchedBrightness.set(targetBrightness)
+            val prevPending = pendingBrightness.getAndSet(targetBrightness)
+            if (prevPending == -1) {
+                val appCtx = context.applicationContext
+                scrubIpcExecutor.execute {
+                    val b = pendingBrightness.getAndSet(-1)
+                    if (b >= 1) {
+                        try {
+                            com.sbf.lightspeed.system.display.LightspeedDisplayWellnessResetEngine.setSystemBrightness(appCtx, b)
+                        } catch (_: Exception) {}
+                    }
+                }
+            }
             if (isVideoOverrideCurrentlyActive) {
                 // If Video Override is latched ON, update overlay brightness to maintain sovereignty at the chosen level
                 val pct = (targetBrightness / 255f).coerceIn(0.01f, 1.0f)

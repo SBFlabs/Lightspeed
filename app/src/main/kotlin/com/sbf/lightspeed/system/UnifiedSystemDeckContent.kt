@@ -54,6 +54,7 @@ internal fun UnifiedSystemDeckDialog(
     service: AccessibilityService,
     mode: SystemDeckMode,
     fromContinuum: Boolean,
+    useBoundedNativeDialog: Boolean = false,
     onSelectMode: (SystemDeckMode) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -115,27 +116,21 @@ internal fun UnifiedSystemDeckDialog(
     val t = morphProgress.value.coerceIn(0f, 1f)
     val scrimAlpha = if (!showContent) 0f else (snapshot.dimAmount * 0.85f * t).coerceIn(0.25f, 0.65f)
 
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = scrimAlpha))
-                .overlayScrimDismiss(
-                    context = service,
-                    onTapOutside = onDismiss
-                )
-        )
-
+    val cardContent: @Composable () -> Unit = {
         if (showContent) {
             DeckGlassCardSurface(
-                modifier = Modifier
-                    .widthIn(min = 320.dp, max = 480.dp)
-                    .fillMaxWidth(0.92f)
-                    .wrapContentHeight()
-                    .heightIn(max = 680.dp)
+                modifier = (if (useBoundedNativeDialog) {
+                    Modifier
+                        .fillMaxWidth()
+                        .wrapContentHeight()
+                        .heightIn(max = 680.dp)
+                } else {
+                    Modifier
+                        .widthIn(min = 320.dp, max = 480.dp)
+                        .fillMaxWidth(0.92f)
+                        .wrapContentHeight()
+                        .heightIn(max = 680.dp)
+                })
                     .graphicsLayer {
                         val s = if (fromContinuum) (0.93f + 0.07f * t) else (0.95f + 0.05f * t)
                         scaleX = s
@@ -204,6 +199,26 @@ internal fun UnifiedSystemDeckDialog(
                     }
                 }
             }
+        }
+    }
+
+    if (useBoundedNativeDialog) {
+        cardContent()
+    } else {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = scrimAlpha))
+                    .overlayScrimDismiss(
+                        context = service,
+                        onTapOutside = onDismiss
+                    )
+            )
+            cardContent()
         }
     }
 }

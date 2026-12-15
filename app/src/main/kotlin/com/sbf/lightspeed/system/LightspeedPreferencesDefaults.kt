@@ -60,6 +60,7 @@ object LightspeedPreferencesDefaults {
 
         editor.putBoolean("pref_section_tactical_hardware_expanded", false)
         editor.putBoolean("pref_sub_hulltap_expanded", false)
+        editor.putBoolean(LightspeedPreferences.KEY_SUB_HULLTAP_DIAGNOSTICS_EXPANDED, false)
         editor.putBoolean("pref_sub_volume_expanded", false)
         editor.putBoolean(LightspeedPreferences.KEY_SUB_POWER_EXPANDED, false)
         editor.putBoolean(LightspeedPreferences.KEY_VOL_GESTURES_ENABLED, false)
@@ -211,6 +212,8 @@ object LightspeedPreferencesDefaults {
         editor.putString(LightspeedPreferences.KEY_COCKPIT_COLOR_MODE, LightspeedPreferences.COCKPIT_COLOR_MODE_HYBRID_FUSION)
         editor.putString(LightspeedPreferences.KEY_CATEGORY_CRUISE_COLOR_MODE, LightspeedPreferences.COCKPIT_COLOR_MODE_M3_DYNAMIC)
         editor.putString(LightspeedPreferences.KEY_CONSCIOUS_AIRLOCK_COLOR_MODE, LightspeedPreferences.COCKPIT_COLOR_MODE_THEME_12)
+        editor.putBoolean(LightspeedPreferences.KEY_CONSCIOUS_AIRLOCK_GRACE_ENABLED, true)
+        editor.putInt(LightspeedPreferences.KEY_CONSCIOUS_AIRLOCK_GRACE_MINUTES, LightspeedPreferences.DEFAULT_AIRLOCK_GRACE_MINUTES)
         editor.putString(LightspeedPreferences.KEY_POPUP_STYLE, LightspeedPreferences.POPUP_STYLE_NATIVE)
 
         // 5. Pre-assigned Default Actions (Unified Right)

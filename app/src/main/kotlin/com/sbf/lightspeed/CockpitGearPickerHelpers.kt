@@ -100,6 +100,7 @@ internal fun filterForSplitMode(list: List<PickerRowItem>): List<PickerRowItem> 
         "system:perimeter_watchdog",
         "system:core_watchdog",
         "system:battery_exemption",
+        "system:culprit_hunter",
         "system:central_command"
     )
 

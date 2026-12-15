@@ -1,0 +1,6 @@
+🛠️ v1.6.1 — Precision Polish, Granular Sync & Fixes
+
+• Granular Live Sync (7 categories, separate phone/tablet layouts) & Precision Airlock (toggleable grace, claw-scar tally).
+• Rebuilt Volume Key Matrix (chords, taps, auto-repeat) & Back-Tap Phase 2 with Hull Tap Calibration.
+• In-place Central Command & Search Hub Settings (zero PiP) with smooth bounded native blur.
+• Expandable Alerts & Toast History, Shizuku Dev/Debug toggles & 2-step Co-Pilot onboarding.

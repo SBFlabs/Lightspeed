@@ -39,7 +39,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -165,21 +164,21 @@ internal fun ConsciousAirlockContent(
     val waitPromptResId = WAIT_PROMPT_RES_IDS[promptCycleIdx % WAIT_PROMPT_RES_IDS.size]
     val readyPromptResId = READY_PROMPT_RES_IDS[promptCycleIdx % READY_PROMPT_RES_IDS.size]
 
-    val telemetry by produceState(
-        initialValue = AirlockTelemetry(
-            categoryTitle = lsString(R.string.airlock_other_sector),
-            appTimeFormatted = lsString(if (isRolling24h) R.string.airlock_time_m_24h else R.string.airlock_time_m_today, 0),
-            sectorTimeFormatted = lsString(if (isRolling24h) R.string.airlock_time_m_24h else R.string.airlock_time_m_today, 0),
-            openCount24h = fallbackLocalOpens24h.coerceAtLeast(1)
-        ),
-        key1 = packageName,
-        key2 = hasUsageAccess,
-        key3 = Pair(localeState, isRolling24h)
-    ) {
+    var telemetry by remember(packageName, hasUsageAccess, localeState, isRolling24h) {
+        mutableStateOf(
+            AirlockTelemetry(
+                categoryTitle = lsString(R.string.airlock_other_sector),
+                appTimeFormatted = lsString(if (isRolling24h) R.string.airlock_time_m_24h else R.string.airlock_time_m_today, 0),
+                sectorTimeFormatted = lsString(if (isRolling24h) R.string.airlock_time_m_24h else R.string.airlock_time_m_today, 0),
+                openCount24h = fallbackLocalOpens24h.coerceAtLeast(1)
+            )
+        )
+    }
+    LaunchedEffect(packageName, hasUsageAccess, localeState, isRolling24h) {
         val loaded = withContext(Dispatchers.IO) {
             loadTelemetry(appLabel, hasUsageAccess, isRolling24h)
         }
-        value = loaded
+        telemetry = loaded
         isTelemetryLoaded = true
     }
 

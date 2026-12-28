@@ -95,7 +95,7 @@ fun RefuelingCustomizationPanel(
     val hasInAppBlur = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
         activeSnapshot.windowBlurRadiusPx > 0
 
-    BoxWithConstraints(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .deckGlassSurface(

@@ -650,9 +650,9 @@ Feature suggestions will be cataloged into the development backlog for future mi
 
 [![Buy Me A Coffee](https://img.shields.io/badge/Buy_Me_A_Coffee-Lightspeed_∞-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/sbflabs/e/579114)
 
-The vast majority of Lightspeed is and will remain free forever. Core gesture navigation, app launching, deflectors, system overrides, and backup reliability have zero paywalls.
+The vast majority of Lightspeed is free forever — core gesture navigation, app launching, deflectors, system overrides, and backups have zero paywalls.
 
-The **Lightspeed Infinity** tier is a **$5** one-time lifetime unlock on [Buy Me a Coffee](https://buymeacoffee.com/sbflabs/e/579114) (no Buy Me a Coffee account required — **Cards &amp; Google Pay** supported) designed as a voluntary thank-you incentive for supporters. It uses a **server-free offline RSA key**: zero accounts, zero servers, and zero `INTERNET` permission. Supporters also receive a free Google Play code if/when Lightspeed launches there. Core gesture navigation, app launching, deflectors, system overrides, and backups stay free forever; Infinity unlocks cosmetic perks, the 10 extra optical themes (3 are free), custom reticle collimators, Multi-Device Live SAF Sync, and unlimited Cockpit Gear sets (free users get 2; includes a 7-day offline trial — if a trial ends, SAF files, custom themes, and extra Gear Sets remain safely saved on-device). If Lightspeed helps your workflow, starring the repo and sharing/upvoting the original posts on XDA, Reddit, or YouTube helps just as much.
+**Lightspeed Infinity** is an optional **$5** one-time lifetime unlock on [Buy Me a Coffee](https://buymeacoffee.com/sbflabs/e/579114) (no account required — **Cards &amp; Google Pay** supported) using a **server-free offline RSA key** (zero accounts, zero servers, zero `INTERNET` permission; includes a free Google Play code if/when Lightspeed launches there). It unlocks cosmetic perks, the 10 extra optical themes (3 are free), custom reticle collimators, Multi-Device Live SAF Sync, and unlimited Cockpit Gear Sets (free users get 2; includes a 7-day offline trial, and if a trial ends your SAF files, custom themes, and extra Gear Sets remain safely saved on-device). Starring the repo or sharing Lightspeed on XDA, Reddit, or YouTube helps just as much.
 
 ---
 
@@ -662,4 +662,4 @@ The **Lightspeed Infinity** tier is a **$5** one-time lifetime unlock on [Buy Me
 <sup><a href="#index">[↑ Return to Index]</a></sup>
 
 - **License**: Source-available for personal, non-commercial use. See [LICENSE](LICENSE).
-- **Credits & Inspirations**: Open public iteration thanks to independent builders including **Hari Prabhu (`@hari161008`)**, **`@thejaustin` (`Shizuku+ / ShizukuPlus`)**, and **MiXplorer**. Full third-party acknowledgments and permissive license notices (including Shizuku API MIT) live in [CREDITS.md](CREDITS.md).
+- **Credits & Third-Party Notices**: Community inspirations, standalone picks, and permissive open-source licenses live in [CREDITS.md](CREDITS.md).

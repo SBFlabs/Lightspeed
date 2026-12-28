@@ -268,6 +268,7 @@ object LightspeedEyeRestOverlay {
             }
         }
 
+    @android.annotation.SuppressLint("MissingPermission")
     @TargetApi(Build.VERSION_CODES.TIRAMISU)
     private fun addKeyguardListenerApi33(
         km: KeyguardManager,
@@ -280,6 +281,7 @@ object LightspeedEyeRestOverlay {
         )
     }
 
+    @android.annotation.SuppressLint("MissingPermission")
     @TargetApi(Build.VERSION_CODES.TIRAMISU)
     private fun removeKeyguardListenerApi33(km: KeyguardManager, listener: Any) {
         km.removeKeyguardLockedStateListener(

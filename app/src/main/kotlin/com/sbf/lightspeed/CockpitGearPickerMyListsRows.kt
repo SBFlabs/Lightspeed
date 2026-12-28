@@ -40,9 +40,9 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -400,8 +400,9 @@ internal fun PickerMyListItemRow(
     onMoveDown: () -> Unit,
     onRemove: () -> Unit
 ) {
-    val iconBitmap by produceState<Bitmap?>(initialValue = null, item.token) {
-        value = withContext(Dispatchers.IO) {
+    var iconBitmap by remember(item.token) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(item.token) {
+        iconBitmap = withContext(Dispatchers.IO) {
             when {
                 item.token.startsWith("app:") -> {
                     val pkg = item.token.removePrefix("app:")

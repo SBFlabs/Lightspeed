@@ -133,7 +133,7 @@ fun LazyListScope.renderDeflectorUnifiedSection(
     val macroPrefix = if (isLeft) "LEFT_" else ""
     val sidebarPrefix = if (isLeft) "pref_sidebar_left_" else "pref_sidebar_"
     val secUnifiedKey = if (isLeft) "left_unified" else "unified"
-        CentralCommandTabNavigator.deflectorRevealRequest.value?.let { (reqTab, reqKey, _) ->
+    CentralCommandTabNavigator.deflectorRevealRequest.value?.let { (reqTab, reqKey, _) ->
             val myTab = if (isLeft) 0 else 2
             if (reqTab == myTab) {
                 CentralCommandTabNavigator.deflectorRevealRequest.value = null

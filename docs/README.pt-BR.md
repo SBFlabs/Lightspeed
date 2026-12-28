@@ -66,7 +66,8 @@
   - [5. Cofre de Configurações](#5-config-vault)
   - [6. Laboratórios Experimentais](#6-experimental-labs)
   - [7. Decks, Trackpad, Áreas de Sensor & Master Cloak (v1.4.0)](#7-v140-highlights)
-  - [8. 🆕 Idiomas, Widgets de HUD & Polimento do Dia 1 (v1.4.1)](#8-v141-highlights)
+  - [8. Idiomas, Widgets de HUD & Polimento do Dia 1 (v1.4.1)](#8-v141-highlights)
+  - [9. 🆕 Central de Busca, Caçador de Culpados, Bloqueio de Toque & Live Sync (v1.5–v1.6)](#9-v15-v16-highlights)
 - [🔐 Permissões & Capacidades Elevadas](#permissions-elevated-capabilities)
 - [⚡ Automação Externa](#external-automation)
 - [🆘 Se o seu celular ficar em um estado ruim](#bad-state-recovery)
@@ -370,16 +371,27 @@ Recursos experimentais são melhor tratados exatamente como isso: experimentos. 
 - **Eclusa de Astrogação & Seletores de Apps-Alvo**: A pausa consciente de 5 segundos mostra tanto o Tempo do App quanto o Tempo do Setor (tempo total hoje na categoria daquele app), e ambos os seletores de apps-alvo incluem um acordeão-resumo recolhível no topo `▸ APPS SELECIONADOS (N)` e um trilho interativo de rolagem rápida alfabética `A–Z`.
 
 <a id="8-v141-highlights"></a>
-### 8. 🆕 Idiomas, Widgets de HUD & Polimento do Dia 1 (v1.4.1)
+### 8. Idiomas, Widgets de HUD & Polimento do Dia 1 (v1.4.1)
 
 <sup><a href="#index">[↑ Voltar ao Índice]</a></sup>
 
-- **Multi-idioma (`EN`, `PT-BR`, `ES`, `AR`) & RTL Desacoplado**: O Lightspeed é distribuído em inglês, português do Brasil, espanhol latino-americano neutro e árabe padrão moderno, além de uma chave independente de **Layout RTL / Canhoto** (`pref_ui_rtl_layout_enabled`) que espelha os painéis mantendo as bordas de gestos ancoradas aos lados físicos da tela. A troca é 100% offline e instantânea — sem reiniciar, sem downloads.
+- **Multi-idioma (`EN`, `PT-BR`, `ES`, `AR`, `RU`) & RTL Desacoplado**: O Lightspeed é distribuído em inglês, português do Brasil, espanhol latino-americano neutro, árabe padrão moderno e russo, além de uma chave independente de **Layout RTL / Canhoto** (`pref_ui_rtl_layout_enabled`) que espelha os painéis mantendo as bordas de gestos ancoradas aos lados físicos da tela. A troca é 100% offline e instantânea — sem reiniciar, sem downloads.
 - **Modo Bilíngue do Mundo Real**: Escolha um idioma Primário e um Secundário e o Lightspeed mostra ambos nos títulos principais, cabeçalhos de acordeão e cabeçalhos de seção (nunca em botões compactos, chips ou controles deslizantes). Combina com os modos de vocabulário, incluindo um pareamento de vocabulário distinto **Lore + Simples** (termos do Lore Espacial com esclarecimento em linguagem simples).
-- **Alternador de Guia em 2 Eixos**: Pressione e segure o **ícone do Guia** e depois arraste na **horizontal** para o modo de vocabulário ou na **vertical** para o idioma do mundo real (Bilíngue, `EN`, `PT`, `ES`, `AR`). Os idiomas aparecem como selos de código neutros, sem bandeiras. Um controle deslizante de idioma correspondente e um editor do par Primário / Secundário ficam no topo do Guia.
+- **Alternador de Guia em 2 Eixos**: Pressione e segure o **ícone do Guia** e depois arraste na **horizontal** para o modo de vocabulário ou na **vertical** para o idioma do mundo real (Bilíngue, `EN`, `PT`, `ES`, `AR`, `RU`). Os idiomas aparecem como selos de código neutros, sem bandeiras. Um controle deslizante de idioma correspondente e um editor do par Primário / Secundário ficam no topo do Guia.
 - **Widgets de HUD da Category Cruise**: Medidores de progresso de **Tempo de Tela** com uma lista de **Apps Ignorados**, **Bateria & Sistema**, **Privacidade** e um slot interativo de Widget de App. A contagem regressiva do **Próximo Evento do Calendário** é estritamente opcional e 100% offline: ela lê o calendário do seu aparelho somente depois de você conceder `READ_CALENDAR`, e você pode escolher Todos, Trabalho, Pessoal ou calendários individuais.
 - **Explicações de Sinais Vitais / Caçador de Culpados**: Explicações integradas ajudam você a ler as visões `BATTERY`, `SYSTEM`, `VITALS` e `CHART` e a usar `[HUNT ▸]` para encontrar os culpados de CPU/wakelock que drenam sua bateria.
 - **Experiência Polida no Dia 1**: Controles Material 3, padrões de desfoque Hybrid, **HUDs de Assinatura** como estilo padrão em todo scrubber (Volume, Brilho, Tempo Limite de Tela, Mídia, Rolagem) e uma configuração **Armar o Núcleo do Lightspeed** mais limpa, em dois cartões, com a ajuda extra reunida em linhas expansíveis compactas. Instalações existentes nunca são modificadas pelos novos padrões.
+
+<a id="9-v15-v16-highlights"></a>
+### 9. 🆕 Central de Busca, Caçador de Culpados, Bloqueio de Toque & Live Sync (v1.5–v1.6)
+
+<sup><a href="#index">[↑ Voltar ao Índice]</a></sup>
+
+- **Central de Busca (Search Hub)**: Paleta de comando 100% offline para busca instantânea em apps, atalhos, contatos, calculadora e buscadores personalizados, com abas integradas de **Agenda**, **Tarefas / Hábitos / Lembretes** e **Notas Markdown & Rascunho**.
+- **Caçador de Culpados + Limpador Seguro de Cache**: Inspetor ao vivo de CPU/wakelocks (`[HUNT ▸]` e `system:culprit_hunter`) combinado com limpeza segura de cache para recuperar espaço e controlar o consumo em segundo plano.
+- **Baía de Reabastecimento & Bloqueio de Toque Global**: Painel OLED de carregamento com telemetria de potência/temperatura e proteção contra burn-in, além do **Bloqueio de Toque em qualquer app** (`system:touch_lock` e ação rápida no Vista Deck) reutilizando o mesmo escurecimento OLED e o gesto de desbloqueio por engrenagens entrelaçadas sobre jogos, vídeos e leitores.
+- **Live Sync & Auto-Backup (SAF)**: Backup automático local e sincronização multidispositivo 100% offline (sem permissão `INTERNET`) para Notas, Ações, Tempo de Tela e fatias granulares do Cofre de Configurações via qualquer pasta SAF (local, SD, Syncthing, Nextcloud, Koofr ou WebDAV), com gatilhos modulares sincronizados entre dispositivos (Abrir App/Hub, Desbloqueio de Tela, Envio Imediato e Monitor de Pasta).
+- **Regras de Airlock para Navegador / PWA**: Proteção da **Eclusa de Astrogação** ciente de domínios e PWAs, com janelas deslizantes de 24h/diárias e pausas conscientes.
 
 ---
 
@@ -583,8 +595,8 @@ O Lightspeed foi desenvolvido com assistência substancial de ferramentas modern
 
 Diferentes modelos são usados em diferentes partes do processo de desenvolvimento:
 
-- **Gemini Argon 4** e **Claude Sonnet 4.6/5.5** — usados principalmente para **planos de refatoração, planejamento de recursos e planejamento de arquitetura**, ajudando a analisar a estrutura do projeto e a determinar como mudanças maiores devem ser abordadas.
-- **Gemini Flash 3.6 a 3.8** e **Gemini Hydrogen** — usados principalmente para **execução**, incluindo implementar recursos planejados, modificar código e realizar tarefas de desenvolvimento com base na direção arquitetural. Também são frequentemente usados sozinhos para **pequenas correções de bugs e implementações diretas de recursos** que não exigem os modelos de planejamento maiores.
+- **Modelos de raciocínio de alta capacidade (famílias Gemini Pro e Claude Sonnet)** — usados principalmente para **auditorias de refatoração, arquitetura de recursos e planejamento**, ajudando a analisar a estrutura do projeto e definir módulos limpos.
+- **Modelos de execução rápida (família Gemini Flash)** — usados principalmente para **implementação cirúrgica, polimento de interface e correções pontuais** seguindo o plano arquitetural.
 - **Gemini Pro 3.1** — usado ocasionalmente, e em geral como alternativa, para **planejamento de recursos, planos de refatoração e planejamento de arquitetura** quando a cota do modelo de planejamento principal não está disponível ou foi esgotada.
 
 Isso não pretende sugerir que a IA projetou ou desenvolveu o Lightspeed de forma independente. A arquitetura, os requisitos, as prioridades, as decisões de teste e a direção final continuam sendo conduzidos pelo criador do projeto.
@@ -609,7 +621,7 @@ O projeto continua passando por ciclos regulares de refatoração à medida que 
 **Aparelhos com Testes Leves / de Fumaça** (instalação e gestos principais verificados; não testados a cada build diária):
 
 - **Huawei Nova 3i** — aparelho legado com **EMUI 9** (Android 9).
-- **Tecno Spark Go 1** — aparelho de entrada de **32 bits** (`armeabi-v7a`) com Android 14.
+- **Tecno Spark Go 1** — aparelho de entrada de **64 bits** (`arm64-v8a`) com **Android 14 (Go Edition)**.
 
 ---
 

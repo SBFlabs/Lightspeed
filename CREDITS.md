@@ -4,7 +4,7 @@
 Lightspeed is an offline, zero-telemetry Kotlin & Jetpack Compose workspace engineered by **SBF Labs** out of deep appreciation for the independent Android power-user and FOSS community.
 
 * **Genesis & Workflow Inspirations:** Clean-room conceptual inspirations include **Recents (by tymwitko)** (launcher-agnostic daily workspace), **LaunchTime** (structured categorized app drawer), **Droid Labs** (live HUD media & download telemetry), **Fluid Navigation Gestures / Edge Gestures / One Hand Control** (multi-step and hold edge gestures), **MacroDroid / Shortcut Maker / SystemUI Tuner**, and **32steps** (granular volume stepping).
-* **Shipping in Public:** Independent builders like **Hari Prabhu (`@hariprabhu1008`)** and long-standing cornerstones like **MiXplorer** proved that Android utilities can remain extraordinarily capable while respecting user sovereignty and transparency.
+* **Open Public Iteration:** Thanks to independent builders including **Hari Prabhu (`@hari161008`)**, **`@thejaustin` (`Shizuku+ / ShizukuPlus`)**, and **MiXplorer** for publishing open Android utilities that encourage transparent, user-first engineering.
 
 ---
 
@@ -29,6 +29,7 @@ Only need one dedicated tool rather than a full workspace? Explore these single-
 
 #### Tools & System Control
 * **Essentials** ([GitHub](https://github.com/sameerasw/essentials) · [Overcast](https://play.google.com/store/apps/details?id=com.sameerasw.overcast) · [Essential WatchFace](https://play.google.com/store/apps/details?id=com.sameerasw.essentials.watchface)): Clean, focused everyday Android utility suite.
+* **GMD Gesture Control** ([Play Store](https://play.google.com/store/apps/details?id=com.goodmooddroid.gestures) · [XDA Thread](https://xdaforums.com/t/app-12-17-gmd-gestures-is-back-after-10-years-major-2026-rewrite-shizuku.1535740/)): Dedicated system-wide multi-touch gesture engine with a generous free tier and modern Shizuku support.
 * **Key Mapper** ([GitHub](https://github.com/keymapperorg/KeyMapper) · [F-Droid](https://f-droid.org/packages/io.github.sds100.keymapper/) · [Play Store](https://play.google.com/store/apps/details?id=io.github.sds100.keymapper)): Hardware-button and key-remapping toolkit.
 * **MiXplorer** ([Website](https://mixplorer.com/) · [Play Store Silver](https://play.google.com/store/apps/details?id=com.mixplorer.silver)): Full-featured local file manager.
 
@@ -44,18 +45,6 @@ Only need one dedicated tool rather than a full workspace? Explore these single-
 ### Third-Party Software & Licenses
 
 This project incorporates libraries and APIs governed by permissive open-source licenses:
-
-#### Shizuku API & Provider
-Copyright (c) 2021 RikkaW  
-Licensed under the MIT License:
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-
----
 
 #### AndroidX & Jetpack Compose
 Copyright (c) The Android Open Source Project  
@@ -73,6 +62,18 @@ You may obtain a copy of the Apache License at:
 https://www.apache.org/licenses/LICENSE-2.0
 
 Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License.
+
+---
+
+#### Shizuku API & Provider
+Copyright (c) 2021 RikkaW  
+Licensed under the MIT License:
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ---
 
@@ -109,8 +110,8 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ---
 
-#### Essentials
-Copyright (c) 2025 Sameera Sandakelum  
+#### Volume++
+Copyright (c) 2026 noel-digital-fan  
 Licensed under the MIT License:
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
@@ -121,8 +122,8 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ---
 
-#### Volume++
-Copyright (c) 2026 noel-digital-fan  
+#### Essentials
+Copyright (c) 2025 Sameera Sandakelum  
 Licensed under the MIT License:
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:

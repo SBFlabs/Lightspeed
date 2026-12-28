@@ -1,0 +1,5 @@
+📘 v1.6.2 — 4-Chapter Guidebook & Unified Controls
+
+• New: 4-chapter visual Guidebook (Basics/Intermediate/Master), Shizuku 3-Finger Multi-Touch Gestures (Experimental Labs), system-wide App Touch Lock with OLED dimming, Russian (ru) locale, My Lists, Temporary Action-Swap & Culprit Hunter safe Cache Cleaner.
+• Polished: Grouped Deflector gestures, Refueling Bay Aegis Prism default + 15m burst graph + 3-tab Studio, Quick-Hop dropdowns, Meditative Airlock default, animated Welcome Aboard & 2-column A–Z scrollbars.
+• Fixed: Samsung reminder ANRs, idle overlay GPU retention, 90Hz/120Hz scrolling, Telemetry HUD rotation recovery, floating-window closing, full blueprint collapse & optical theme persistence.

@@ -11,16 +11,13 @@
 ![100% Offline](https://img.shields.io/badge/100%25_Offline-Zero_Internet_Permission-10B981?style=flat-square)
 ![Zero Telemetry](https://img.shields.io/badge/Zero_Telemetry-No_Ads_or_Trackers-0EA5E9?style=flat-square)
 ![Android 8.0 to 17](https://img.shields.io/badge/Android-8.0%E2%80%9317-3DDC84?style=flat-square&logo=android&logoColor=white)
+[![Latest Release](https://img.shields.io/github/v/release/SBFlabs/Lightspeed?style=flat-square&label=Release&color=6366F1)](https://github.com/SBFlabs/Lightspeed/releases/latest)
 ![Source Available](https://img.shields.io/badge/Source_Available-Non--Commercial-6366F1?style=flat-square)
 
 </div>
 
-> **Android's foundation is Linux.**  
-> Moving between different devices or changing your Android device shouldn't mean losing capabilities because of artificial rules or restrictions imposed by the software layer built on top.
->
-> Lightspeed is about taking back control and enhancing the way you interact with your device without making you choose between Lightspeed's implementations and your OEM's own implementations.
->
-> Lightspeed's Central Command provides a polished portal for configuring navigation, hardware interaction, setting up information beacons, and utilizing built-in system controls, aka System Override, the way that suits you and your Android.
+> **Take back control of Android — without replacing your home launcher.**  
+> Lightspeed adds a 100% offline gesture launch pad, categorized app drawer, floating command palette, and hardware/system control layer on top of any Android OEM (phones &amp; tablets, Android 8.0–17).
 
 <a id="download"></a>
 
@@ -31,12 +28,14 @@
 [![Watch on YouTube](https://img.shields.io/badge/YouTube-Showcases-FF0000?style=for-the-badge&logo=youtube&logoColor=white)](https://www.youtube.com/@SBFlabs)
 [![Buy Me A Coffee](https://img.shields.io/badge/Buy_Me_A_Coffee-Lightspeed_∞-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/sbflabs/e/579114)
 
+[![Changelog — Technical Release Notes](https://raw.githubusercontent.com/SBFlabs/Lightspeed/assets/btn-full-changelog.png)](https://github.com/SBFlabs/Lightspeed/blob/master/CHANGELOG.md)
+
 </div>
 
 > [!TIP]
-> **Download &amp; SHA-256 Verification:** Tap **Download APK** above for the latest GitHub release, or **Add to Obtainium** to import Lightspeed pre-configured with **pre-releases disabled** (stable releases only). Every release includes an official **SHA-256 checksum** in its release notes for cryptographic verification.
-
-> **Other Stores:** Also available on [**ShizuStore**](https://shizustore.com/apps/lightspeed) and [**Orion Store**](https://rookieenough.github.io/Orion-Data/redirect.html?id=lightspeed) *(the Orion link opens inside the Orion Store app, so the app must be installed)*.
+> **Install &amp; Auto-Update:** Download the signed APK directly from **GitHub Releases**, or tap **Add to Obtainium** (pre-configured for stable releases only). Also listed on [**ShizuStore**](https://shizustore.com/apps/lightspeed) and [**Orion Store**](https://rookieenough.github.io/Orion-Data/redirect.html?id=lightspeed) *(requires Orion Store installed)*.
+>
+> 🔐 **Verified Build:** Zero INTERNET Permission · GitHub Actions Signed + SLSA Provenance · 0/67 VirusTotal · In-App SHA-256 Inspector
 
 <p align="center">
   <a href="#1-category-cruise"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/01_Category_Cruise_1st_jump.jpg" alt="Category Cruise" width="26%" /></a>
@@ -47,7 +46,7 @@
 </p>
 
 <p align="center">
-  📖&nbsp;<a href="CHANGELOG.md"><strong>Changelog</strong></a> · 🙌&nbsp;<a href="CREDITS.md"><strong>Credits</strong></a> · 📄&nbsp;<a href="LICENSE"><strong>License</strong></a>
+  🚀&nbsp;<a href="https://github.com/SBFlabs/Lightspeed/releases/latest"><strong>Latest Release</strong></a> · 📖&nbsp;<a href="CHANGELOG.md"><strong>Changelog</strong></a> · 🙌&nbsp;<a href="CREDITS.md"><strong>Credits</strong></a> · 📄&nbsp;<a href="LICENSE"><strong>License</strong></a>
 </p>
 
 <a id="index"></a>
@@ -69,11 +68,13 @@
   - [4. System Overrides](#4-system-overrides)
   - [5. Config Vault](#5-config-vault)
   - [6. Experimental Labs](#6-experimental-labs)
-  - [7. Decks, Trackpad, Sensor Areas & Master Cloak (v1.4.0)](#7-v140-highlights)
-  - [8. 🆕 Languages, HUD Widgets & Day-1 Polish (v1.4.1)](#8-v141-highlights)
+  - [7. Decks, Trackpad, Sensor Areas & Master Cloak](#7-v140-highlights)
+  - [8. Languages, HUD Widgets & Day-1 Polish](#8-v141-highlights)
+  - [9. Search Hub, Culprit Hunter, Touch Lock & Live Sync](#9-v15-v16-highlights)
+  - [10. 4-Chapter Guidebook & Unified Controls](#10-v162-highlights)
 - [🔐 Permissions & Elevated Capabilities](#permissions-elevated-capabilities)
 - [⚡ External Automation](#external-automation)
-- [🆘 If your phone is left in a bad state](#bad-state-recovery)
+- [🆘 SOS &amp; Troubleshooting (Reset System Overrides)](#bad-state-recovery)
 - [🛠️ Architecture & AI Development Notice](#architecture-ai-notice)
 - [💬 Community, Issues & Support Policy](#community-support-policy)
 - [💙 Free & Supporter Longevity Model](#free-supporter-model)
@@ -108,7 +109,7 @@ Your position within the **Category Cruise**, or the focused item within the cho
 
 To cancel the gesture at any point, swipe your finger back to the **Astrogation Core** or the edge of the screen.
 
-At the top of Category Cruise sits a customizable **HUD Deck** (up to 3 slots in a row or swipeable stack) featuring the **Focused App Inspector**, **Screen Time & 24h Hourly Timeline**, **System Vitals & Task Hunter** (`BATTERY`, `SYSTEM`, `VITALS`, and `CHART` sub-views with a built-in `[HUNT ▸]` CPU/wakelock task manager and `1H`–`30D` history), **Alerts & Toast Firewall**, and an interactive **Android App Widget Slot**. As of v1.4.1 the HUD widgets also include **Screen Time progress gauges** (with an **Ignore Apps** list) and a strictly opt-in, 100% offline **Next Calendar Event** countdown.
+At the top of Category Cruise sits a customizable **HUD Deck** (up to 3 slots in a row or swipeable stack) featuring the **Focused App Inspector**, **Screen Time & 24h Hourly Timeline**, **System Vitals & Task Hunter** (`BATTERY`, `SYSTEM`, `VITALS`, and `CHART` sub-views with a built-in `[HUNT ▸]` CPU/wakelock task manager and `1H`–`30D` history), **Alerts & Toast Firewall**, and an interactive **Android App Widget Slot**. The HUD widgets also include **Screen Time progress gauges** (with an **Ignore Apps** list) and a strictly opt-in, 100% offline **Next Calendar Event** countdown.
 
 <br>
 
@@ -182,7 +183,7 @@ The Action Selection Menu also features Lightspeed's distinctive take on an inde
 
 <sup><a href="#index">[↑ Return to Index]</a></sup>
 
-Central Command can be accessed directly by tapping the **Lightspeed app icon**, or from the **Astrogation Core**. While cruising the categories by swiping down the Astrogation Core, Central Command remains hidden behind the bottom-most category. Swipe a little further toward the bottom to reveal it, accompanied by a subtle **haptic cue**.
+Central Command can be accessed directly by tapping the **Lightspeed app icon**, or from the **Astrogation Core** via the configurable Category Cruise overscroll slot (Top slot on fresh installs, while Search Hub lives on the Bottom slot — both customizable in Search Hub Settings). Swipe past the edge of Category Cruise until you feel a subtle **haptic cue**, or swipe inward on the Central Command slot to jump directly into any of its three tabs via **Central Command Quick-Hop** (configured in Flight Control Deck).
 
 <br>
 
@@ -345,20 +346,18 @@ Tapping the value box itself restores that setting to its default value.
 
 **Experimental Labs** contains features that are **disabled by default** and should be used at the user's own discretion.
 
-This includes experimental features such as **Cybernetic Trackpad Automation Previews**, **Orbital Capsule**, **Power Button Remapping**, and **Core Cooling Schedule**. (**Search Hub**, **Sonic Deck**, **Vista Deck**, and **Astrogation Airlock** have graduated into first-class tools, and **Multi-Device Live SAF Sync (Beta)** lives in **Config Vault**.)
+This includes experimental features such as **Cybernetic Trackpad Automation Previews**, **Orbital Capsule**, **Power Button Remapping**, **3-Finger Gestures (Shizuku)**, and **Core Cooling Schedule**. (**Search Hub**, **Sonic Deck**, **Vista Deck**, **Refueling Bay**, and **Astrogation Airlock** have graduated into first-class tools, and **Multi-Device Live SAF Sync (Beta)** lives in **Config Vault**.)
 
-The **Refueling Bay** is a functional charging-dock screen designed to show charging speed while giving you a dedicated space for your favorite widgets. It also displays the clock and supports two widget orientations, each with its own widget arrangement. It can be particularly useful as a manually launched charging display—for example, showing charging speed alongside a calendar and task widgets.
+The **Refueling Bay** (now a first-class HUD Strip accordion) is an ambient charging-dock dashboard showing live charging wattage, temperature, and charging/discharge history graphs alongside your widgets and clock in both portrait and landscape layouts. It includes OLED burn-in drift protection and configurable sleep blackout / auto-sleep timeouts, and can be triggered automatically on charge or manually via any gesture.
 
-Because the Refueling Bay currently darkens the display using a dark overlay rather than physically turning the screen off after a timeout, it is **not recommended for OLED displays**. It is therefore kept in Experimental Labs. If you want to use it, launch it manually or assign a gesture to it through the **Action Selection Menu → System Actions → Ship Maintenance**.
-
-**Power Button Remapping** launches the assigned action without attempting to block the device's native power-button behavior.
+**Power Button Remapping** and **3-Finger Gestures** operate via Shizuku's input stream without enabling TalkBack; when enabling 3-Finger Gestures, disable conflicting OEM 3-finger gestures (such as 3-finger screenshot) so the two do not compete.
 
 The remaining experimental features are unfinished or currently non-functional and are best treated accordingly.
 
 Experimental features are best treated as exactly that: experiments. The **HUD STRIP swipe-down gesture** may require making the Sensor Area thicker and keeping the swipe-down distance roughly equal to its thickness, so that Android's native status-bar pull-down gesture is not triggered unintentionally.
 
 <a id="7-v140-highlights"></a>
-### 7. Decks, Trackpad, Sensor Areas & Master Cloak (v1.4.0)
+### 7. Decks, Trackpad, Sensor Areas & Master Cloak
 
 <sup><a href="#index">[↑ Return to Index]</a></sup>
 
@@ -374,16 +373,36 @@ Experimental features are best treated as exactly that: experiments. The **HUD S
 - **Astrogation Airlock & Target Apps Pickers**: The 5-second mindful pause shows both App Time and Sector Time (total time today in that app's category), and both target-app pickers include a top collapsible `▸ SELECTED APPS (N)` summary accordion and an interactive `A–Z` alphabet fast-scroll rail.
 
 <a id="8-v141-highlights"></a>
-### 8. 🆕 Languages, HUD Widgets & Day-1 Polish (v1.4.1)
+### 8. Languages, HUD Widgets & Day-1 Polish
 
 <sup><a href="#index">[↑ Return to Index]</a></sup>
 
-- **Multi-Language (`EN`, `PT-BR`, `ES`, `AR`) & Decoupled RTL**: Lightspeed ships in English, Brazilian Portuguese, neutral Latin American Spanish, and Modern Standard Arabic, plus an independent `RTL / Left-Handed Layout` toggle (`pref_ui_rtl_layout_enabled`) that mirrors UI panels while keeping edge overlays anchored to their physical screen edges. Switching is 100% offline and instant — no restart, no downloads.
+- **Multi-Language (`EN`, `PT-BR`, `ES`, `AR`, `RU`) & Decoupled RTL**: Lightspeed ships in English, Brazilian Portuguese, neutral Latin American Spanish, Modern Standard Arabic, and Russian, plus an independent **RTL / Left-Handed Layout** toggle that mirrors UI panels while keeping edge overlays anchored to their physical screen edges. Switching is 100% offline and instant — no restart, no downloads.
 - **Real-World Bilingual Mode**: Pick a Primary and a Secondary language and Lightspeed shows both on main titles, accordion headers, and section headers (never on compact buttons, chips, or sliders). It pairs with the vocabulary modes, including a distinct **Lore + Plain** vocabulary pairing (Space Lore terms with plain-language clarification).
-- **2-Axis Guidebook Switcher**: Long-press the **Guidebook icon**, then scrub **horizontally** for the vocabulary mode or **vertically** for the real-world language (Bilingual, `EN`, `PT`, `ES`, `AR`). Languages are shown as neutral code badges, without flags. A matching language slider and Primary / Secondary pair editor live at the top of the Guidebook.
+- **2-Axis Guidebook Switcher**: Long-press the **Guidebook icon**, then scrub **horizontally** for the vocabulary mode or **vertically** for the real-world language (Bilingual, `EN`, `PT`, `ES`, `AR`, `RU`). Languages are shown as neutral code badges, without flags. A matching language slider and Primary / Secondary pair editor live at the top of the Guidebook.
 - **Category Cruise HUD Widgets**: **Screen Time** progress gauges with an **Ignore Apps** list, **Battery & System**, **Privacy**, and an interactive App Widget slot. The **Next Calendar Event** countdown is strictly opt-in and 100% offline: it reads your on-device calendar only after you grant `READ_CALENDAR`, and you can choose All, Work, Personal, or individual calendars.
 - **System Vitals / Culprit Hunter Explainers**: Built-in explainers help you read the `BATTERY`, `SYSTEM`, `VITALS`, and `CHART` views and use `[HUNT ▸]` to find the CPU/wakelock culprits draining your battery.
 - **Polished Day-1 Experience**: Material 3 controls, Hybrid blur defaults, **Signature HUDs** as the default style on every scrubber (Volume, Brightness, Screen Timeout, Media, Scroll), and a cleaner two-card **Arm Lightspeed Core** setup with the extra help folded into compact expandable rows. Existing installs are never modified by the new defaults.
+
+<a id="9-v15-v16-highlights"></a>
+### 9. Search Hub, Culprit Hunter, Touch Lock & Live Sync
+
+<sup><a href="#index">[↑ Return to Index]</a></sup>
+
+- **Search Hub**: Unified 100% offline command palette for instant app, shortcut, contact, calculator, and custom search-engine lookup, paired with built-in **Agenda**, **Tasks / Habits / Reminders**, and **Markdown Notes & Scratchpad** tabs.
+- **Culprit Hunter + Safe Cache Cleaner**: Built-in live CPU/wakelock process inspector (`[HUNT ▸]`) paired with a safe, non-destructive cache cleaner to reclaim storage and tame background battery drain.
+- **Refueling Bay & App Touch Lock**: Ambient OLED charging dashboard with live wattage/thermal telemetry and burn-in drift, plus system-wide **App Touch Lock** (assignable across gestures, Gear Sets, and Vista Deck) reusing Refueling Bay's exact OLED screen dimming and borderless interlocking-gears unlock gesture over games, videos, and readers.
+- **Live Sync & Auto-Backup (SAF)**: 100% offline, zero-`INTERNET` single-device auto-backup and multi-device live sync for Notes, Actions, Screen Time, and granular Config Vault slices via any local, SD, Syncthing, Nextcloud, Koofr, or WebDAV SAF folder — with fleet-synced modular trigger toggles (App & Hub Open, Screen Unlock, Instant Push, and Live Folder Watcher).
+- **Browser / PWA Airlock Rules**: Domain- and PWA-aware **Astrogation Airlock** guarding alongside rolling 24h/daily window tracking, pause countdowns, and synced Screen Time insights.
+
+<a id="10-v162-highlights"></a>
+### 10. 4-Chapter Guidebook & Unified Controls
+
+<sup><a href="#index">[↑ Return to Index]</a></sup>
+
+- **4-Chapter Swipeable Guidebook:** **Launch**, **Gestures**, **Decks**, and **System** with **Basics / Intermediate / Master** tiers, an integrated slim search bar + native tap/drag flyout menu (handedness-aligned with RTL), device-frame vector illustrations paused off-screen, and return-to-Guidebook session memory.
+- **Overscroll, Quick-Hop & My Lists:** Top/Bottom Category Cruise overscroll slots in Category Cruise's Edit Panel (**Cruise** tab), Central Command Quick-Hop dropdown targets in Flight Control Deck, reusable **My Lists** inside the Action Selection Menu, and a 3-tab Search Hub (**Agenda**, **Tasks**, **Notes** + search bar).
+- **Deflectors, Blueprints & Polish:** Grouped gesture accordions (`22`/`44` flank, `12` Top, `14` Bottom, `8` Volume, `2` Back-Tap), Temporary Action-Swap, smoother Rope Split transitions, full collapsed-state blueprint resets (including Sonic & Vista Decks), balanced 3-tab Refueling Studio, and clean Welcome Aboard hero pills.
 
 ---
 
@@ -445,7 +464,7 @@ Lightspeed supports external automation via broadcast intents (Tasker, MacroDroi
 
 ### Opt-In Setting
 External automation is disabled by default. To allow external apps and ADB to send commands, enable the toggle:
-- **Central Command → Experimental Labs → Allow external automation (Tasker, MacroDroid, ADB)**
+- **Central Command → Flight Control Deck → External Automation**
 
 ### Supported Broadcast Actions
 - `com.sbf.lightspeed.action.TOGGLE_FLIGHT_MODE`
@@ -457,118 +476,112 @@ External automation is disabled by default. To allow external apps and ADB to se
 - `com.sbf.lightspeed.action.GRAVITY_OVERRIDE_360`
 - `com.sbf.lightspeed.action.TOGGLE_AUTO_ROTATE`
 - `com.sbf.lightspeed.action.RESET_GRAVITY`
+- `com.sbf.lightspeed.ACTION_STEALTH_CLOAK`
 
 ---
 
 <a id="bad-state-recovery"></a>
-## 🆘 If your phone is left in a bad state
+## 🆘 SOS &amp; Troubleshooting (Reset System Overrides)
 
 <sup><a href="#index">[↑ Return to Index]</a></sup>
 
-Only run the commands for settings you changed. The wm density and font_scale ones are the most common fix.
+> [!IMPORTANT]
+> **Only run the commands for settings you changed.** If a display or input override leaves your device in an awkward state (or after uninstalling Lightspeed while overrides were active), run the matching command below from a computer via `adb`, or directly from Shizuku's terminal if the screen is still usable.
 
-These commands can be run from a computer with adb, or from Shizuku's terminal if the screen is still usable.
+### ⚡ Most Common Fixes (Display Scale &amp; Blank Screen)
+```bash
+# Reset Display Density (DPI) & Font Scale
+adb shell wm density reset
+adb shell settings put system font_scale 1.0
 
-If Lightspeed crashes or is uninstalled while active system overrides remain in effect, use the corresponding ADB command below to restore your Android device to default operation:
+# Wake hardware-blanked display panel
+adb shell cmd display power-on 0
 
-### Display & Visual Metrics
-- **Display Density (DPI)**:
-  ```bash
-  adb shell wm density reset
-  ```
-- **Font Scale**:
-  ```bash
-  adb shell settings put system font_scale 1.0
-  ```
-- **Global Animation Scales**:
-  ```bash
-  adb shell settings put global window_animation_scale 1.0
-  adb shell settings put global transition_animation_scale 1.0
-  adb shell settings put global animator_duration_scale 1.0
-  ```
-- **Hardware Display Blanking (Display Panel Power)**:
-  ```bash
-  adb shell cmd display power-on 0
-  ```
-- **Display Refresh Rate Overdrive & Transsion 144Hz Uncap**:
-  ```bash
-  adb shell settings delete system peak_refresh_rate
-  adb shell settings delete system min_refresh_rate
-  adb shell settings delete system user_refresh_rate
-  adb shell settings put system tran_refresh_mode 0
-  adb shell device_config delete display_manager peak_refresh_rate_default
-  ```
+# Reset global animation scales
+adb shell settings put global window_animation_scale 1.0
+adb shell settings put global transition_animation_scale 1.0
+adb shell settings put global animator_duration_scale 1.0
+```
 
-### Gestures & Input Touch Latency
-- **Power Button Long-Press Takeover**:
-  ```bash
-  adb shell settings delete global power_button_long_press
-  ```
-- **Native Edge Back Gesture Insets**:
-  ```bash
-  adb shell settings put secure back_gesture_inset_scale_left 1.0
-  adb shell settings put secure back_gesture_inset_scale_right 1.0
-  ```
-- **System Touch Long-Press Timeout** (typical default, your phone's original value may differ):
-  ```bash
-  adb shell settings put secure long_press_timeout 400
-  ```
+<details>
+<summary><strong>📺 Refresh Rate, Brightness, Timeout, Eye Care &amp; Freeform</strong></summary>
 
-### System Orientation & Auto-Rotation
-- **Master Auto-Rotate**:
-  ```bash
-  adb shell settings put system accelerometer_rotation 1
-  ```
-- **User Fixed Rotation Angle**:
-  ```bash
-  adb shell settings put system user_rotation 0
-  ```
-- **Face-Oriented Auto-Rotate**:
-  ```bash
-  adb shell settings put secure camera_autorotate 0
-  ```
+```bash
+# Display Refresh Rate Overdrive & Transsion 144Hz Uncap
+adb shell settings delete system peak_refresh_rate
+adb shell settings delete system min_refresh_rate
+adb shell settings delete system user_refresh_rate
+adb shell settings put system tran_refresh_mode 0
+adb shell device_config delete display_manager peak_refresh_rate_default
 
-### Screen Timeout, Brightness & Freeform Windows
-- **Screen Off Timeout** (typical default, your phone's original value may differ):
-  ```bash
-  adb shell settings put system screen_off_timeout 60000
-  ```
-- **Screen Brightness & Automatic Mode** (typical default, your phone's original value may differ):
-  ```bash
-  adb shell settings put system screen_brightness 128
-  adb shell settings put system screen_brightness_mode 1
-  ```
-- **Freeform Window Support** (typical default, your phone's original value may differ):
-  ```bash
-  adb shell settings put global enable_freeform_support 0
-  adb shell settings put global force_resizable_activities 0
-  ```
+# Brightness & Auto-Brightness (Android 14+ & legacy)
+adb shell cmd display reset-brightness-configuration
+adb shell settings put system screen_brightness 128
+adb shell settings put system screen_brightness_mode 1
 
-### Accessibility, Power & App Focus Sovereignty
-- **Developer Options & USB / Wireless Debugging (Master Cloak)**:
-  ```bash
-  adb shell settings put global development_settings_enabled 1
-  adb shell settings put global adb_enabled 1
-  ```
-- **Battery Saver Constants (Core Cooling Tuner)**:
-  ```bash
-  adb shell settings delete global battery_saver_constants
-  ```
-- **Do Not Disturb Mode (Sonic Deck)**:
-  ```bash
-  adb shell settings put global zen_mode 0
-  ```
-- **Transsion Hardware Zero-Sound App List**:
-  ```bash
-  adb shell settings delete global audio.zerosound.applist
-  ```
-- **Non-Ducking Audio AppOps (per-package `<pkg>`)**:
-  ```bash
-  adb shell cmd appops set <pkg> TAKE_AUDIO_FOCUS default
-  adb shell cmd appops set <pkg> CONTROL_AUDIO default
-  adb shell cmd appops set <pkg> CONTROL_AUDIO_PARTIAL default
-  adb shell dumpsys deviceidle whitelist -<pkg>
-  ```
+# Screen Timeout & Stay Awake (typical defaults)
+adb shell settings put system screen_off_timeout 60000
+adb shell settings put global stay_on_while_plugged_in 0
+
+# Vista Deck Eye Care (Extra Dim & Night Light)
+adb shell settings put secure reduce_bright_colors_activated 0
+adb shell settings put secure night_display_activated 0
+adb shell settings put system blue_light_filter 0
+
+# Freeform Windows (typical defaults)
+adb shell settings put global enable_freeform_support 0
+adb shell settings put global force_resizable_activities 0
+```
+
+</details>
+
+<details>
+<summary><strong>👆 Gestures, Power Key, Orientation &amp; Touch Latency</strong></summary>
+
+```bash
+# Power Button Long-Press Takeover
+adb shell settings delete global power_button_long_press
+
+# Native Edge Back Gesture Insets
+adb shell settings put secure back_gesture_inset_scale_left 1.0
+adb shell settings put secure back_gesture_inset_scale_right 1.0
+
+# System Touch Long-Press Timeout (typical default)
+adb shell settings put secure long_press_timeout 400
+
+# Auto-Rotate, Fixed Rotation & Face-Oriented Rotate
+adb shell settings put system accelerometer_rotation 1
+adb shell settings put system user_rotation 0
+adb shell settings put secure camera_autorotate 0
+```
+
+</details>
+
+<details>
+<summary><strong>🔐 Master Cloak, Power, DND &amp; Sonic Deck Audio</strong></summary>
+
+```bash
+# Developer Options & USB Debugging (Master Cloak)
+adb shell settings put global development_settings_enabled 1
+adb shell settings put global adb_enabled 1
+
+# Battery Saver Constants (Core Cooling Tuner) & Do Not Disturb
+adb shell settings delete global battery_saver_constants
+adb shell settings put global zen_mode 0
+
+# Multi-Audio Focus & Transsion Zero-Sound App List
+adb shell settings put system multi_audio_focus_enabled 0
+adb shell settings put global multi_audio_focus_enabled 0
+adb shell settings delete global audio.zerosound.applist
+
+# Non-Ducking Audio AppOps (replace <pkg> with package name)
+adb shell cmd appops set <pkg> TAKE_AUDIO_FOCUS default
+adb shell cmd appops set <pkg> CONTROL_AUDIO default
+adb shell cmd appops set <pkg> CONTROL_AUDIO_PARTIAL default
+adb shell dumpsys deviceidle whitelist -<pkg>
+```
+
+</details>
 
 ---
 
@@ -587,9 +600,8 @@ Lightspeed has been developed with substantial assistance from modern AI tools. 
 
 Different models are used for different parts of the development process:
 
-- **Gemini 4 Neon**, **Gemini Argon 4**, and **Claude Sonnet 4.6/5.5** — primarily used for **refactoring plans, feature planning, and architectural planning**, helping analyze the structure of the project and determine how larger changes should be approached.
-- **Gemini Flash 3.6 through 3.8** and **Gemini Hydrogen** — primarily used for **execution**, including implementing planned features, modifying code, and carrying out development tasks based on the architectural direction. They are also frequently used on their own for **small bug fixes and straightforward feature implementations** that do not require the larger planning models.
-- **Gemini Pro 3.1** — used occasionally, and generally as a fallback, for **feature planning, refactoring plans, and architectural planning** when the primary planning-model quota is unavailable or exhausted.
+- **High-capacity reasoning models (Gemini Pro & Claude Sonnet tiers)** — primarily used for **refactoring audits, feature architecture, and multi-system planning**, helping analyze the structure of the project and design clean modular boundaries.
+- **Fast execution models (Gemini Flash tier)** — primarily used for **surgical implementation, UI polish, and targeted bug fixes** guided by the architectural plan.
 
 This is not intended to suggest that AI independently designed or developed Lightspeed. The architecture, requirements, priorities, testing decisions, and final direction remain driven by the project's creator.
 
@@ -613,7 +625,7 @@ The project continues to go through regular refactoring cycles as features are a
 **Lightly / Smoke-Tested Devices** (verified install and core gestures; not tested on every daily build):
 
 - **Huawei Nova 3i** — legacy device running **EMUI 9** (Android 9).
-- **Tecno Spark Go 1** — entry-level **32-bit** device (`armeabi-v7a`) running Android 14.
+- **Tecno Spark Go 1** — entry-level **64-bit** device (`arm64-v8a`) running **Android 14 (Go Edition)**.
 
 ---
 
@@ -642,7 +654,7 @@ Feature suggestions will be cataloged into the development backlog for future mi
 
 The vast majority of Lightspeed is and will remain free forever. Core gesture navigation, app launching, deflectors, system overrides, and backup reliability have zero paywalls.
 
-The **Lightspeed Infinity** tier is a **$5** one-time lifetime unlock on [Buy Me a Coffee](https://buymeacoffee.com/sbflabs/e/579114) (which also supports **Google Pay**) designed as a voluntary thank-you incentive for supporters. It works through a **Server-free offline key**: no accounts, no servers, and no network checks. Buy Me a Coffee supporters also receive a free Google Play code if/when Lightspeed launches there. Every dollar goes a long way toward development, maintenance, and **GitHub & XDA Forums** (plus Reddit & YouTube) community support—while unlocking cosmetic perks, signature cockpit themes, custom reticle collimators, Multi-Device Live SAF Sync, and unlimited Cockpit Gear sets (free users get 2; 3 of the 13 optical themes are free, the other 10 require Infinity; includes a 7-day offline trial). If Lightspeed helps your workflow, starring the repo and sharing/upvoting the original posts on XDA, Reddit, or YouTube helps just as much.
+The **Lightspeed Infinity** tier is a **$5** one-time lifetime unlock on [Buy Me a Coffee](https://buymeacoffee.com/sbflabs/e/579114) (no Buy Me a Coffee account required — **Cards &amp; Google Pay** supported) designed as a voluntary thank-you incentive for supporters. It uses a **server-free offline RSA key**: zero accounts, zero servers, and zero `INTERNET` permission. Supporters also receive a free Google Play code if/when Lightspeed launches there. Core gesture navigation, app launching, deflectors, system overrides, and backups stay free forever; Infinity unlocks cosmetic perks, the 10 extra optical themes (3 are free), custom reticle collimators, Multi-Device Live SAF Sync, and unlimited Cockpit Gear sets (free users get 2; includes a 7-day offline trial — if a trial ends, SAF files, custom themes, and extra Gear Sets remain safely saved on-device). If Lightspeed helps your workflow, starring the repo and sharing/upvoting the original posts on XDA, Reddit, or YouTube helps just as much.
 
 ---
 
@@ -652,4 +664,4 @@ The **Lightspeed Infinity** tier is a **$5** one-time lifetime unlock on [Buy Me
 <sup><a href="#index">[↑ Return to Index]</a></sup>
 
 - **License**: Source-available for personal, non-commercial use. See [LICENSE](LICENSE).
-- **Credits & Inspirations**: Detailed acknowledgments of third-party inspirations, open-source community ethos, and required notices (including Shizuku API MIT) can be found in [CREDITS.md](CREDITS.md).
+- **Credits & Inspirations**: Open public iteration thanks to independent builders including **Hari Prabhu (`@hari161008`)**, **`@thejaustin` (`Shizuku+ / ShizukuPlus`)**, and **MiXplorer**. Full third-party acknowledgments and permissive license notices (including Shizuku API MIT) live in [CREDITS.md](CREDITS.md).

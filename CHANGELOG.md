@@ -5,6 +5,27 @@ All notable changes to the Lightspeed Gesture Launcher & Workspace are documente
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [1.6.2] - 2026-12-28 — 📘 4-Chapter Guidebook & Unified Controls
+
+### ✨ What's New
+- **4-Chapter Visual Guidebook:** Redesigned the Stranded in Space Guidebook into four swipeable chapters (**Launch**, **Gestures**, **Decks**, and **System**) with progressive difficulty tiers (**Basics**, **Intermediate**, **Master**), device-frame illustrations, an integrated search bar + handedness-aligned Chapters & Links menu, and Return-to-Guidebook jump memory.
+- **Shizuku 3-Finger Multi-Touch Gestures (Experimental Labs):** Added opt-in system-wide 3-finger directional swipes powered by Shizuku, with a dedicated Live Sync slice, live action picker wiring, and honest OEM conflict guidance.
+- **System-Wide App Touch Lock:** Lock touches over any game, video, or reader with pure black OLED dimming and a borderless interlocking-gears unlock gesture (assignable across gestures, Gear Sets, and Vista Deck).
+- **Russian (`ru`) Locale, Reusable My Lists & Temporary Action-Swap:** Added full Russian localization (5th supported language), reusable mixed **My Lists** inside the Action Selection Menu, unified **Temporary Action-Swap** to briefly flip opposite sides, and fleet-synced Live Sync triggers (including Screen Unlock).
+- **Culprit Hunter Safe Cache Cleaner & Habits / Rituals:** Added non-destructive per-app cache cleaning alongside geared thumbwheels across Drain, Space, and Shield, plus **Habits / Rituals** mode with custom notification styling and granular Browser / Custom-Tab / PWA Airlock rules.
+
+### 🎨 What's Polished
+- **Grouped Deflector Gestures & Quick-Hop Dropdowns:** Organized Deflector flank gestures into three collapsible groups (**Simple Taps & Swipes**, **Rebound Gestures**, **Two-Step Gestures**) with a tap-anywhere **Standard / + Hold** toggle and Finger Progress Bar enabled by default; upgraded Central Command Quick-Hop to dropdown selectors (including **About**).
+- **Refueling Bay Defaults & 3-Tab Studio:** Promoted **Aegis Prism**, **Backdrop** graph placement, and **Last Charge** telemetry as defaults; added **Stay Open on Unplug**, 15-minute power-bank burst coalescing with a Previous Charge Ghost trace, and a 3-tab Refueling Studio (**Gauge & Graph**, **Clock & Layout**, **Power & Sleep**).
+- **Animation-First Onboarding & Slimmer Pickers:** Upgraded Welcome Aboard with a reactive phone/tablet hero, added adaptive 2-column A–Z index scrollbars, slimmed the Action Selection Menu, organized Category Cruise Edit into 3 tabs (**List**, **Grid**, **Cruise**), and promoted **Meditative** as the default Astrogation Airlock style.
+
+### 🐛 What's Fixed
+- **Performance, Battery & Stability:** Resolved Samsung reminder ANRs, idle GPU surface retention on hidden overlays, high-frequency media-session floods, and Sonic Deck idle teardown for smoother 90Hz/120Hz scrolling.
+- **Rotation, Floating Windows & Blueprints:** Eliminated Telemetry HUD rotation lag when returning from landscape apps, prioritized visible floating/freeform windows when closing apps, fixed full collapsed-state blueprint resets across Deflectors, HUD Strip, Sonic Deck, and Vista Deck, and hardened optical glass theme & slider persistence across app updates.
+
+
 ## [1.6.1] - 2026-12-15 — 🛠️ Precision Polish, Granular Sync & Fixes
 
 ### ✨ Features & UX Improvements

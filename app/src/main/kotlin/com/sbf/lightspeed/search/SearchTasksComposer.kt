@@ -111,6 +111,8 @@ internal fun <T> InlineSortFlyout(
 @Composable
 internal fun ActionItemInlineAddPanel(
     initialItem: ActionItem? = null,
+    seedTitle: String = "",
+    seedSignal: Int = 0,
     onDismiss: () -> Unit,
     onSave: (
         title: String,
@@ -119,20 +121,26 @@ internal fun ActionItemInlineAddPanel(
         dayOfWeek: Int?,
         month: Int?,
         dayOfMonth: Int?,
-        reminderMs: Long?
+        reminderMs: Long?,
+        notifIcon: String?,
+        notifAccent: String?,
+        notifBehavior: String?,
+        notifCustomText: String?
     ) -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val is24Hour = remember(context) { WheelPickerFormatters.is24Hour(context) }
     val lsColors = LightspeedStyle.colors
     val colors = MaterialTheme.colorScheme
-    val nowZdt = remember(initialItem?.id) {
+    val nowZdt = remember(initialItem?.id, seedSignal) {
         initialItem?.reminderAtMs?.let {
             java.time.ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(it), ZoneId.systemDefault())
         } ?: ZonedDateTime.now().plusHours(1).withMinute(0).withSecond(0).withNano(0)
     }
 
-    var title by remember(initialItem?.id) { mutableStateOf(initialItem?.title.orEmpty()) }
+    var title by remember(initialItem?.id, seedSignal) {
+        mutableStateOf(initialItem?.title ?: seedTitle)
+    }
     var recurrence by remember(initialItem?.id) { mutableStateOf(initialItem?.effectiveRecurrence() ?: ActionRecurrenceMode.ONE_TIME) }
     var dayPhase by remember(initialItem?.id) { mutableStateOf(initialItem?.dayPhase ?: HabitDayPhase.ANYTIME) }
     var scheduleEnabled by remember(initialItem?.id) { mutableStateOf(initialItem?.reminderAtMs != null) }
@@ -142,6 +150,10 @@ internal fun ActionItemInlineAddPanel(
     var wheelHour by remember(initialItem?.id) { mutableIntStateOf(nowZdt.hour) }
     var wheelMin by remember(initialItem?.id) { mutableIntStateOf(nowZdt.minute) }
     var selectedDow by remember(initialItem?.id) { mutableIntStateOf(initialItem?.anchorDayOfWeek ?: nowZdt.dayOfWeek.value) }
+    var notifIcon by remember(initialItem?.id) { mutableStateOf(HabitNotifIcon.fromWire(initialItem?.notifIcon)) }
+    var notifAccent by remember(initialItem?.id) { mutableStateOf(HabitNotifAccent.fromWire(initialItem?.notifAccent)) }
+    var notifBehavior by remember(initialItem?.id) { mutableStateOf(HabitNotifBehavior.fromWire(initialItem?.notifBehavior)) }
+    var notifCustomText by remember(initialItem?.id) { mutableStateOf(initialItem?.notifCustomText.orEmpty()) }
 
     fun computeTargetMs(): Long? {
         val zone = ZoneId.systemDefault()
@@ -285,11 +297,19 @@ internal fun ActionItemInlineAddPanel(
         }
 
         if (recurrence == ActionRecurrenceMode.WEEKLY) {
+            val startDow = remember(context) {
+                when (com.sbf.lightspeed.system.LightspeedUsageWindows.weekStartDay(context)) {
+                    java.util.Calendar.SATURDAY -> 6
+                    java.util.Calendar.SUNDAY -> 7
+                    else -> 1
+                }
+            }
+            val orderedDows = remember(startDow) { (0..6).map { ((startDow - 1 + it) % 7) + 1 } }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                for (dow in 1..7) {
+                for (dow in orderedDows) {
                     val active = selectedDow == dow
                     Box(
                         modifier = Modifier
@@ -408,6 +428,17 @@ internal fun ActionItemInlineAddPanel(
                     )
                 }
             }
+
+            InlineNotificationStyleEditor(
+                notifIcon = notifIcon,
+                notifAccent = notifAccent,
+                notifBehavior = notifBehavior,
+                notifCustomText = notifCustomText,
+                onIconChange = { notifIcon = it },
+                onAccentChange = { notifAccent = it },
+                onBehaviorChange = { notifBehavior = it },
+                onCustomTextChange = { notifCustomText = it }
+            )
         }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -422,7 +453,19 @@ internal fun ActionItemInlineAddPanel(
                     val dow = if (recurrence == ActionRecurrenceMode.WEEKLY) selectedDow else null
                     val month = if (recurrence == ActionRecurrenceMode.YEARLY) wheelMonth else null
                     val dom = if (recurrence == ActionRecurrenceMode.MONTHLY || recurrence == ActionRecurrenceMode.YEARLY) wheelDay else null
-                    onSave(title.trim(), recurrence, dayPhase, dow, month, dom, computeTargetMs())
+                    onSave(
+                        title.trim(),
+                        recurrence,
+                        dayPhase,
+                        dow,
+                        month,
+                        dom,
+                        computeTargetMs(),
+                        notifIcon.wire,
+                        notifAccent.wire,
+                        notifBehavior.wire,
+                        notifCustomText.trim()
+                    )
                 }
             ) {
                 Text(lsString(R.string.search_save), fontSize = 12.sp)

@@ -102,6 +102,10 @@ object ElevatedTaskCloser {
         AppSwitcherHelper.switchToPreviousApp(context)
     }
 
+    fun switchToNextApp(context: Context) {
+        AppSwitcherHelper.switchToNextApp(context)
+    }
+
     internal fun getTopForegroundTaskInfo(context: Context): ForegroundTaskInfo =
         TaskInspector.getTopForegroundTaskInfo(context)
 

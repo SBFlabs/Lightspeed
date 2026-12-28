@@ -121,13 +121,9 @@ object DeckThemeManager {
     fun setPreviewOverride(context: Context, styleId: String) {
         if (DeckStylePresets.ALL.none { it.styleId == styleId }) return
         if (!loaded) refresh(context)
-        val prevBlurRadius = _snapshotFlow.value.windowBlurRadiusPx
         previewStyleId = styleId
         publish(context, styleId)
-        syncLiveBackdropOnThemeTransition(
-            context = context,
-            forceRecapture = (prevBlurRadius <= 0 || CentralCommandBackdropBlur.backdropBitmap == null)
-        )
+        syncLiveBackdropOnThemeTransition(context = context, forceRecapture = false)
     }
 
     /**
@@ -137,14 +133,10 @@ object DeckThemeManager {
     @Synchronized
     fun clearPreviewOverride(context: Context) {
         if (previewStyleId == null) return
-        val prevBlurRadius = _snapshotFlow.value.windowBlurRadiusPx
         previewStyleId = null
         val id = getCommittedStyleId(context)
         publish(context, id)
-        syncLiveBackdropOnThemeTransition(
-            context = context,
-            forceRecapture = (prevBlurRadius <= 0 || CentralCommandBackdropBlur.backdropBitmap == null)
-        )
+        syncLiveBackdropOnThemeTransition(context = context, forceRecapture = false)
     }
 
     /**
@@ -164,16 +156,37 @@ object DeckThemeManager {
         }
         publish(context, styleId)
         loaded = true
-        syncLiveBackdropOnThemeTransition(context = context, forceRecapture = true)
+        syncLiveBackdropOnThemeTransition(context = context, forceRecapture = false)
+    }
+
+    /**
+     * Pure decision rule for screenshot-backed theme transitions:
+     * - Reuses an already-captured clean backdrop when switching between blurred themes (e.g.
+     *   Liquid Jelly -> Glass Lava) so Lightspeed never flickers or risks capturing itself.
+     * - Triggers a masked capture when no backdrop exists yet (e.g. Material 3 -> Glass Lava
+     *   or Native -> Screenshot mode) or when [forceRecapture] is explicitly requested.
+     */
+    internal fun shouldRecaptureBackdropOnThemeTransition(
+        nextBlurRadiusPx: Int,
+        nextPanelAlpha: Float,
+        useScreenshotBlur: Boolean,
+        hasExistingBackdrop: Boolean,
+        forceRecapture: Boolean
+    ): Boolean {
+        if (!useScreenshotBlur) return false
+        if (nextBlurRadiusPx <= 0 || nextPanelAlpha >= 0.99f) return false
+        return forceRecapture || !hasExistingBackdrop
     }
 
     /**
      * Routes all screenshot-backed theme transitions through the single masked
-     * hide -> wait 1–2 frames -> capture -> restore helper so Lightspeed windows and
+     * hide -> wait -> commit -> capture -> restore helper so Lightspeed windows and
      * overlays never capture themselves in the backdrop snapshot.
      */
-    fun syncLiveBackdropOnThemeTransition(context: Context, forceRecapture: Boolean = true) {
-        val nextBlurRadius = _snapshotFlow.value.windowBlurRadiusPx
+    fun syncLiveBackdropOnThemeTransition(context: Context, forceRecapture: Boolean = false) {
+        val nextSnapshot = _snapshotFlow.value
+        val nextBlurRadius = nextSnapshot.windowBlurRadiusPx
+        val isOpaquePanel = nextSnapshot.panelAlpha >= 0.99f
         val hasVisibleHosts = CentralCommandBackdropBlur.hasRegisteredHostWindows() ||
             CentralCommandCaptureMaskHelper.hasVisibleHostSurfaces() ||
             CentralCommandActivity.isActive ||
@@ -186,18 +199,27 @@ object DeckThemeManager {
         val blurMode = BackdropBlurModeManager.getMode(context)
         val useScreenshot = BackdropBlurModeManager.shouldUseScreenshotBlur(wm, blurMode)
 
-        if (nextBlurRadius <= 0 || !useScreenshot) {
+        if (nextBlurRadius <= 0 || isOpaquePanel || !useScreenshot) {
             CentralCommandBackdropBlur.clearBitmap()
             CentralCommandActivity.updateAnyActiveWindowBlur()
-        } else {
+        } else if (shouldRecaptureBackdropOnThemeTransition(
+                nextBlurRadiusPx = nextBlurRadius,
+                nextPanelAlpha = nextSnapshot.panelAlpha,
+                useScreenshotBlur = useScreenshot,
+                hasExistingBackdrop = CentralCommandBackdropBlur.backdropBitmap != null,
+                forceRecapture = forceRecapture
+            )
+        ) {
             CentralCommandBackdropBlur.prepareForCentralCommand(
                 windowManager = wm,
-                forceRecapture = forceRecapture,
+                forceRecapture = true,
                 settleDelayMs = 0L,
                 hideActiveHosts = true
             ) {
                 CentralCommandActivity.updateAnyActiveWindowBlur()
             }
+        } else {
+            CentralCommandActivity.updateAnyActiveWindowBlur()
         }
     }
 
@@ -225,7 +247,7 @@ object DeckThemeManager {
      * windowBlurRadiusPx, progressiveEndBlurPx and tintArgb come from the saved customization.
      */
     private fun mergePrismCalibration(context: Context, preset: DeckThemeSnapshot): DeckThemeSnapshot {
-        val hasCustomization = context.defaultPrefs().contains("pref_deck_theme_custom_${preset.styleId}_blur")
+        val hasCustomization = ThemeCustomizationManager.hasCustomization(context.defaultPrefs(), preset.styleId)
         if (hasCustomization) {
             return preset.copy(
                 progressiveStartBlurPx = minOf(preset.progressiveStartBlurPx, preset.windowBlurRadiusPx),

@@ -354,6 +354,7 @@ object LightspeedBackupEngine {
                 if (key == LightspeedPreferences.KEY_SCREEN_TIME_WEEK_CYCLE_MODE) {
                     val rawMode = value.toString().trim()
                     val validModes = setOf(
+                        LightspeedPreferences.WEEK_CYCLE_FOLLOW_DEVICE,
                         LightspeedPreferences.WEEK_CYCLE_SATURDAY,
                         LightspeedPreferences.WEEK_CYCLE_SUNDAY,
                         LightspeedPreferences.WEEK_CYCLE_MONDAY,
@@ -434,9 +435,9 @@ object LightspeedBackupEngine {
                         importedCount++
                     }
                     is Number -> {
-                        if (existingVal is Float || value is Double || key.startsWith(LightspeedPreferences.KEY_PER_APP_VOLUME_PREFIX) || key == LightspeedPreferences.KEY_BACK_TAP_THRESHOLD || key.contains("threshold") || key.contains("scale") || key.contains("friction") || key.contains("sensitivity") || key.contains("velocity")) {
+                        if (existingVal is Float || value is Double || key.startsWith(LightspeedPreferences.KEY_PER_APP_VOLUME_PREFIX) || key == LightspeedPreferences.KEY_BACK_TAP_THRESHOLD || key.contains("threshold") || key.contains("scale") || key.contains("friction") || key.contains("sensitivity") || key.contains("velocity") || (key.startsWith("pref_deck_theme_custom_") && (key.endsWith("_opacity") || key.endsWith("_corner") || key.endsWith("_border") || key.endsWith("_glow") || key.endsWith("_highlight")))) {
                             editor.putFloat(key, value.toFloat())
-                        } else if (existingVal is Long || key.endsWith("_time") || key.endsWith("_timestamp") || key == LightspeedPreferences.KEY_BATTERY_TRACKED_MILLICYCLES) {
+                        } else if (existingVal is Long || key.endsWith("_time") || key.endsWith("_timestamp") || key == LightspeedPreferences.KEY_BATTERY_TRACKED_MILLICYCLES || (key.startsWith("pref_deck_theme_custom_") && key.endsWith("_tint"))) {
                             editor.putLong(key, value.toLong())
                         } else {
                             editor.putInt(key, value.toInt())
@@ -449,7 +450,7 @@ object LightspeedBackupEngine {
                         } else if (existingVal is Float || key == LightspeedPreferences.KEY_BACK_TAP_THRESHOLD) {
                             val floatVal = value.toFloatOrNull()
                             if (floatVal != null) editor.putFloat(key, floatVal) else editor.putString(key, value)
-                        } else if (existingVal is Int || key.startsWith("pref_hardware_") || key.startsWith("pref_sidebar_") || key.startsWith("pref_statusbar_") || key.startsWith("pref_bottom_statusbar_") || key.startsWith("pref_notch_") || key.startsWith("pref_horizon_rail_") || key.startsWith("last_active_set_index") || key == LightspeedPreferences.KEY_REFUELING_WIDGET_ID || key == LightspeedPreferences.KEY_CAPSULE_WIDGET_ID || key == LightspeedPreferences.KEY_REFUELING_STACK_LAST_PAGE || key == LightspeedPreferences.KEY_REFUELING_GRID_GAP_DP || key.startsWith("widget_width_pct_") || key.startsWith("widget_height_") || key == LightspeedPreferences.KEY_MEDIA_SKIP_SECONDS || key == LightspeedPreferences.KEY_MEDIA_SKIP_FORWARD_SECONDS || key == LightspeedPreferences.KEY_MEDIA_SKIP_BACKWARD_SECONDS || key == LightspeedPreferences.KEY_CHARGE_LIMIT_PERCENTAGE) {
+                        } else if (existingVal is Int || key.startsWith("pref_hardware_") || key.startsWith("pref_sidebar_") || key.startsWith("pref_statusbar_") || key.startsWith("pref_bottom_statusbar_") || key.startsWith("pref_notch_") || key.startsWith("pref_horizon_rail_") || key.startsWith("last_active_set_index") || key == LightspeedPreferences.KEY_REFUELING_WIDGET_ID || key == LightspeedPreferences.KEY_CAPSULE_WIDGET_ID || key == LightspeedPreferences.KEY_REFUELING_STACK_LAST_PAGE || key == LightspeedPreferences.KEY_REFUELING_STACK_PINNED_WIDGET_ID || key == LightspeedPreferences.KEY_REFUELING_GRID_GAP_DP || key.startsWith("widget_width_pct_") || key.startsWith("widget_height_") || key == LightspeedPreferences.KEY_MEDIA_SKIP_SECONDS || key == LightspeedPreferences.KEY_MEDIA_SKIP_FORWARD_SECONDS || key == LightspeedPreferences.KEY_MEDIA_SKIP_BACKWARD_SECONDS || key == LightspeedPreferences.KEY_CHARGE_LIMIT_PERCENTAGE) {
                             val intVal = value.toIntOrNull()
                             if (intVal != null) editor.putInt(key, intVal) else editor.putString(key, value)
                         } else if (existingVal is Long || key.endsWith("_time") || key.endsWith("_timestamp") || key == LightspeedPreferences.KEY_BATTERY_TRACKED_MILLICYCLES) {

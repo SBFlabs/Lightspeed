@@ -52,17 +52,11 @@ internal fun LightspeedAccessibilityService.setupNotchOverlay() {
     } catch (e: Exception) { logSwallowed("LightspeedAccessibilityOverlays", "setupNotchOverlay:47", e) }
 }
 
-internal fun LightspeedAccessibilityService.setupStatusBarOverlay(prefs: SharedPreferences) {
+internal fun LightspeedAccessibilityService.setupStatusBarVisualOverlayOnly(prefs: SharedPreferences) {
     val enabled = prefs.getBoolean(LightspeedPreferences.KEY_STATUSBAR_ENABLED, false)
     val isStatusBarPreview = prefs.getBoolean(LightspeedPreferences.KEY_STATUSBAR_PREVIEW, false)
-    val dlRouting = prefs.getString(LightspeedPreferences.KEY_RAIL_DOWNLOADS_ROUTING, "top_line") ?: "top_line"
     val mediaRouting = prefs.getString(LightspeedPreferences.KEY_RAIL_MEDIA_ROUTING, "none") ?: "none"
-    val isRailRoutingActive = dlRouting == "top_line" || dlRouting == "both" || mediaRouting == "top_line" || mediaRouting == "both"
-    val isRailPreview = prefs.getBoolean(LightspeedPreferences.KEY_HORIZON_RAIL_PREVIEW, false)
 
-    if (!enabled && !isStatusBarPreview && !isRailRoutingActive && !isRailPreview) return
-
-    val screenWidthPx = resources.displayMetrics.widthPixels
     val density = resources.displayMetrics.density
     val isLandscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     val sensorThicknessDp = (if (isLandscape) prefs.getInt(LightspeedPreferences.KEY_STATUSBAR_THICKNESS_LANDSCAPE, 35) else prefs.getInt(LightspeedPreferences.KEY_STATUSBAR_THICKNESS, 35)).coerceIn(10, 52)
@@ -117,13 +111,21 @@ internal fun LightspeedAccessibilityService.setupStatusBarOverlay(prefs: SharedP
     statusBarOverlayView = LightspeedStatusBarOverlay(this, this)
     try {
         windowManager?.addView(statusBarOverlayView, statusBarWindowParams)
-    } catch (e: Exception) { logSwallowed("LightspeedAccessibilityOverlays", "setupStatusBarOverlay:109", e) }
+    } catch (e: Exception) { logSwallowed("LightspeedAccessibilityOverlays", "setupStatusBarVisualOverlayOnly", e) }
 
     if (mediaRouting == "top_line" || mediaRouting == "both") {
         com.sbf.lightspeed.system.LightspeedMediaManager.ensureSessionMonitorRegistered(this)
     }
+}
+
+internal fun LightspeedAccessibilityService.setupStatusBarOverlay(prefs: SharedPreferences) {
     setupSensorTouchOverlay(prefs)
     setupBottomSensorTouchOverlay(prefs)
+    if (shouldAttachStatusBarVisualOverlay(prefs, suppressed = false)) {
+        setupStatusBarVisualOverlayOnly(prefs)
+    } else {
+        detachStatusBarVisualOverlayIfIdle()
+    }
 }
 
 internal fun LightspeedAccessibilityService.setupSensorTouchOverlay(prefs: SharedPreferences) {
@@ -205,9 +207,13 @@ internal fun LightspeedAccessibilityService.updateSensorTouchOverlayFromPrefs(pr
         sensorTouchWindowParams.height = sensorHeight.toInt().coerceAtLeast(1)
         sensorTouchWindowParams.x = sensorLeft.toInt()
         sensorTouchWindowParams.y = sensorTop.toInt()
-        try {
-            windowManager?.updateViewLayout(sensorTouchOverlayView, sensorTouchWindowParams)
-        } catch (e: Exception) { logSwallowed("LightspeedAccessibilityOverlays", "updateSensorTouchOverlayFromPrefs:191", e) }
+        sensorTouchOverlayView?.let { v ->
+            if (v.isAttachedToWindow || v.parent != null) {
+                try {
+                    windowManager?.updateViewLayout(v, sensorTouchWindowParams)
+                } catch (e: Exception) { logSwallowed("LightspeedAccessibilityOverlays", "updateSensorTouchOverlayFromPrefs:191", e) }
+            }
+        }
     }
 }
 
@@ -290,9 +296,13 @@ internal fun LightspeedAccessibilityService.updateBottomSensorTouchOverlayFromPr
         bottomSensorTouchWindowParams.height = sensorHeight.toInt().coerceAtLeast(1)
         bottomSensorTouchWindowParams.x = sensorLeft.toInt()
         bottomSensorTouchWindowParams.y = sensorOffsetY.toInt()
-        try {
-            windowManager?.updateViewLayout(bottomSensorTouchOverlayView, bottomSensorTouchWindowParams)
-        } catch (e: Exception) { logSwallowed("LightspeedAccessibilityOverlays", "updateBottomSensorTouchOverlayFromPrefs", e) }
+        bottomSensorTouchOverlayView?.let { v ->
+            if (v.isAttachedToWindow || v.parent != null) {
+                try {
+                    windowManager?.updateViewLayout(v, bottomSensorTouchWindowParams)
+                } catch (e: Exception) { logSwallowed("LightspeedAccessibilityOverlays", "updateBottomSensorTouchOverlayFromPrefs", e) }
+            }
+        }
     }
 }
 
@@ -304,11 +314,8 @@ internal fun LightspeedAccessibilityService.updateStatusBarOverlayFromPrefs(pref
     val isRailRoutingActive = dlRouting == "top_line" || dlRouting == "both" || mediaRouting == "top_line" || mediaRouting == "both"
     val isRailPreview = prefs.getBoolean(LightspeedPreferences.KEY_HORIZON_RAIL_PREVIEW, false)
 
-    if (!enabled && !isStatusBarPreview && !isRailRoutingActive && !isRailPreview) {
-        statusBarOverlayView?.let {
-            try { windowManager?.removeView(it) } catch (e: Exception) { logSwallowed("LightspeedAccessibilityOverlays", "updateStatusBarOverlayFromPrefs:204", e) }
-            statusBarOverlayView = null
-        }
+    if (!shouldAttachStatusBarVisualOverlay(prefs, suppressed = false)) {
+        detachStatusBarVisualOverlayIfIdle()
         return
     }
 
@@ -337,7 +344,7 @@ internal fun LightspeedAccessibilityService.updateStatusBarOverlayFromPrefs(pref
     val heightPx = (effectiveHeightDp * density).toInt()
 
     if (statusBarOverlayView == null) {
-        setupStatusBarOverlay(prefs)
+        setupStatusBarVisualOverlayOnly(prefs)
     } else {
         val isHudActive = statusBarOverlayView?.isHudActive() == true
         statusBarWindowParams.flags = statusBarWindowParams.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
@@ -354,9 +361,13 @@ internal fun LightspeedAccessibilityService.updateStatusBarOverlayFromPrefs(pref
         if (mediaRouting == "top_line" || mediaRouting == "both") {
             com.sbf.lightspeed.system.LightspeedMediaManager.ensureSessionMonitorRegistered(this)
         }
-        try {
-            windowManager?.updateViewLayout(statusBarOverlayView, statusBarWindowParams)
-        } catch (e: Exception) { logSwallowed("LightspeedAccessibilityOverlays", "updateStatusBarOverlayFromPrefs:250", e) }
+        statusBarOverlayView?.let { v ->
+            if (v.isAttachedToWindow || v.parent != null) {
+                try {
+                    windowManager?.updateViewLayout(v, statusBarWindowParams)
+                } catch (e: Exception) { logSwallowed("LightspeedAccessibilityOverlays", "updateStatusBarOverlayFromPrefs:250", e) }
+            }
+        }
     }
 }
 
@@ -390,6 +401,25 @@ internal fun LightspeedAccessibilityService.triggerDeflectorGlowInternal(isLeft:
     }
 }
 
+internal fun LightspeedAccessibilityService.bringPreviewOverlayToFront(
+    view: View?,
+    params: WindowManager.LayoutParams?
+) {
+    if (view == null || params == null) return
+    if (!com.sbf.lightspeed.settings.CentralCommandOverlayHost.isShowing()) return
+    val wm = windowManager ?: return
+    handler.post {
+        if (!com.sbf.lightspeed.settings.CentralCommandOverlayHost.isShowing()) return@post
+        if (!view.isAttachedToWindow && view.parent == null) return@post
+        try {
+            wm.removeViewImmediate(view)
+            wm.addView(view, params)
+        } catch (e: Exception) {
+            logSwallowed("LightspeedAccessibilityOverlays", "bringPreviewOverlayToFront", e)
+        }
+    }
+}
+
 internal fun LightspeedAccessibilityService.updateWindowLayoutInternal(expand: Boolean) {
     if (windowManager == null || overlayView == null) return
     com.sbf.lightspeed.system.display.LightspeedRefreshRateEngine.applyOverlayPeakBoost(this, windowParams, expand)
@@ -402,8 +432,10 @@ internal fun LightspeedAccessibilityService.updateWindowLayoutInternal(expand: B
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val blurMode = com.sbf.lightspeed.settings.BackdropBlurModeManager.getMode(this)
             val isBlurEnabled = com.sbf.lightspeed.settings.BackdropBlurModeManager.shouldUseNativeBlur(windowManager, blurMode)
-            val themeBlurRadius = com.sbf.lightspeed.settings.DeckThemeManager.snapshotFlow.value.windowBlurRadiusPx.coerceIn(0, 150)
-            if (isBlurEnabled && themeBlurRadius > 0) {
+            val snapshot = com.sbf.lightspeed.settings.DeckThemeManager.snapshotFlow.value
+            val themeBlurRadius = snapshot.windowBlurRadiusPx.coerceIn(0, 150)
+            val isOpaqueBackdrop = snapshot.panelAlpha >= 0.99f
+            if (isBlurEnabled && themeBlurRadius > 0 && !isOpaqueBackdrop) {
                 windowParams.flags = windowParams.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
                 windowParams.blurBehindRadius = themeBlurRadius
             } else {
@@ -411,10 +443,18 @@ internal fun LightspeedAccessibilityService.updateWindowLayoutInternal(expand: B
                 windowParams.blurBehindRadius = 0
             }
         }
-        windowManager?.updateViewLayout(overlayView, windowParams)
+        overlayView?.let { v ->
+            if (v.isAttachedToWindow || v.parent != null) {
+                try {
+                    windowManager?.updateViewLayout(v, windowParams)
+                } catch (e: Exception) { logSwallowed("LightspeedAccessibilityOverlays", "updateWindowLayoutInternal:expand", e) }
+            }
+        }
         leftWingOverlayView?.let { wing ->
             leftWingWindowParams.flags = leftWingWindowParams.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-            try { windowManager?.updateViewLayout(wing, leftWingWindowParams) } catch (_: Exception) {}
+            if (wing.isAttachedToWindow || wing.parent != null) {
+                try { windowManager?.updateViewLayout(wing, leftWingWindowParams) } catch (_: Exception) {}
+            }
         }
     } else {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -423,7 +463,9 @@ internal fun LightspeedAccessibilityService.updateWindowLayoutInternal(expand: B
         }
         leftWingOverlayView?.let { wing ->
             leftWingWindowParams.flags = leftWingWindowParams.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-            try { windowManager?.updateViewLayout(wing, leftWingWindowParams) } catch (_: Exception) {}
+            if (wing.isAttachedToWindow || wing.parent != null) {
+                try { windowManager?.updateViewLayout(wing, leftWingWindowParams) } catch (_: Exception) {}
+            }
         }
         overlayView?.updateMetricsDimensions()
     }
@@ -477,12 +519,30 @@ internal fun LightspeedAccessibilityService.updateOverlaysVisibilityInternal(isL
 
     // 0. Master Flight Deck Standby Guard: If disarmed or in pass-through touch mode, dismantle all overlays instantly
     if (!LightspeedPreferences.isMasterFlightArmed(this) || isPassThroughActive) {
+        detachStatusBarVisualOverlayIfIdle()
         statusBarOverlayView?.visibility = View.GONE
-        notchOverlayView?.visibility = View.GONE
-        sensorTouchOverlayView?.visibility = View.GONE
-        bottomSensorTouchOverlayView?.visibility = View.GONE
-        overlayView?.visibility = View.GONE
-        leftWingOverlayView?.visibility = View.GONE
+        detachNotchOverlayNow()
+        sensorTouchOverlayView?.let {
+            if (!it.isScrubInProgress()) {
+                try { if (it.isAttachedToWindow) windowManager?.removeView(it) } catch (_: Exception) {}
+                sensorTouchOverlayView = null
+            } else {
+                it.visibility = View.GONE
+            }
+        }
+        bottomSensorTouchOverlayView?.let {
+            if (!it.isScrubInProgress()) {
+                try { if (it.isAttachedToWindow) windowManager?.removeView(it) } catch (_: Exception) {}
+                bottomSensorTouchOverlayView = null
+            } else {
+                it.visibility = View.GONE
+            }
+        }
+        val isIdle = overlayView == null ||
+            overlayView?.currentLayer == CruiseLayer.HIDDEN ||
+            overlayView?.currentLayer == CruiseLayer.NEUTRAL
+        syncCruiseOverlayAttachment(shouldShow = false, isCruiseIdle = isIdle, pillOnlyMode = false)
+        syncLeftWingAttachment(shouldShow = false, pillOnlyMode = false)
         if (mediaScrubberDialog != null) {
             hideMediaScrubber()
         } else {
@@ -554,16 +614,59 @@ internal fun LightspeedAccessibilityService.updateOverlaysVisibilityInternal(isL
     val hideSensorWhileOverlayExpanded = !isCruiseOverlayIdle || overlayView?.isHudEditMode == true || isComposeOverlaySuppressingSensors
     val shouldHideTopHud = hideTopHudOnLock || isRefueling || isInfinixStandby || isDoze || isSuppressedByOrientation()
 
-    statusBarOverlayView?.visibility = if (hideRailOnLock || isRefueling || isInfinixStandby || isDoze || isSuppressedByOrientation()) View.GONE else View.VISIBLE
-    notchOverlayView?.visibility = if (shouldHideTopHud) View.GONE else View.VISIBLE
-    sensorTouchOverlayView?.visibility = if (shouldHideTopHud || hideSensorOnLock || hideSensorWhileOverlayExpanded || isTopSensorExcludedByApp) View.GONE else View.VISIBLE
-    bottomSensorTouchOverlayView?.visibility = if (hideSensorOnLock || isRefueling || isInfinixStandby || isDoze || isSuppressedByOrientation() || hideSensorWhileOverlayExpanded || isBottomSensorExcludedByApp) View.GONE else View.VISIBLE
+    val statusBarSuppressed = hideRailOnLock || isRefueling || isInfinixStandby || isDoze || isSuppressedByOrientation()
+    if (shouldAttachStatusBarVisualOverlay(prefs, suppressed = statusBarSuppressed)) {
+        if (statusBarOverlayView == null || statusBarOverlayView?.isAttachedToWindow == false) {
+            setupStatusBarVisualOverlayOnly(prefs)
+        }
+        statusBarOverlayView?.visibility = if (statusBarSuppressed && statusBarOverlayView?.isHudActive() != true) View.GONE else View.VISIBLE
+    } else {
+        detachStatusBarVisualOverlayIfIdle()
+    }
+
+    syncNotchOverlayAttachment(prefs, shouldHideTopHud)
+
+    val topSensorHardSuppressed = !prefs.getBoolean(LightspeedPreferences.KEY_STATUSBAR_ENABLED, false) ||
+        shouldHideTopHud || hideSensorOnLock || isTopSensorExcludedByApp
+    if (topSensorHardSuppressed) {
+        sensorTouchOverlayView?.let {
+            if (!it.isScrubInProgress()) {
+                try { if (it.isAttachedToWindow) windowManager?.removeView(it) } catch (_: Exception) {}
+                sensorTouchOverlayView = null
+            } else {
+                it.visibility = View.GONE
+            }
+        }
+    } else {
+        if (sensorTouchOverlayView == null || sensorTouchOverlayView?.isAttachedToWindow == false) {
+            setupSensorTouchOverlay(prefs)
+        }
+        sensorTouchOverlayView?.visibility = if (hideSensorWhileOverlayExpanded) View.GONE else View.VISIBLE
+    }
+
+    val bottomSensorEnabled = prefs.getBoolean(LightspeedPreferences.KEY_BOTTOM_STATUSBAR_ENABLED, false) ||
+        prefs.getBoolean(LightspeedPreferences.KEY_BOTTOM_STATUSBAR_PREVIEW, false)
+    val bottomSensorHardSuppressed = !bottomSensorEnabled || hideSensorOnLock || isRefueling ||
+        isInfinixStandby || isDoze || isSuppressedByOrientation() || isBottomSensorExcludedByApp
+    if (bottomSensorHardSuppressed) {
+        bottomSensorTouchOverlayView?.let {
+            if (!it.isScrubInProgress()) {
+                try { if (it.isAttachedToWindow) windowManager?.removeView(it) } catch (_: Exception) {}
+                bottomSensorTouchOverlayView = null
+            } else {
+                it.visibility = View.GONE
+            }
+        }
+    } else {
+        if (bottomSensorTouchOverlayView == null || bottomSensorTouchOverlayView?.isAttachedToWindow == false) {
+            setupBottomSensorTouchOverlay(prefs)
+        }
+        bottomSensorTouchOverlayView?.visibility = if (hideSensorWhileOverlayExpanded) View.GONE else View.VISIBLE
+    }
 
     val isPillOnlyLock = effectiveLocked && lockscreenMode == "hide_deflectors"
     val isFullLockdown = effectiveLocked && lockscreenMode == "full_lockdown"
-
-    overlayView?.setLockscreenPillOnlyMode(isPillOnlyLock || hideDeflectorsOnCall)
-    leftWingOverlayView?.setLockscreenPillOnlyMode(isPillOnlyLock || hideDeflectorsOnCall)
+    val pillOnlyMode = isPillOnlyLock || hideDeflectorsOnCall
 
     // Kinetic Deflectors (Left & Right Flank Wings / Edge Gesture Controls)
     val isLeftDeflectorEnabled = LightspeedPreferences.isLeftDeflectorEnabled(this)
@@ -582,19 +685,18 @@ internal fun LightspeedAccessibilityService.updateOverlaysVisibilityInternal(isL
         com.sbf.lightspeed.widget.LightspeedHomeStackOverlayActivity.isActive
     val suppressDeflectorsForModal = isInModalPicker && isCruiseOverlayIdle
 
-    val leftVisibility = if ((isLeftDeflectorEnabled || isLeftPreview) && !isOrientationSuppressed && !isFullLockdown && !suppressDeflectorsForModal && !isLeftExcludedByApp) View.VISIBLE else View.GONE
-    val rightVisibility = if ((isRightDeflectorEnabled || isRightPreview) && !isOrientationSuppressed && !isFullLockdown && !suppressDeflectorsForModal && !(isRightExcludedByApp && isCruiseOverlayIdle)) View.VISIBLE else View.GONE
+    val shouldShowLeft = (isLeftDeflectorEnabled || isLeftPreview) && !isOrientationSuppressed && !isFullLockdown && !suppressDeflectorsForModal && !isLeftExcludedByApp
+    val shouldShowRight = (isRightDeflectorEnabled || isRightPreview) && !isOrientationSuppressed && !isFullLockdown && !suppressDeflectorsForModal && !(isRightExcludedByApp && isCruiseOverlayIdle)
 
-
-    overlayView?.visibility = rightVisibility
-    leftWingOverlayView?.visibility = leftVisibility
-
-    if (rightVisibility == View.VISIBLE) {
-        overlayView?.postInvalidate()
-    }
-    if (leftVisibility == View.VISIBLE) {
-        leftWingOverlayView?.postInvalidate()
-    }
+    syncCruiseOverlayAttachment(
+        shouldShow = shouldShowRight,
+        isCruiseIdle = isCruiseOverlayIdle,
+        pillOnlyMode = pillOnlyMode
+    )
+    syncLeftWingAttachment(
+        shouldShow = shouldShowLeft,
+        pillOnlyMode = pillOnlyMode
+    )
     com.sbf.lightspeed.system.bot.LightspeedBotTrackpadOverlay.resyncGeometryAndVisibility(this)
 }
 
@@ -614,6 +716,7 @@ internal fun LightspeedAccessibilityService.resyncOverlayMetrics() {
     updateSensorTouchOverlayFromPrefs(prefs)
     updateBottomSensorTouchOverlayFromPrefs(prefs)
     notchOverlayView?.updateNotchMetrics()
+    com.sbf.lightspeed.system.display.LightspeedTelemetryHudOverlay.onConfigurationChanged(this)
     overlayView?.postInvalidate()
     leftWingOverlayView?.postInvalidate()
     statusBarOverlayView?.postInvalidate()
@@ -621,23 +724,25 @@ internal fun LightspeedAccessibilityService.resyncOverlayMetrics() {
 }
 
 internal fun LightspeedAccessibilityService.updateNotchWindowBoundsInternal(isExpanded: Boolean, targetX: Int, targetY: Int, targetWidth: Int, targetHeight: Int, isVisible: Boolean = true) {
-    if (windowManager == null || notchOverlayView == null) return
+    if (windowManager == null) return
+    if (!isVisible && !isExpanded) {
+        detachNotchOverlayNow()
+        return
+    }
+    val notch = notchOverlayView ?: return
     notchWindowParams.width = targetWidth.coerceAtLeast(1)
     notchWindowParams.height = targetHeight.coerceAtLeast(1)
     notchWindowParams.x = targetX
     notchWindowParams.y = targetY
     @Suppress("RtlHardcoded")
     notchWindowParams.gravity = Gravity.TOP or Gravity.LEFT
-    if (!isVisible) {
-        notchWindowParams.flags = notchWindowParams.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-        notchOverlayView?.visibility = View.GONE
-    } else {
-        notchWindowParams.flags = notchWindowParams.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-        notchOverlayView?.visibility = View.VISIBLE
+    notchWindowParams.flags = notchWindowParams.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+    notch.visibility = View.VISIBLE
+    if (notch.isAttachedToWindow || notch.parent != null) {
+        try {
+            windowManager?.updateViewLayout(notch, notchWindowParams)
+        } catch (e: Exception) { logSwallowed("LightspeedAccessibilityOverlays", "updateNotchWindowBoundsInternal:453", e) }
     }
-    try {
-        windowManager?.updateViewLayout(notchOverlayView, notchWindowParams)
-    } catch (e: Exception) { logSwallowed("LightspeedAccessibilityOverlays", "updateNotchWindowBoundsInternal:453", e) }
 }
 
 internal fun LightspeedAccessibilityService.setupOrientationAnchor() {
@@ -671,10 +776,23 @@ internal fun LightspeedAccessibilityService.setupOrientationAnchor() {
 
 internal fun LightspeedAccessibilityService.updateForcedOrientationInternal(orientation: Int) {
     handler.post {
+        if (orientation == ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
+            orientationAnchorView?.let { anchor ->
+                try {
+                    if (anchor.isAttachedToWindow) windowManager?.removeView(anchor)
+                } catch (e: Exception) {
+                    Log.w("LightspeedAccessibility", "Failed detaching idle orientation anchor", e)
+                }
+            }
+            orientationAnchorView = null
+            orientationAnchorParams = null
+            return@post
+        }
         val anchor = orientationAnchorView
         val params = orientationAnchorParams
-        if (anchor == null || params == null) {
-            if (orientation == ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) return@post
+        if (anchor == null || params == null || !anchor.isAttachedToWindow) {
+            orientationAnchorView = null
+            orientationAnchorParams = null
             setupOrientationAnchor()
         }
         orientationAnchorParams?.let { p ->
@@ -691,19 +809,36 @@ internal fun LightspeedAccessibilityService.updateForcedOrientationInternal(orie
     }
 }
 
-fun LightspeedAccessibilityService.showBaySleepBlackout() {
+fun LightspeedAccessibilityService.showBaySleepBlackout(
+    touchToWake: Boolean = false,
+    onWake: (() -> Unit)? = null
+) {
     handler.post {
         if (!LightspeedRefuelingActivity.isActive) return@post
         if (!defaultPrefs().getBoolean(LightspeedPreferences.KEY_REFUELING_SLEEP_BLACKOUT, true)) return@post
         lastBaySleepHeartbeat = System.currentTimeMillis()
-        if (baySleepBlackoutView != null) return@post
+        baySleepWakeCallback = onWake
+        if (baySleepBlackoutView != null) {
+            if (baySleepTouchToWake == touchToWake) return@post
+            // Mode switched (e.g. Touch-Lock pass-through <-> Sleep Shield touch-to-wake): swap overlay cleanly
+            baySleepBlackoutView?.let { old ->
+                try { windowManager?.removeView(old) } catch (e: Exception) { logSwallowed("LightspeedAccessibilityOverlays", "showBaySleepBlackout:swap", e) }
+            }
+            baySleepBlackoutView = null
+            baySleepBlackoutParams = null
+        }
+        baySleepTouchToWake = touchToWake
 
+        // During Sleep Shield (touchToWake=true), omit FLAG_NOT_TOUCHABLE so tapping anywhere—even
+        // over a floating window like MacroDroid or a chat pop-up—always wakes Refueling Bay.
+        // During Touch-Lock Complete Blackout (touchToWake=false), keep FLAG_NOT_TOUCHABLE so
+        // touches pass through to RefuelingTouchLockOverlay's unlock gears.
         @Suppress("DEPRECATION")
-        val flags = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+        val baseFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+        val flags = if (touchToWake) baseFlags else (baseFlags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -719,9 +854,7 @@ fun LightspeedAccessibilityService.showBaySleepBlackout() {
             }
         }
 
-        val view = View(this).apply {
-            setBackgroundColor(android.graphics.Color.BLACK)
-        }
+        val view = createBaySleepBlackoutView(touchToWake)
 
         baySleepBlackoutParams = params
         baySleepBlackoutView = view
@@ -745,6 +878,8 @@ fun LightspeedAccessibilityService.hideBaySleepBlackout() {
         }
         baySleepBlackoutView = null
         baySleepBlackoutParams = null
+        baySleepTouchToWake = false
+        baySleepWakeCallback = null
     }
 }
 
@@ -755,7 +890,7 @@ fun LightspeedAccessibilityService.sendBaySleepHeartbeat() {
             return@post
         }
         if (baySleepBlackoutView == null) {
-            showBaySleepBlackout()
+            showBaySleepBlackout(touchToWake = baySleepTouchToWake, onWake = baySleepWakeCallback)
         } else {
             lastBaySleepHeartbeat = System.currentTimeMillis()
         }
@@ -763,47 +898,7 @@ fun LightspeedAccessibilityService.sendBaySleepHeartbeat() {
 }
 
 internal fun LightspeedAccessibilityService.ensureOverlaysAttached() {
-    val wm = windowManager ?: return
-    val prefs = defaultPrefs()
-    overlayView?.let { v ->
-        if (!v.isAttachedToWindow) {
-            try {
-                wm.addView(v, windowParams)
-                v.post { v.updateMetricsDimensions() }
-                Log.w("LightspeedAccessibility", "Self-healed detached right overlayView")
-            } catch (e: Exception) {
-                logSwallowed("LightspeedAccessibilityOverlays", "ensureOverlaysAttached:right", e)
-            }
-        }
-    }
-    leftWingOverlayView?.let { v ->
-        if (!v.isAttachedToWindow) {
-            try {
-                wm.addView(v, leftWingWindowParams)
-                v.post { v.updateMetricsDimensions() }
-                Log.w("LightspeedAccessibility", "Self-healed detached leftWingOverlayView")
-            } catch (e: Exception) {
-                logSwallowed("LightspeedAccessibilityOverlays", "ensureOverlaysAttached:left", e)
-            }
-        }
-    }
-    if (prefs.getBoolean(LightspeedPreferences.KEY_STATUSBAR_ENABLED, false)) {
-        val sb = statusBarOverlayView
-        val st = sensorTouchOverlayView
-        if (sb == null || !sb.isAttachedToWindow || st == null || !st.isAttachedToWindow) {
-            setupStatusBarOverlay(prefs)
-            Log.w("LightspeedAccessibility", "Self-healed detached status bar / sensor overlay")
-        }
-    }
-    notchOverlayView?.let { v ->
-        if (!v.isAttachedToWindow) {
-            try {
-                wm.addView(v, notchWindowParams)
-                Log.w("LightspeedAccessibility", "Self-healed detached notchOverlayView")
-            } catch (e: Exception) {
-                logSwallowed("LightspeedAccessibilityOverlays", "ensureOverlaysAttached:notch", e)
-            }
-        }
-    }
+    if (windowManager == null) return
+    updateOverlaysVisibility()
 }
 

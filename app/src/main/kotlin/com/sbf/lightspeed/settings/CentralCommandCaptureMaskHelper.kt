@@ -20,9 +20,35 @@ import java.util.concurrent.atomic.AtomicLong
  */
 internal object CentralCommandCaptureMaskHelper {
 
+    internal const val DEFAULT_MASKED_VSYNC_FRAMES = 3
+    internal const val MIN_SURFACE_FLINGER_SETTLE_MS = 48L
+
+    internal data class MaskedCaptureWaitPlan(
+        val vsyncFrames: Int,
+        val postTraversalSettleMs: Long
+    )
+
+    internal fun resolveMaskedCaptureWaitPlan(
+        didHideAnySurface: Boolean,
+        requestedFrameWaitCount: Int = DEFAULT_MASKED_VSYNC_FRAMES,
+        extraPreDelayMs: Long = 0L
+    ): MaskedCaptureWaitPlan {
+        if (!didHideAnySurface) {
+            return MaskedCaptureWaitPlan(
+                vsyncFrames = 0,
+                postTraversalSettleMs = extraPreDelayMs.coerceAtLeast(0L)
+            )
+        }
+        return MaskedCaptureWaitPlan(
+            vsyncFrames = requestedFrameWaitCount.coerceIn(DEFAULT_MASKED_VSYNC_FRAMES, 4),
+            postTraversalSettleMs = maxOf(extraPreDelayMs.coerceAtLeast(0L), MIN_SURFACE_FLINGER_SETTLE_MS)
+        )
+    }
+
     private data class WindowMaskState(
         val prevVisibility: Int,
         val prevAlpha: Float,
+        val prevWindowAlpha: Float,
         val prevDimAmount: Float,
         val hadDimFlag: Boolean,
         val hadBlurFlag: Boolean,
@@ -41,6 +67,13 @@ internal object CentralCommandCaptureMaskHelper {
     private val tokenGen = AtomicLong(0L)
     @Volatile
     private var activeMaskToken: Long = 0L
+    @Volatile
+    private var maskingActive: Boolean = false
+
+    fun isWindowMasked(window: Window?): Boolean {
+        if (window == null || !maskingActive) return false
+        return synchronized(hiddenWindows) { hiddenWindows.containsKey(window) }
+    }
 
     fun registerWindow(window: Window?) {
         if (window == null) return
@@ -54,7 +87,12 @@ internal object CentralCommandCaptureMaskHelper {
         synchronized(registeredHostWindows) {
             registeredHostWindows.remove(window)
         }
-        hiddenWindows.remove(window)
+        synchronized(hiddenWindows) {
+            hiddenWindows.remove(window)
+            if (hiddenWindows.isEmpty() && hiddenViews.isEmpty()) {
+                maskingActive = false
+            }
+        }
     }
 
     fun hasRegisteredWindows(): Boolean {
@@ -103,7 +141,7 @@ internal object CentralCommandCaptureMaskHelper {
         mainHandler: Handler,
         hideActiveHosts: Boolean = true,
         extraPreDelayMs: Long = 0L,
-        frameWaitCount: Int = 2,
+        frameWaitCount: Int = DEFAULT_MASKED_VSYNC_FRAMES,
         launchCapture: (restoreCallback: () -> Unit) -> Unit
     ) {
         if (Looper.myLooper() != Looper.getMainLooper()) {
@@ -117,6 +155,7 @@ internal object CentralCommandCaptureMaskHelper {
         activeMaskToken = token
 
         val didHideAny = if (hideActiveHosts) hideAllVisibleSurfaces() else false
+        val hasMasked = synchronized(hiddenWindows) { hiddenWindows.isNotEmpty() } || hiddenViews.isNotEmpty()
         val restored = AtomicBoolean(false)
         val restoreCallback: () -> Unit = {
             if (restored.compareAndSet(false, true)) {
@@ -128,33 +167,34 @@ internal object CentralCommandCaptureMaskHelper {
             }
         }
 
-        val startFrameWait = Runnable {
+        val plan = resolveMaskedCaptureWaitPlan(
+            didHideAnySurface = didHideAny || hasMasked,
+            requestedFrameWaitCount = frameWaitCount,
+            extraPreDelayMs = extraPreDelayMs
+        )
+
+        val triggerCapture = Runnable {
             if (activeMaskToken != token) {
                 restoreCallback()
-                return@Runnable
-            }
-            val frames = if (didHideAny || hiddenWindows.isNotEmpty() || hiddenViews.isNotEmpty()) {
-                frameWaitCount.coerceIn(1, 2)
             } else {
-                0
-            }
-            if (frames <= 0) {
                 launchCapture(restoreCallback)
-            } else {
-                awaitVsyncFrames(frames) {
-                    if (activeMaskToken != token) {
-                        restoreCallback()
-                    } else {
-                        launchCapture(restoreCallback)
-                    }
-                }
             }
         }
 
-        if (extraPreDelayMs > 0L && (didHideAny || hiddenWindows.isNotEmpty() || hiddenViews.isNotEmpty())) {
-            mainHandler.postDelayed(startFrameWait, extraPreDelayMs)
+        val afterFrames: () -> Unit = {
+            if (activeMaskToken != token) {
+                restoreCallback()
+            } else if (plan.postTraversalSettleMs > 0L) {
+                mainHandler.postDelayed(triggerCapture, plan.postTraversalSettleMs)
+            } else {
+                triggerCapture.run()
+            }
+        }
+
+        if (plan.vsyncFrames <= 0) {
+            afterFrames()
         } else {
-            startFrameWait.run()
+            awaitVsyncFrames(plan.vsyncFrames, afterFrames)
         }
     }
 
@@ -178,8 +218,9 @@ internal object CentralCommandCaptureMaskHelper {
         for (w in windows) {
             try {
                 val decor = w.decorView
-                if (decor.visibility == View.VISIBLE && !hiddenWindows.containsKey(w)) {
-                    val attrs = w.attributes
+                val attrs = w.attributes
+                val alreadyHidden = synchronized(hiddenWindows) { hiddenWindows.containsKey(w) }
+                if ((decor.visibility == View.VISIBLE || (attrs?.alpha ?: 1f) > 0f) && !alreadyHidden) {
                     val flags = attrs?.flags ?: 0
                     val hadDim = (flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND) != 0
                     val hadBlur = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -188,24 +229,36 @@ internal object CentralCommandCaptureMaskHelper {
                     val prevRadius = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         attrs?.blurBehindRadius ?: 0
                     } else 0
-                    hiddenWindows[w] = WindowMaskState(
-                        prevVisibility = decor.visibility,
-                        prevAlpha = decor.alpha,
-                        prevDimAmount = attrs?.dimAmount ?: 0f,
-                        hadDimFlag = hadDim,
-                        hadBlurFlag = hadBlur,
-                        prevBlurBehindRadius = prevRadius
-                    )
+                    val prevWinAlpha = attrs?.alpha ?: 1f
+                    synchronized(hiddenWindows) {
+                        hiddenWindows[w] = WindowMaskState(
+                            prevVisibility = decor.visibility,
+                            prevAlpha = decor.alpha,
+                            prevWindowAlpha = prevWinAlpha,
+                            prevDimAmount = attrs?.dimAmount ?: 0f,
+                            hadDimFlag = hadDim,
+                            hadBlurFlag = hadBlur,
+                            prevBlurBehindRadius = prevRadius
+                        )
+                    }
+                    maskingActive = true
                     decor.alpha = 0f
                     decor.visibility = View.INVISIBLE
-                    BackdropBlurModeManager.applyWindowDimAmount(w, 0f)
+                    w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                    w.setDimAmount(0f)
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         w.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-                        val lp = w.attributes
-                        if (lp != null && lp.blurBehindRadius != 0) {
+                        try {
+                            w.setBackgroundBlurRadius(0)
+                        } catch (_: Exception) {}
+                    }
+                    val lp = w.attributes
+                    if (lp != null) {
+                        lp.alpha = 0f
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                             lp.blurBehindRadius = 0
-                            w.attributes = lp
                         }
+                        w.attributes = lp
                     }
                     hidAny = true
                 }
@@ -228,6 +281,7 @@ internal object CentralCommandCaptureMaskHelper {
                         prevVisibility = v.visibility,
                         prevAlpha = v.alpha
                     )
+                    maskingActive = true
                     // Alpha-only masking keeps RenderNode transparent without relayoutWindow or ACTION_CANCEL
                     v.alpha = 0f
                     hidAny = true
@@ -238,12 +292,29 @@ internal object CentralCommandCaptureMaskHelper {
     }
 
     private fun restoreMaskedSurfaces() {
-        val hadWindows = hiddenWindows.isNotEmpty()
+        val snapshotHidden = synchronized(hiddenWindows) {
+            if (hiddenWindows.isEmpty()) emptyList()
+            else hiddenWindows.entries.toList().also { hiddenWindows.clear() }
+        }
+        val viewSnapshot = if (hiddenViews.isEmpty()) {
+            emptyList()
+        } else {
+            hiddenViews.entries.toList().also { hiddenViews.clear() }
+        }
+        maskingActive = false
+
+        val hadWindows = snapshotHidden.isNotEmpty()
         if (hadWindows) {
-            val snapshotHidden = hiddenWindows.entries.toList()
-            hiddenWindows.clear()
             for ((w, state) in snapshotHidden) {
                 try {
+                    val lp = w.attributes
+                    if (lp != null) {
+                        lp.alpha = state.prevWindowAlpha
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            lp.blurBehindRadius = state.prevBlurBehindRadius
+                        }
+                        w.attributes = lp
+                    }
                     w.decorView.visibility = state.prevVisibility
                     w.decorView.alpha = state.prevAlpha
                     if (state.hadDimFlag) {
@@ -258,18 +329,12 @@ internal object CentralCommandCaptureMaskHelper {
                         } else {
                             w.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
                         }
-                        val lp = w.attributes
-                        if (lp != null && lp.blurBehindRadius != state.prevBlurBehindRadius) {
-                            lp.blurBehindRadius = state.prevBlurBehindRadius
-                            w.attributes = lp
-                        }
+                        BackdropBlurModeManager.invalidateAppliedBlurState(w)
                     }
                 } catch (_: Exception) {}
             }
         }
-        if (hiddenViews.isNotEmpty()) {
-            val viewSnapshot = hiddenViews.entries.toList()
-            hiddenViews.clear()
+        if (viewSnapshot.isNotEmpty()) {
             for ((v, state) in viewSnapshot) {
                 try {
                     v.alpha = state.prevAlpha

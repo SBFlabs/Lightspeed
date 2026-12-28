@@ -60,8 +60,10 @@ object CentralCommandOverlayHost {
     internal const val EXTRA_OVERLAY_RESULT_PROXY_CODE = "extra_overlay_result_proxy_code"
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val zOrderGeneration = java.util.concurrent.atomic.AtomicInteger(0)
     private val pendingProxyIntents = ConcurrentHashMap<Int, Intent>()
     private var hiddenForProxyResult: Boolean = false
+    private var hiddenForSystemPermission: Boolean = false
     private var dialog: Dialog? = null
     private var composeView: ComposeView? = null
     private var windowManager: WindowManager? = null
@@ -70,11 +72,13 @@ object CentralCommandOverlayHost {
     private var crossWindowBlurListener: Consumer<Boolean>? = null
 
     private var livePreviewBlurRadiusPx: Int? = null
+    private var windowTransitionFraction: Float = 0f
     private var lastAppliedUseNative: Boolean? = null
     private var lastAppliedBlurRadius: Int = -1
     private var lastAppliedCornerPx: Float = -1f
     private var lastAppliedPanelW: Int = -1
     private var lastAppliedPanelH: Int = -1
+    private var lastAppliedWindowDim: Float = -1f
     private var activeLaunchIntent: Intent? = null
 
     private val overlayActivityResultRegistry: ActivityResultRegistry = object : ActivityResultRegistry() {
@@ -101,6 +105,7 @@ object CentralCommandOverlayHost {
                 val dlg = dialog
                 if (dlg != null && dlg.isShowing) {
                     hiddenForProxyResult = true
+                    clearNativeBlurImmediately(dlg.window)
                     try {
                         dlg.hide()
                     } catch (e: Exception) {
@@ -144,6 +149,7 @@ object CentralCommandOverlayHost {
         val dlg = dialog ?: return
         try {
             if (!dlg.isShowing) {
+                windowTransitionFraction = 1f
                 dlg.show()
                 resetAppliedWindowCache()
                 applyWindowBlur()
@@ -153,11 +159,94 @@ object CentralCommandOverlayHost {
         }
     }
 
-    fun isShowing(): Boolean = composeView != null && (dialog?.isShowing == true || hiddenForProxyResult)
+    fun isShowing(): Boolean = composeView != null && (dialog?.isShowing == true || hiddenForProxyResult || hiddenForSystemPermission)
+
+    internal fun currentZOrderGeneration(): Int = zOrderGeneration.get()
+
+    internal fun onConfigurationChanged() {
+        mainHandler.post {
+            if (!isShowing()) return@post
+            val svc = hostService ?: return@post
+            val wm = windowManager ?: return@post
+            val decor = dialog?.window?.peekDecorView()
+            val targetOrientation = svc.resources.configuration.orientation
+            val (availW, availH) = BackdropBlurModeManager.computeUsableScreenBoundsPx(wm, svc.resources)
+            if (BackdropBlurModeManager.boundsMatchOrientation(availW, availH, targetOrientation)) {
+                resetAppliedWindowCache()
+                applyWindowBlur()
+                decor?.alpha = 1f
+                return@post
+            }
+            decor?.alpha = 0f
+            var remaining = 8
+            val settle = object : Runnable {
+                override fun run() {
+                    if (!isShowing()) return
+                    val (w, h) = BackdropBlurModeManager.computeUsableScreenBoundsPx(wm, svc.resources)
+                    if (BackdropBlurModeManager.boundsMatchOrientation(w, h, targetOrientation) || remaining <= 0) {
+                        resetAppliedWindowCache()
+                        applyWindowBlur()
+                        decor?.postOnAnimation { decor.alpha = 1f } ?: run { decor?.alpha = 1f }
+                    } else {
+                        remaining--
+                        decor?.postOnAnimation(this) ?: mainHandler.postDelayed(this, 16L)
+                    }
+                }
+            }
+            decor?.postOnAnimation(settle) ?: mainHandler.postDelayed(settle, 16L)
+        }
+    }
+
+    internal fun hideForSystemPermissionDialog() {
+        mainHandler.post {
+            val dlg = dialog ?: return@post
+            if (dlg.isShowing) {
+                hiddenForSystemPermission = true
+                clearNativeBlurImmediately(dlg.window)
+                try {
+                    dlg.hide()
+                } catch (e: Exception) {
+                    logSwallowed("CentralCommandOverlayHost", "hideForSystemPermissionDialog", e)
+                }
+            }
+        }
+    }
+
+    internal fun restoreAfterSystemPermissionDialog() {
+        mainHandler.post {
+            if (!hiddenForSystemPermission) return@post
+            hiddenForSystemPermission = false
+            val dlg = dialog ?: return@post
+            try {
+                if (!dlg.isShowing) {
+                    windowTransitionFraction = 1f
+                    dlg.show()
+                    zOrderGeneration.incrementAndGet()
+                    resetAppliedWindowCache()
+                    applyWindowBlur()
+                }
+            } catch (e: Exception) {
+                logSwallowed("CentralCommandOverlayHost", "restoreAfterSystemPermissionDialog", e)
+            }
+        }
+    }
 
     internal fun updateLiveWindowBlur(): Int {
         if (!isShowing()) return 0
         return applyWindowBlur()
+    }
+
+    internal fun updateWindowTransitionProgress(fraction: Float) {
+        val clamped = fraction.coerceIn(0f, 1f)
+        if (kotlin.math.abs(windowTransitionFraction - clamped) < 0.005f &&
+            clamped != 0f && clamped != 1f
+        ) {
+            return
+        }
+        windowTransitionFraction = clamped
+        if (isShowing()) {
+            applyWindowBlur()
+        }
     }
 
     internal fun previewLiveBlurRadius(radiusPx: Int?) {
@@ -189,11 +278,11 @@ object CentralCommandOverlayHost {
             hostService = service
             windowManager = wm
             activeLaunchIntent = launchIntent
+            windowTransitionFraction = 0f
             resetAppliedWindowCache()
 
             LightspeedPreferences.migrateLegacyPreferences(service.defaultPrefs())
             LightspeedLocaleEngine.init(service)
-            CentralCommandBackdropBlur.prepareForCentralCommand(wm)
 
             val view = ComposeView(service)
             val owner = OverlayLifecycleOwner()
@@ -209,6 +298,41 @@ object CentralCommandOverlayHost {
                     OnBackPressedDispatcher { dismiss() }
             }
 
+            val dlg = LightspeedHudWindowHost.createAccessibilityOverlayDialog(
+                context = service,
+                contentView = view,
+                touchable = true,
+                onTouchOutside = {
+                    backOwner.onBackPressedDispatcher.onBackPressed()
+                    true
+                }
+            )
+            dlg.window?.let { win ->
+                owner.attachToView(win.decorView)
+                win.clearFlags(
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                        WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                        WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
+                )
+                win.addFlags(
+                    WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
+                        WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+                )
+                @Suppress("DEPRECATION")
+                win.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            }
+            dlg.setCancelable(true)
+            dlg.setCanceledOnTouchOutside(false)
+            dlg.setOnCancelListener { backOwner.onBackPressedDispatcher.onBackPressed() }
+            dlg.setOnKeyListener { _, keyCode, event ->
+                if (keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
+                    backOwner.onBackPressedDispatcher.onBackPressed()
+                    true
+                } else {
+                    false
+                }
+            }
+
             view.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             view.setContent {
                 val snapshot by DeckThemeManager.snapshotFlow.collectAsState()
@@ -221,6 +345,7 @@ object CentralCommandOverlayHost {
                 }
 
                 CompositionLocalProvider(
+                    LocalHostOwnsWindowBlur provides true,
                     LocalOnBackPressedDispatcherOwner provides backOwner,
                     LocalViewModelStoreOwner provides owner,
                     LocalActivityResultRegistryOwner provides overlayActivityResultOwner
@@ -236,37 +361,7 @@ object CentralCommandOverlayHost {
                 }
             }
             composeView = view
-
-            val dlg = LightspeedHudWindowHost.createAccessibilityOverlayDialog(
-                context = service,
-                contentView = view,
-                touchable = true
-            )
-            dlg.window?.let { win ->
-                win.clearFlags(
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                        WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                        WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
-                )
-                win.addFlags(
-                    WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
-                        WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
-                )
-                @Suppress("DEPRECATION")
-                win.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-                CentralCommandBackdropBlur.registerHostWindow(win)
-            }
-            dlg.setCancelable(true)
-            dlg.setCanceledOnTouchOutside(true)
-            dlg.setOnCancelListener { dismiss() }
-            dlg.setOnKeyListener { _, keyCode, event ->
-                if (keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
-                    backOwner.onBackPressedDispatcher.onBackPressed()
-                    true
-                } else {
-                    false
-                }
-            }
+            dialog = dlg
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val listener = Consumer<Boolean> { applyWindowBlur() }
@@ -278,39 +373,51 @@ object CentralCommandOverlayHost {
                 }
             }
 
-            dialog = dlg
-            val initialRadius = applyWindowBlur()
-            val initialStyleId = DeckThemeManager.getStyleId(service)
-            CentralCommandActivity.setOverlayHostActive(true)
-            FlightLog.log(
-                "central_command",
-                CentralCommandActivity.isCrossWindowBlurActive,
-                "Central Command overlay opened: api=${Build.VERSION.SDK_INT}, crossWindowBlur=${CentralCommandActivity.isCrossWindowBlurActive}, radius=${initialRadius}px, style=$initialStyleId"
-            )
+            // Capture screenshot backdrop BEFORE showing the Central Command Dialog on screenshot-blur
+            // devices (Samsung Mali / Infinix) so the screen NEVER darkens first while Central Command waits.
+            CentralCommandBackdropBlur.prepareForCentralCommand(
+                windowManager = wm,
+                hideActiveHosts = false
+            ) {
+                mainHandler.post {
+                    if (dialog !== dlg || composeView !== view) return@post
+                    dlg.window?.let { CentralCommandBackdropBlur.registerHostWindow(it) }
+                    val initialRadius = applyWindowBlur()
+                    val initialStyleId = DeckThemeManager.getStyleId(service)
+                    CentralCommandActivity.setOverlayHostActive(true)
+                    FlightLog.log(
+                        "central_command",
+                        CentralCommandActivity.isCrossWindowBlurActive,
+                        "Central Command overlay opened: api=${Build.VERSION.SDK_INT}, crossWindowBlur=${CentralCommandActivity.isCrossWindowBlurActive}, radius=${initialRadius}px, style=$initialStyleId"
+                    )
 
-            try {
-                dlg.show()
-            } catch (e: Exception) {
-                logSwallowed("CentralCommandOverlayHost", "show.dialog", e)
-                dismiss()
-                return@post
-            }
+                    try {
+                        dlg.show()
+                        zOrderGeneration.incrementAndGet()
+                    } catch (e: Exception) {
+                        logSwallowed("CentralCommandOverlayHost", "show.dialog", e)
+                        dismiss()
+                        return@post
+                    }
 
-            // Re-apply bounded window blur once after Dialog.show() so DecorView/BackgroundBlurDrawable
-            // is attached to WindowManager on Android 16+ (e.g. TCL) without redundant post-frame flashes.
-            dlg.window?.let { BackdropBlurModeManager.invalidateAppliedBlurState(it) }
-            resetAppliedWindowCache()
-            applyWindowBlur()
+                    dlg.window?.let { BackdropBlurModeManager.invalidateAppliedBlurState(it) }
+                    resetAppliedWindowCache()
+                    applyWindowBlur()
 
-            owner.lifecycleScope.launch(Dispatchers.IO) {
-                CentralCommandWarmupCoordinator.warmImmediatelyAsync(service.applicationContext)
-                checkAndRequestShizuku(service)
+                    owner.lifecycleScope.launch(Dispatchers.IO) {
+                        CentralCommandWarmupCoordinator.warmImmediatelyAsync(service.applicationContext)
+                        checkAndRequestShizuku(service)
+                    }
+                }
             }
         }
     }
 
     private fun handleNewIntent(intent: Intent) {
         activeLaunchIntent = intent
+        if (GuidebookSessionMemory.consumeOpenOnLaunch()) {
+            CentralCommandTabNavigator.triggerOpenGuidebook()
+        }
         val openFlightDeck = intent.getBooleanExtra(EXTRA_OPEN_FLIGHT_DECK, false)
         val openTrackpadStyles = intent.getBooleanExtra(EXTRA_OPEN_TRACKPAD_STYLES, false)
         if (openFlightDeck) {
@@ -320,8 +427,14 @@ object CentralCommandOverlayHost {
             CentralCommandTabNavigator.triggerTrackpadShowcase()
         }
         val targetTab = intent.getIntExtra("target_tab", -1)
-        if (targetTab in 0..2) {
-            CentralCommandTabNavigator.triggerJump(targetTab)
+        val targetSection = intent.getStringExtra("target_section")
+        if (!targetSection.isNullOrBlank()) {
+            CentralCommandTabNavigator.triggerSectionJump(
+                if (targetTab in 0..2) targetTab else 1,
+                targetSection
+            )
+        } else if (targetTab in 0..2) {
+            CentralCommandTabNavigator.triggerSectionJump(targetTab, null)
         }
     }
 
@@ -337,12 +450,18 @@ object CentralCommandOverlayHost {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val nativeSupported = BackdropBlurModeManager.isNativeBlurSupported(wm)
-            val useNative = BackdropBlurModeManager.shouldUseNativeBlur(wm, blurMode) && effectiveBlurPx > 0
-            val useScreenshot = BackdropBlurModeManager.shouldUseScreenshotBlur(wm, blurMode) && effectiveBlurPx > 0
+            val isOpaquePanel = snapshot.panelAlpha >= 0.99f
+            val useNative = !isOpaquePanel && BackdropBlurModeManager.shouldUseNativeBlur(wm, blurMode) && effectiveBlurPx > 0
+            val useScreenshot = !isOpaquePanel && BackdropBlurModeManager.shouldUseScreenshotBlur(wm, blurMode) && effectiveBlurPx > 0
 
             CentralCommandActivity.updateCrossWindowBlurState(nativeSupported && blurMode != BackdropBlurMode.SCREENSHOT)
             CentralCommandActivity.updateBoundedWindowBlurState(useNative)
-            val targetRadius = if (useNative) effectiveBlurPx else 0
+            val progress = windowTransitionFraction.coerceIn(0f, 1f)
+            val targetRadius = if (useNative) {
+                BackdropBlurModeManager.scaleTransitionBlurRadius(effectiveBlurPx, progress)
+            } else {
+                0
+            }
 
             win.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
             val lp = win.attributes
@@ -400,13 +519,22 @@ object CentralCommandOverlayHost {
                 }
             }
 
-            val targetWindowDim = if (useScreenshot && hasFallbackBackdrop) 0f else effectiveDimAmount
-            BackdropBlurModeManager.applyWindowDimAmount(win, targetWindowDim)
+            // Only dim at the WindowManager level when bounded native blur is active (no Compose outer scrim),
+            // ramping in lockstep with the panel open/close transition so neither blur nor dim pops early or lingers.
+            val targetWindowDim = if (useNative) {
+                BackdropBlurModeManager.scaleTransitionDimAmount(effectiveDimAmount, progress)
+            } else {
+                0f
+            }
+            if (kotlin.math.abs(lastAppliedWindowDim - targetWindowDim) > 0.004f || targetWindowDim == 0f) {
+                BackdropBlurModeManager.applyWindowDimAmount(win, targetWindowDim)
+                lastAppliedWindowDim = targetWindowDim
+            }
             return targetRadius
         } else {
             CentralCommandActivity.updateCrossWindowBlurState(false)
             CentralCommandActivity.updateBoundedWindowBlurState(false)
-            BackdropBlurModeManager.applyWindowDimAmount(win, effectiveDimAmount)
+            BackdropBlurModeManager.applyWindowDimAmount(win, 0f)
             return 0
         }
     }
@@ -441,6 +569,7 @@ object CentralCommandOverlayHost {
             val dlg = dialog
             dialog = null
             dlg?.window?.let { win ->
+                clearNativeBlurImmediately(win)
                 CentralCommandBackdropBlur.unregisterHostWindow(win)
             }
             composeView?.let { view ->
@@ -468,12 +597,30 @@ object CentralCommandOverlayHost {
             CentralCommandActivity.updateBoundedWindowBlurState(false)
             pendingProxyIntents.clear()
             hiddenForProxyResult = false
+            hiddenForSystemPermission = false
             livePreviewBlurRadiusPx = null
+            windowTransitionFraction = 0f
             activeLaunchIntent = null
             hostService = null
             windowManager = null
             resetAppliedWindowCache()
         }
+    }
+
+    private fun clearNativeBlurImmediately(win: android.view.Window?) {
+        if (win == null) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            win.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            val lp = win.attributes
+            if (lp != null && lp.blurBehindRadius != 0) {
+                lp.blurBehindRadius = 0
+                win.attributes = lp
+            }
+            BackdropBlurModeManager.applyBoundedWindowBackgroundBlur(win, targetRadius = 0)
+        }
+        BackdropBlurModeManager.applyWindowDimAmount(win, 0f)
+        lastAppliedBlurRadius = 0
+        lastAppliedWindowDim = 0f
     }
 
     private fun resetAppliedWindowCache() {
@@ -482,6 +629,7 @@ object CentralCommandOverlayHost {
         lastAppliedCornerPx = -1f
         lastAppliedPanelW = -1
         lastAppliedPanelH = -1
+        lastAppliedWindowDim = -1f
     }
 
     private fun checkAndRequestShizuku(service: AccessibilityService) {

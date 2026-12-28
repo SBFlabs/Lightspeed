@@ -59,6 +59,32 @@ object LightspeedMediaManager {
     private var cachedArtKey: String? = null
     @Volatile
     private var cachedArtColor: Int? = null
+    @Volatile
+    private var lastRefreshElapsedMs: Long = 0L
+    @Volatile
+    private var pendingCallbackRefresh: Boolean = false
+    @Volatile
+    private var lastSnapshotSignature: String? = null
+    @Volatile
+    private var lastSnapshotPositionMs: Long = -1L
+
+    private val throttledCallbackRefreshRunnable = Runnable {
+        pendingCallbackRefresh = false
+        appContext?.let { refreshTelemetry(it) }
+    }
+
+    private fun scheduleThrottledTelemetryRefresh() {
+        val now = SystemClock.elapsedRealtime()
+        val elapsed = now - lastRefreshElapsedMs
+        if (elapsed >= 250L) {
+            pendingCallbackRefresh = false
+            mainHandler.removeCallbacks(throttledCallbackRefreshRunnable)
+            appContext?.let { refreshTelemetry(it) }
+        } else if (!pendingCallbackRefresh) {
+            pendingCallbackRefresh = true
+            mainHandler.postDelayed(throttledCallbackRefreshRunnable, (250L - elapsed).coerceAtLeast(32L))
+        }
+    }
 
     private val sessionsChangedListener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
         bindMediaControllers(controllers)
@@ -149,6 +175,8 @@ object LightspeedMediaManager {
     }
 
     private fun unregisterSessionMonitor() {
+        mainHandler.removeCallbacks(throttledCallbackRefreshRunnable)
+        pendingCallbackRefresh = false
         synchronized(monitorLock) {
             isMonitorRegistered = false
             try {
@@ -182,11 +210,11 @@ object LightspeedMediaManager {
             controllers?.forEach { controller ->
                 val callback = object : MediaController.Callback() {
                     override fun onMetadataChanged(metadata: MediaMetadata?) {
-                        appContext?.let { refreshTelemetry(it) }
+                        scheduleThrottledTelemetryRefresh()
                     }
 
                     override fun onPlaybackStateChanged(state: PlaybackState?) {
-                        appContext?.let { refreshTelemetry(it) }
+                        scheduleThrottledTelemetryRefresh()
                     }
 
                     override fun onSessionDestroyed() {
@@ -224,7 +252,14 @@ object LightspeedMediaManager {
     }
 
     fun getPrimaryController(context: Context): MediaController? {
-        val controllers = getActiveControllers(context)
+        // When our active-session listener is registered, use the already-bound in-memory controllers
+        // instead of hammering MediaSessionService.getActiveSessions() across Binder on every callback!
+        val tracked = if (isMonitorRegistered) {
+            synchronized(monitorLock) { activeControllerCallbacks.keys.toList() }
+        } else {
+            emptyList()
+        }
+        val controllers = tracked.ifEmpty { getActiveControllers(context) }
         if (controllers.isEmpty()) return null
         val candidates = controllers.map { controller ->
             HorizonMediaTelemetryEngine.ControllerCandidate(
@@ -333,45 +368,56 @@ object LightspeedMediaManager {
         val appCtx = context.applicationContext ?: context
         try {
             val nowElapsedMs = SystemClock.elapsedRealtime()
+            lastRefreshElapsedMs = nowElapsedMs
             val controller = getPrimaryController(appCtx)
             if (controller != null) {
                 val anchor = buildTrackAnchor(appCtx, controller, nowElapsedMs, includeIconColor = true)
                 HorizonMediaTelemetryEngine.updateAnchor(anchor)
                 val livePositionMs = anchor.computeLivePositionMs(nowElapsedMs)
                 val normalizedDurationMs = anchor.computeNormalizedDurationMs(nowElapsedMs)
-                LightspeedNotificationListener.updateMediaTelemetrySnapshot(
-                    telemetry = LightspeedNotificationListener.MediaTelemetry(
-                        title = anchor.title,
-                        artist = anchor.artist,
-                        isPlaying = anchor.isPlaying,
-                        positionMs = livePositionMs,
-                        durationMs = normalizedDurationMs,
-                        packageName = anchor.packageName,
-                        iconColor = anchor.iconColor,
-                        coverArtColor = anchor.coverArtColor,
-                        album = anchor.album,
-                        basePositionMs = anchor.basePositionMs,
-                        rawDurationMs = anchor.durationMs,
-                        playbackSpeed = anchor.playbackSpeed,
-                        lastPositionUpdateElapsedMs = anchor.lastPositionUpdateElapsedMs,
-                        observedAtElapsedMs = anchor.observedAtElapsedMs,
-                        stateUpdatedWallMs = anchor.stateUpdatedWallMs
-                    ),
-                    hasSnapshot = true
-                )
+                val sig = "${anchor.packageName}|${anchor.title}|${anchor.artist}|${anchor.isPlaying}|$normalizedDurationMs|${anchor.coverArtColor}"
+                val posDelta = kotlin.math.abs(livePositionMs - lastSnapshotPositionMs)
+                if (sig != lastSnapshotSignature || posDelta >= 900L) {
+                    lastSnapshotSignature = sig
+                    lastSnapshotPositionMs = livePositionMs
+                    LightspeedNotificationListener.updateMediaTelemetrySnapshot(
+                        telemetry = LightspeedNotificationListener.MediaTelemetry(
+                            title = anchor.title,
+                            artist = anchor.artist,
+                            isPlaying = anchor.isPlaying,
+                            positionMs = livePositionMs,
+                            durationMs = normalizedDurationMs,
+                            packageName = anchor.packageName,
+                            iconColor = anchor.iconColor,
+                            coverArtColor = anchor.coverArtColor,
+                            album = anchor.album,
+                            basePositionMs = anchor.basePositionMs,
+                            rawDurationMs = anchor.durationMs,
+                            playbackSpeed = anchor.playbackSpeed,
+                            lastPositionUpdateElapsedMs = anchor.lastPositionUpdateElapsedMs,
+                            observedAtElapsedMs = anchor.observedAtElapsedMs,
+                            stateUpdatedWallMs = anchor.stateUpdatedWallMs
+                        ),
+                        hasSnapshot = true
+                    )
+                }
             } else {
                 HorizonMediaTelemetryEngine.updateAnchor(null)
-                LightspeedNotificationListener.updateMediaTelemetrySnapshot(
-                    telemetry = LightspeedNotificationListener.MediaTelemetry(
-                        title = "",
-                        artist = "",
-                        isPlaying = false,
-                        positionMs = cachedEstimatedPositionMs,
-                        durationMs = 0L,
-                        packageName = null
-                    ),
-                    hasSnapshot = true
-                )
+                if (lastSnapshotSignature != "__IDLE__") {
+                    lastSnapshotSignature = "__IDLE__"
+                    lastSnapshotPositionMs = -1L
+                    LightspeedNotificationListener.updateMediaTelemetrySnapshot(
+                        telemetry = LightspeedNotificationListener.MediaTelemetry(
+                            title = "",
+                            artist = "",
+                            isPlaying = false,
+                            positionMs = cachedEstimatedPositionMs,
+                            durationMs = 0L,
+                            packageName = null
+                        ),
+                        hasSnapshot = true
+                    )
+                }
             }
         } catch (e: Exception) {
             logSwallowed(TAG, "refreshTelemetry", e)

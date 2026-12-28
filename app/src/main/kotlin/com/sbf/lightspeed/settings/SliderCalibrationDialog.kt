@@ -203,6 +203,7 @@ fun SliderCalibrationFlyoutDialog(
             onConfirm = { customName ->
                 SliderPresetManager.addPreset(prefs, sliderKey, customName, currentValueStr)
                 presets = SliderPresetManager.getPresets(prefs, sliderKey)
+                com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(context)
                 isAddingNewProfile = false
             },
             onDismiss = { isAddingNewProfile = false }
@@ -217,6 +218,7 @@ fun SliderCalibrationFlyoutDialog(
             onConfirm = { newName ->
                 SliderPresetManager.updatePresetLabel(prefs, sliderKey, targetItem, newName)
                 presets = SliderPresetManager.getPresets(prefs, sliderKey)
+                com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(context)
                 itemToRename = null
             },
             onDismiss = { itemToRename = null }
@@ -239,6 +241,10 @@ fun SliderCalibrationFlyoutDialog(
         (availW * 0.80f).toInt().coerceIn(1, maxW)
     }
     val cornerPx = with(activeDensity) { activeSnapshotForDialog.cornerRadiusDp.dp.toPx() }
+    val (stackedBlurPx, stackedDimAmount) = BackdropBlurModeManager.resolveStackedWindowBlurAndDim(
+        snapshot = activeSnapshotForDialog,
+        isStackedOverDeck = true
+    )
     DeckWindowDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -248,23 +254,27 @@ fun SliderCalibrationFlyoutDialog(
                 useBoundedNative = useBoundedNativeDialog,
                 widthPx = cardWPx,
                 heightPx = android.view.WindowManager.LayoutParams.WRAP_CONTENT,
-                blurRadiusPx = activeSnapshotForDialog.windowBlurRadiusPx,
+                blurRadiusPx = stackedBlurPx,
                 cornerRadiusPx = cornerPx,
-                dimAmount = activeSnapshotForDialog.dimAmount
+                dimAmount = stackedDimAmount
             )
         }
     ) {
         CompositionLocalProvider(LocalDensity provides activeDensity) {
         val activeSnapshot = LocalDeckTheme.current
+        val (liveStackedBlurPx, liveStackedDim) = BackdropBlurModeManager.resolveStackedWindowBlurAndDim(
+            snapshot = activeSnapshot,
+            isStackedOverDeck = true
+        )
         val dialogWindow = LocalDeckDialogWindow.current
             ?: (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
         LaunchedEffect(
             dialogWindow,
             useBoundedNativeDialog,
             cardWPx,
-            activeSnapshot.windowBlurRadiusPx,
+            liveStackedBlurPx,
             cornerPx,
-            activeSnapshot.dimAmount
+            liveStackedDim
         ) {
             val win = dialogWindow ?: return@LaunchedEffect
             BackdropBlurModeManager.applyBoundedDeckDialogWindow(
@@ -272,9 +282,9 @@ fun SliderCalibrationFlyoutDialog(
                 useBoundedNative = useBoundedNativeDialog,
                 widthPx = cardWPx,
                 heightPx = android.view.WindowManager.LayoutParams.WRAP_CONTENT,
-                blurRadiusPx = activeSnapshot.windowBlurRadiusPx,
+                blurRadiusPx = liveStackedBlurPx,
                 cornerRadiusPx = cornerPx,
-                dimAmount = activeSnapshot.dimAmount
+                dimAmount = liveStackedDim
             )
         }
         val calibrationCard: @Composable () -> Unit = {
@@ -288,7 +298,8 @@ fun SliderCalibrationFlyoutDialog(
                     .wrapContentHeight()
             }).blockScrimPassthrough(),
             snapshotOverride = activeSnapshot,
-            isFlyout = true
+            isFlyout = true,
+            isStackedModal = true
         ) {
             Column(
                 modifier = Modifier
@@ -689,6 +700,7 @@ fun SliderCalibrationFlyoutDialog(
                                                         LightspeedHapticEngine.tick(context)
                                                         SliderPresetManager.removePreset(prefs, sliderKey, profileItem)
                                                         presets = SliderPresetManager.getPresets(prefs, sliderKey)
+                                                        com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(context)
                                                     },
                                                     modifier = Modifier.size(26.dp)
                                                 ) {

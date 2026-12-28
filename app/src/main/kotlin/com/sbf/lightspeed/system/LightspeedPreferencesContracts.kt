@@ -25,6 +25,7 @@ interface LightspeedPreferencesAccessorsContract {
     fun resolveHudStyle(prefs: SharedPreferences, gestureActionKey: String?, actionToken: String? = null): String
     fun resolveGravityHudStyle(prefs: SharedPreferences): String
     fun saveHudStyle(prefs: SharedPreferences, gestureActionKey: String?, actionToken: String?, style: String)
+    fun applyHudStyleToSameActionType(prefs: SharedPreferences, gestureActionKey: String?, actionToken: String?, style: String)
     fun getEffectiveCutoutOffsetX(prefs: SharedPreferences): Int
     fun getEffectiveCutoutOffsetY(prefs: SharedPreferences): Int
     fun getManualNativeRotationPolicy(context: Context): String
@@ -38,6 +39,10 @@ interface LightspeedPreferencesAccessorsContract {
     fun saveRefuelingGridWidgetIds(context: Context, ids: List<Int>, isLandscape: Boolean = false)
     fun isRefuelingStackMemoryEnabled(context: Context): Boolean
     fun setRefuelingStackMemoryEnabled(context: Context, enabled: Boolean)
+    fun isRefuelingStackLoopEnabled(context: Context): Boolean
+    fun setRefuelingStackLoopEnabled(context: Context, enabled: Boolean)
+    fun getRefuelingStackPinnedWidgetId(context: Context): Int
+    fun setRefuelingStackPinnedWidgetId(context: Context, widgetId: Int)
     fun isMasterFlightArmed(context: Context): Boolean
     fun setMasterFlightArmed(context: Context, armed: Boolean)
     fun isLeftDeflectorEnabled(context: Context): Boolean

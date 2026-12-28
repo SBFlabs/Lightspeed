@@ -104,6 +104,11 @@ class CockpitGearPickerActivity : ComponentActivity() {
         overrideZeroTransition()
     }
 
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyWindowBlur()
+    }
+
     override fun onDestroy() {
         isActive = false
         LightspeedAccessibilityService.instance?.updateOverlaysVisibility()
@@ -118,12 +123,14 @@ class CockpitGearPickerActivity : ComponentActivity() {
             }
             crossWindowBlurListener = null
         }
-        LightspeedIconManager.temporaryPickerCache.clear()
-        LightspeedShortcutManager.temporaryPickerCache.clear()
+        if (!isChangingConfigurations) {
+            LightspeedIconManager.temporaryPickerCache.clear()
+            LightspeedShortcutManager.temporaryPickerCache.clear()
+        }
         CentralCommandBackdropBlur.unregisterHostWindow(window)
         val setId = intent.getStringExtra("SET_ID")
         val isSingleSelect = !intent.getStringExtra("SINGLE_SELECT_PREF_KEY").isNullOrBlank()
-        if (!isSingleSelect && !setId.isNullOrBlank() &&
+        if (!isChangingConfigurations && !isSingleSelect && !setId.isNullOrBlank() &&
             !com.sbf.lightspeed.system.LightspeedOverlayDismissCoordinator.shouldSuppressReopen()
         ) {
             val setIndex = setId.toIntOrNull() ?: -1
@@ -132,6 +139,9 @@ class CockpitGearPickerActivity : ComponentActivity() {
                     LightspeedAccessibilityService.instance?.reopenCockpitHangar(setIndex)
                 } catch (e: Exception) { logSwallowed("CockpitGearPickerActivity", "onDestroy:81", e) }
             }
+        }
+        if (!isChangingConfigurations) {
+            com.sbf.lightspeed.settings.GuidebookSessionMemory.consumeExternalReturnAndReopen(this)
         }
         if (isTaskRoot) {
             CentralCommandBackdropBlur.onWindowHidden(isChangingConfigurations)

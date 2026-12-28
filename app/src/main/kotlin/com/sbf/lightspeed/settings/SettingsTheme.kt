@@ -72,7 +72,7 @@ object BackdropBlurModeManager {
 
         val wm = context.getSystemService(WindowManager::class.java)
         CentralCommandActivity.updateCrossWindowBlurState(shouldUseNativeBlur(wm, mode))
-        DeckThemeManager.syncLiveBackdropOnThemeTransition(context = context, forceRecapture = true)
+        DeckThemeManager.syncLiveBackdropOnThemeTransition(context = context, forceRecapture = false)
     }
 
     fun init(context: Context) {
@@ -204,7 +204,7 @@ object BackdropBlurModeManager {
      * OEM compositors like Samsung One UI honor live backdrop opacity updates reliably.
      */
     fun applyWindowDimAmount(window: Window?, dimAmount: Float) {
-        if (window == null) return
+        if (window == null || CentralCommandCaptureMaskHelper.isWindowMasked(window)) return
         val clamped = dimAmount.coerceIn(0f, 0.95f)
         val hasDimFlag = ((window.attributes?.flags ?: 0) and WindowManager.LayoutParams.FLAG_DIM_BEHIND) != 0
         if (clamped > 0.001f) {
@@ -213,6 +213,30 @@ object BackdropBlurModeManager {
             if (hasDimFlag) window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         }
         window.setDimAmount(clamped)
+    }
+
+    /**
+     * Resolves window blur radius & dim floor for floating modals stacked over another active
+     * Lightspeed window (e.g. Flight Control Deck over Central Command).
+     * Prevents low-blur, zero-dim themes like Liquid Jelly (`windowBlurRadiusPx = 28, dimAmount = 0`)
+     * from letting the underlying Lightspeed window's text bleed straight through.
+     */
+    fun resolveStackedWindowBlurAndDim(
+        snapshot: DeckThemeSnapshot,
+        isStackedOverDeck: Boolean
+    ): Pair<Int, Float> {
+        if (!isStackedOverDeck) {
+            return snapshot.windowBlurRadiusPx to snapshot.dimAmount
+        }
+        val isJelly = snapshot.styleId == DeckStylePresets.JELLY.styleId
+        val effectiveBlur = if (isJelly && snapshot.windowBlurRadiusPx in 1..55) {
+            64
+        } else {
+            snapshot.windowBlurRadiusPx
+        }
+        val minStackedDim = if (isJelly) 0.48f else 0.32f
+        val effectiveDim = maxOf(snapshot.dimAmount, minStackedDim).coerceIn(0f, 0.95f)
+        return effectiveBlur to effectiveDim
     }
 
     /**
@@ -239,6 +263,40 @@ object BackdropBlurModeManager {
     }
 
     /**
+     * Returns whether a window touch event should be treated as an outside-tap dismissal.
+     * Touch-modal floating windows (without `FLAG_NOT_TOUCH_MODAL`) receive outside taps as
+     * `ACTION_DOWN` with coordinates outside `[0..viewWidth, 0..viewHeight]` rather than
+     * `ACTION_OUTSIDE`, so both cases must be handled.
+     */
+    fun isOutsideWindowTouch(
+        actionMasked: Int,
+        x: Float,
+        y: Float,
+        viewWidth: Int,
+        viewHeight: Int,
+        slopPx: Int
+    ): Boolean {
+        if (actionMasked == android.view.MotionEvent.ACTION_OUTSIDE) return true
+        if (actionMasked != android.view.MotionEvent.ACTION_DOWN) return false
+        if (viewWidth <= 0 || viewHeight <= 0) return false
+        val slop = slopPx.coerceAtLeast(0).toFloat()
+        return x < -slop || y < -slop || x > viewWidth + slop || y > viewHeight + slop
+    }
+
+    /**
+     * Checks whether usable screen bounds match a target Android [android.content.res.Configuration]
+     * orientation so floating windows do not resize to stale opposite-orientation metrics mid-rotation.
+     */
+    fun boundsMatchOrientation(widthPx: Int, heightPx: Int, orientation: Int): Boolean {
+        if (widthPx <= 0 || heightPx <= 0) return false
+        return when (orientation) {
+            android.content.res.Configuration.ORIENTATION_LANDSCAPE -> widthPx >= heightPx
+            android.content.res.Configuration.ORIENTATION_PORTRAIT -> heightPx >= widthPx
+            else -> true
+        }
+    }
+
+    /**
      * Returns usable display width/height in pixels after subtracting system bars and display
      * cutouts on API 30+, so floating windows and dialogs stay clear of status bars and tablet
      * taskbars.
@@ -262,10 +320,34 @@ object BackdropBlurModeManager {
         return dm.widthPixels.coerceAtLeast(1) to dm.heightPixels.coerceAtLeast(1)
     }
 
+    /**
+     * Scales a target native blur radius (px) in lockstep with a panel open/close transition
+     * fraction (`0f..1f`), returning `0` at/near `0f` and clamping cleanly to `0..targetRadiusPx`.
+     */
+    fun scaleTransitionBlurRadius(targetRadiusPx: Int, transitionFraction: Float): Int {
+        val clampedTarget = targetRadiusPx.coerceIn(0, 150)
+        if (clampedTarget == 0) return 0
+        val p = transitionFraction.coerceIn(0f, 1f)
+        if (p <= 0.01f) return 0
+        if (p >= 0.995f) return clampedTarget
+        return kotlin.math.round(clampedTarget * p).toInt().coerceIn(1, clampedTarget)
+    }
+
+    /**
+     * Scales a target window dim amount in lockstep with a panel open/close transition fraction.
+     */
+    fun scaleTransitionDimAmount(targetDimAmount: Float, transitionFraction: Float): Float {
+        val clampedTarget = targetDimAmount.coerceIn(0f, 0.95f)
+        val p = transitionFraction.coerceIn(0f, 1f)
+        if (p <= 0.01f || clampedTarget <= 0.001f) return 0f
+        return (clampedTarget * p).coerceIn(0f, 0.95f)
+    }
+
     private data class AppliedBlurState(
         val attached: Boolean,
         val radius: Int,
-        val cornerPx: Float
+        val cornerPx: Float,
+        val hasBlurBackground: Boolean
     )
 
     private val appliedBlurStates = java.util.WeakHashMap<Window, AppliedBlurState>()
@@ -279,8 +361,9 @@ object BackdropBlurModeManager {
      * when native blur is active so `DecorView`/`BackgroundBlurDrawable` always receives a valid
      * translucent outline) and updates [Window.setBackgroundBlurRadius] on API 31+.
      *
-     * Deduplicates redundant calls once the window's DecorView is attached so follow-up Compose
-     * effects never tear down and recreate `BackgroundBlurDrawable` on frame 2.
+     * Updates the blur radius in-place without recreating the window background drawable while
+     * ramping radius (`0 -> target -> 0`) so opening/closing animations never flicker or tear down
+     * `BackgroundBlurDrawable` mid-transition.
      */
     fun applyBoundedWindowBackgroundBlur(
         window: Window,
@@ -289,6 +372,7 @@ object BackdropBlurModeManager {
         force: Boolean = false
     ) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        if (CentralCommandCaptureMaskHelper.isWindowMasked(window)) return
         val decor = window.peekDecorView() ?: try {
             window.decorView
         } catch (e: Throwable) {
@@ -305,32 +389,49 @@ object BackdropBlurModeManager {
         ) {
             return
         }
-        if (clampedRadius > 0) {
-            val fillAlphaColor = android.graphics.Color.argb(1, 0, 0, 0)
-            if (cornerRadiusPx > 0f) {
-                window.setBackgroundDrawable(
-                    android.graphics.drawable.GradientDrawable().apply {
-                        shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-                        setColor(fillAlphaColor)
-                        cornerRadius = cornerRadiusPx
-                    }
-                )
-            } else {
-                window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(fillAlphaColor))
+        val wantBlurBackground = clampedRadius > 0
+        val needDrawableSwap = force ||
+            prev == null ||
+            prev.hasBlurBackground != wantBlurBackground ||
+            (wantBlurBackground && kotlin.math.abs(prev.cornerPx - cornerRadiusPx) > 0.5f)
+
+        if (wantBlurBackground) {
+            if (needDrawableSwap) {
+                val fillAlphaColor = android.graphics.Color.argb(1, 0, 0, 0)
+                if (cornerRadiusPx > 0f) {
+                    window.setBackgroundDrawable(
+                        android.graphics.drawable.GradientDrawable().apply {
+                            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                            setColor(fillAlphaColor)
+                            cornerRadius = cornerRadiusPx
+                        }
+                    )
+                } else {
+                    window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(fillAlphaColor))
+                }
+            }
+            try {
+                window.setBackgroundBlurRadius(clampedRadius)
+            } catch (e: NullPointerException) {
+                logSwallowed("BackdropBlurMode", "setBackgroundBlurRadius", e)
+                return
             }
         } else {
-            window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
-        }
-        try {
-            window.setBackgroundBlurRadius(clampedRadius)
-        } catch (e: NullPointerException) {
-            logSwallowed("BackdropBlurMode", "setBackgroundBlurRadius", e)
-            return
+            try {
+                window.setBackgroundBlurRadius(0)
+            } catch (e: NullPointerException) {
+                logSwallowed("BackdropBlurMode", "setBackgroundBlurRadius", e)
+                return
+            }
+            if (needDrawableSwap) {
+                window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+            }
         }
         appliedBlurStates[window] = AppliedBlurState(
             attached = isAttached,
             radius = clampedRadius,
-            cornerPx = cornerRadiusPx
+            cornerPx = cornerRadiusPx,
+            hasBlurBackground = wantBlurBackground
         )
     }
 

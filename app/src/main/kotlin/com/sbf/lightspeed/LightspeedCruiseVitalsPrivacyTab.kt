@@ -75,9 +75,19 @@ internal fun LightspeedCruiseOverlay.loadVitalsPrivacyTabAsync(forceRefresh: Boo
     }
 }
 
-private fun filteredPrivacyEntries(): List<VitalsPrivacyAppEntry> =
-    if (vitalsPrivacyState.showSystem) vitalsPrivacyState.entries
+private fun filteredPrivacyEntries(context: android.content.Context): List<VitalsPrivacyAppEntry> {
+    val base = if (vitalsPrivacyState.showSystem) vitalsPrivacyState.entries
     else vitalsPrivacyState.entries.filter { !it.isSystem }
+    return when (vitalsPrivacyFilterMode) {
+        "flagged" -> base.filter { it.profile.score < 80 }
+        "blocked" -> base.filter {
+            LightspeedCruiseHudPods.isAppFirewallBlocked(context, it.packageName) ||
+                LightspeedCruiseHudPods.isAppAllBgBlocked(context, it.packageName) ||
+                LightspeedCruiseHudPods.isAppBgDataBlocked(context, it.packageName)
+        }
+        else -> base
+    }
+}
 
 internal fun LightspeedCruiseOverlay.drawVitalsPrivacyTabContent(
     canvas: Canvas,
@@ -91,63 +101,79 @@ internal fun LightspeedCruiseOverlay.drawVitalsPrivacyTabContent(
     val right = vitalsModalRect.right - padX
     val bottom = vitalsModalRect.bottom - 12f * dp
 
-    // Compact summary & System toggle strip
-    val barH = 24f * dp
-    val visibleEntries = filteredPrivacyEntries()
-    textPaint.textAlign = Paint.Align.LEFT
-    textPaint.typeface = Typeface.DEFAULT_BOLD
-    textPaint.textSize = 9.5f * dp
-    textPaint.color = Color.argb(215, 225, 232, 245)
-    val fm = textPaint.fontMetrics
-    val barCenterY = startTop + barH * 0.5f - (fm.descent + fm.ascent) * 0.5f
-    canvas.drawText(
-        "App privacy · ${visibleEntries.size} apps (tap to inspect)",
-        left,
-        barCenterY,
-        textPaint
-    )
-
-    val sysW = 58f * dp
-    vitalsPrivacyState.sysToggleRect.set(right - sysW, startTop + 1f * dp, right, startTop + barH - 1f * dp)
+    // Single consolidated bar: [N APPS] + [Geared Wheel: ALL | FLAGGED | BLOCKED] + [Restore] + [SYS]
+    val barH = 26f * dp
+    val visibleEntries = filteredPrivacyEntries(context)
+    val gap = 4.0f * dp
+    val sysW = 34f * dp
+    vitalsPrivacyState.sysToggleRect.set(right - sysW, startTop, right, startTop + barH)
     highlightPaint.style = Paint.Style.FILL
     highlightPaint.color = if (vitalsPrivacyState.showSystem) {
-        Color.argb(180, Color.red(accent), Color.green(accent), Color.blue(accent))
+        Color.argb(200, Color.red(accent), Color.green(accent), Color.blue(accent))
     } else {
         Color.argb(36, 255, 255, 255)
     }
-    canvas.drawRoundRect(vitalsPrivacyState.sysToggleRect, 5f * dp, 5f * dp, highlightPaint)
+    canvas.drawRoundRect(vitalsPrivacyState.sysToggleRect, 5.5f * dp, 5.5f * dp, highlightPaint)
     textPaint.textAlign = Paint.Align.CENTER
-    textPaint.textSize = 8.6f * dp
+    textPaint.typeface = Typeface.DEFAULT_BOLD
+    textPaint.textSize = 8.4f * dp
+    val fm = textPaint.fontMetrics
+    val barCenterY = startTop + barH * 0.5f - (fm.descent + fm.ascent) * 0.5f
     textPaint.color = if (vitalsPrivacyState.showSystem) Color.BLACK else Color.WHITE
     canvas.drawText(
-        if (vitalsPrivacyState.showSystem) "System: On" else "System",
+        "SYS",
         vitalsPrivacyState.sysToggleRect.centerX(),
         barCenterY,
         textPaint
     )
 
+    var rightControlsLeft = vitalsPrivacyState.sysToggleRect.left
     if (LightspeedCruiseHudPods.hasAnyFirewallRestrictions(context)) {
-        val restW = 64f * dp
+        val restW = 54f * dp
         vitalsPrivacyState.restoreAllRect.set(
-            vitalsPrivacyState.sysToggleRect.left - restW - 6f * dp,
-            startTop + 1f * dp,
-            vitalsPrivacyState.sysToggleRect.left - 6f * dp,
-            startTop + barH - 1f * dp
+            rightControlsLeft - restW - gap,
+            startTop,
+            rightControlsLeft - gap,
+            startTop + barH
         )
         highlightPaint.style = Paint.Style.FILL
         highlightPaint.color = Color.argb(46, 34, 197, 94)
-        canvas.drawRoundRect(vitalsPrivacyState.restoreAllRect, 5f * dp, 5f * dp, highlightPaint)
+        canvas.drawRoundRect(vitalsPrivacyState.restoreAllRect, 5.5f * dp, 5.5f * dp, highlightPaint)
         highlightPaint.style = Paint.Style.STROKE
         highlightPaint.strokeWidth = 0.8f * dp
         highlightPaint.color = Color.rgb(34, 197, 94)
-        canvas.drawRoundRect(vitalsPrivacyState.restoreAllRect, 5f * dp, 5f * dp, highlightPaint)
+        canvas.drawRoundRect(vitalsPrivacyState.restoreAllRect, 5.5f * dp, 5.5f * dp, highlightPaint)
         textPaint.textAlign = Paint.Align.CENTER
-        textPaint.textSize = 8.2f * dp
+        textPaint.textSize = 7.9f * dp
         textPaint.color = Color.rgb(34, 197, 94)
-        canvas.drawText("Restore All", vitalsPrivacyState.restoreAllRect.centerX(), barCenterY, textPaint)
+        canvas.drawText("RESTORE", vitalsPrivacyState.restoreAllRect.centerX(), barCenterY, textPaint)
+        rightControlsLeft = vitalsPrivacyState.restoreAllRect.left
     } else {
         vitalsPrivacyState.restoreAllRect.setEmpty()
     }
+
+    val countLabel = "${visibleEntries.size} APPS"
+    textPaint.textAlign = Paint.Align.LEFT
+    textPaint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+    textPaint.textSize = 9.0f * dp
+    textPaint.color = Color.rgb(34, 211, 238)
+    val countW = textPaint.measureText(countLabel)
+    canvas.drawText(countLabel, left, barCenterY, textPaint)
+
+    val wheelLeft = (left + countW + gap).coerceAtMost(rightControlsLeft - gap - 56f * dp)
+    val wheelRight = (rightControlsLeft - gap).coerceAtLeast(wheelLeft + 52f * dp)
+    drawVitalsGearedWheel(
+        canvas = canvas,
+        state = VitalsControlsTouchCoordinator.privacyFilterWheel,
+        left = wheelLeft,
+        top = startTop,
+        right = wheelRight,
+        height = barH,
+        options = VITALS_PRIVACY_FILTER_OPTIONS,
+        selectedKey = vitalsPrivacyFilterMode,
+        accent = accent,
+        dp = dp
+    )
 
     val listTop = startTop + barH + 6f * dp
     val listH = (bottom - listTop).coerceAtLeast(40f * dp)

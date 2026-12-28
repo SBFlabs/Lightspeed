@@ -15,6 +15,9 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -30,6 +33,7 @@ import com.sbf.lightspeed.R
 import com.sbf.lightspeed.system.ActionMethods
 import com.sbf.lightspeed.system.LightspeedLocaleEngine
 import com.sbf.lightspeed.system.LightspeedOrientationEngine
+import com.sbf.lightspeed.system.LightspeedPreferences
 import com.sbf.lightspeed.system.LightspeedShortcutManager
 import com.sbf.lightspeed.system.TacticalToolItem
 import com.sbf.lightspeed.system.lsString
@@ -123,6 +127,10 @@ fun GestureMappingRow(
 
     val isMethodAction = ActionMethods.isMethodAction(currentRawValue)
     val isSearchHubAction = com.sbf.lightspeed.search.SearchHubTarget.isSearchHubToken(currentRawValue)
+    val isActionSwapAction = currentRawValue == "system:temp_action_swap"
+    val isBotMacroAction = currentRawValue.startsWith("bot:macro_")
+    val isTrackpadAction = currentRawValue == "system:toggle_trackpad" || currentRawValue == "system:trackpad_settings"
+    var swapChipTick by remember { mutableIntStateOf(0) }
 
     val hasControls = showMediaQuickAccess ||
             showToolsQuickAccess ||
@@ -131,6 +139,9 @@ fun GestureMappingRow(
             isOrientationAction ||
             isMethodAction ||
             isSearchHubAction ||
+            isActionSwapAction ||
+            isBotMacroAction ||
+            isTrackpadAction ||
             (gravityBucket != null) ||
             (currentRawValue == "system:screen_timeout") ||
             (currentRawValue == "system:brightness") ||
@@ -306,6 +317,79 @@ fun GestureMappingRow(
                             currentRawValue = currentRawValue,
                             onActionSelected = { currentRawValue = it },
                             activeSnapshot = activeSnapshot
+                        )
+                    }
+                    if (isActionSwapAction) {
+                        @Suppress("UNUSED_EXPRESSION") swapChipTick
+                        val dur = prefs.getInt(LightspeedPreferences.KEY_ACTION_SWAP_DURATION_SEC, 5).coerceIn(3, 60)
+                        val scope = prefs.getString(
+                            LightspeedPreferences.KEY_ACTION_SWAP_SCOPE,
+                            LightspeedPreferences.ACTION_SWAP_SCOPE_DEFLECTORS
+                        ) ?: LightspeedPreferences.ACTION_SWAP_SCOPE_DEFLECTORS
+                        val scopeLabel = when (scope) {
+                            LightspeedPreferences.ACTION_SWAP_SCOPE_SENSORS -> lsString(R.string.action_swap_scope_sensors)
+                            LightspeedPreferences.ACTION_SWAP_SCOPE_BOTH -> lsString(R.string.action_swap_scope_both)
+                            else -> lsString(R.string.action_swap_scope_deflectors)
+                        }
+                        DeckSubChip(
+                            text = "${dur}s",
+                            icon = Icons.Default.Tune,
+                            isActive = true,
+                            snapshot = activeSnapshot,
+                            onClick = {
+                                val presets = listOf(5, 10, 15, 30)
+                                val next = presets.firstOrNull { it > dur } ?: presets.first()
+                                prefs.edit().putInt(LightspeedPreferences.KEY_ACTION_SWAP_DURATION_SEC, next).apply()
+                                com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(context)
+                                swapChipTick++
+                            }
+                        )
+                        DeckSubChip(
+                            text = scopeLabel,
+                            icon = Icons.Default.Tune,
+                            isActive = true,
+                            snapshot = activeSnapshot,
+                            onClick = {
+                                val nextScope = when (scope) {
+                                    LightspeedPreferences.ACTION_SWAP_SCOPE_DEFLECTORS -> LightspeedPreferences.ACTION_SWAP_SCOPE_SENSORS
+                                    LightspeedPreferences.ACTION_SWAP_SCOPE_SENSORS -> LightspeedPreferences.ACTION_SWAP_SCOPE_BOTH
+                                    else -> LightspeedPreferences.ACTION_SWAP_SCOPE_DEFLECTORS
+                                }
+                                prefs.edit().putString(LightspeedPreferences.KEY_ACTION_SWAP_SCOPE, nextScope).apply()
+                                com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(context)
+                                swapChipTick++
+                            }
+                        )
+                    }
+                    if (isBotMacroAction) {
+                        val botId = currentRawValue.removePrefix("bot:macro_").toIntOrNull() ?: 1
+                        DeckSubChip(
+                            text = lsString(R.string.picker_macro_live_edit_chip),
+                            icon = Icons.Default.Edit,
+                            isActive = true,
+                            snapshot = activeSnapshot,
+                            onClick = {
+                                val editIntent = Intent(context, com.sbf.lightspeed.system.bot.BotMacroEditorDialog::class.java).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    putExtra(com.sbf.lightspeed.system.bot.BotMacroEditorDialog.EXTRA_BOT_ID, botId)
+                                }
+                                context.startActivity(editIntent)
+                            }
+                        )
+                    }
+                    if (isTrackpadAction) {
+                        DeckSubChip(
+                            text = lsString(R.string.picker_trackpad_live_edit_chip),
+                            icon = Icons.Default.Tune,
+                            isActive = true,
+                            snapshot = activeSnapshot,
+                            onClick = {
+                                CentralCommandActivity.launch(
+                                    context = context,
+                                    targetTab = 2,
+                                    targetSection = "cybernetic_trackpad"
+                                )
+                            }
                         )
                     }
                     if (isHold) {

@@ -463,9 +463,16 @@ fun HudTacticalHardwareSection(
                 )
 
                 // Collapsed-by-default Diagnostics & Calibration (sensor meter + calibration + [NIGHTLY] trace capture)
+                val hullTapDiagTitle = if (com.sbf.lightspeed.system.NightlyFeatures.isHullTapDiagnosticsEnabled) {
+                    "${lsString(R.string.hw_btap_diag_title)}${com.sbf.lightspeed.system.NightlyFeatures.BADGE_SUFFIX}"
+                } else {
+                    lsString(R.string.hw_btap_diag_title)
+                }
                 CollapsibleSubSection(
-                    title = lsString(R.string.hw_btap_diag_title),
-                    subtitle = lsString(R.string.hw_btap_diag_sub),
+                    title = hullTapDiagTitle,
+                    subtitle = lsString(
+                        if (com.sbf.lightspeed.system.NightlyFeatures.isHullTapDiagnosticsEnabled) R.string.hw_btap_diag_sub else R.string.hw_btap_calib_sub
+                    ),
                     icon = {
                         Icon(
                             imageVector = Icons.Default.Speed,
@@ -475,7 +482,14 @@ fun HudTacticalHardwareSection(
                         )
                     },
                     isExpanded = effectiveSubHullTapDiagnosticsExpanded,
-                    onToggle = effectiveToggleSubHullTapDiagnostics
+                    onToggle = effectiveToggleSubHullTapDiagnostics,
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .border(
+                            1.dp,
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+                            RoundedCornerShape(14.dp)
+                        )
                 ) {
                     HullTapLiveImpulseMeter(
                         currentThreshold = currentThreshold,

@@ -53,8 +53,18 @@ class LightspeedSensorDeckTouchOverlay(
     private val previewRect = android.graphics.RectF()
 
     init {
-        setWillNotDraw(false)
+        syncDrawability()
     }
+
+    internal fun syncDrawability() {
+        val shouldDraw = isBottom && (
+            prefs.getBoolean(LightspeedPreferences.KEY_BOTTOM_STATUSBAR_PREVIEW, false) ||
+                prefs.getInt(LightspeedPreferences.KEY_BOTTOM_STATUSBAR_TRANSPARENCY, 0) > 0
+            )
+        setWillNotDraw(!shouldDraw)
+    }
+
+    internal fun isScrubInProgress(): Boolean = isScrubbing || isHoldFired
 
     override fun onDraw(canvas: android.graphics.Canvas) {
         super.onDraw(canvas)
@@ -327,7 +337,11 @@ class LightspeedSensorDeckTouchOverlay(
         val gestureKey = if (currentGesture != SensorGesture.NONE) currentGesture.name else if (isSecondTapInSequence) "DOUBLE_TAP" else "TAP"
         val holdActionKey = "${macroPrefix}${gestureKey}_HOLD"
         val defaultHold = com.sbf.lightspeed.settings.LightspeedActionRegistry.getDefaultActionForGestureKey(holdActionKey)
-        val configuredHold = prefs.getString(holdActionKey, defaultHold) ?: defaultHold
+        val configuredHold = com.sbf.lightspeed.system.DeflectorActionResolver.resolveSensorAction(
+            service,
+            holdActionKey,
+            defaultHold
+        )
         val (action, resolvedKey) = if (configuredHold != "none") {
             configuredHold to holdActionKey
         } else {
@@ -528,10 +542,28 @@ class LightspeedSensorDeckTouchOverlay(
                     if (currentGesture == SensorGesture.SWIPE_LEFT  && event.x < furthestX) furthestX = event.x
 
                     val reboundThreshold = 18f * density
-                    if (currentGesture == SensorGesture.SWIPE_RIGHT && (furthestX - event.x) > reboundThreshold) {
+                    val returnDist = when (currentGesture) {
+                        SensorGesture.SWIPE_RIGHT -> (furthestX - event.x).coerceAtLeast(0f)
+                        SensorGesture.SWIPE_LEFT -> (event.x - furthestX).coerceAtLeast(0f)
+                        else -> 0f
+                    }
+                    if (currentGesture == SensorGesture.SWIPE_RIGHT && returnDist > reboundThreshold) {
                         currentGesture = SensorGesture.SWIPE_RIGHT_BACK
-                    } else if (currentGesture == SensorGesture.SWIPE_LEFT && (event.x - furthestX) > reboundThreshold) {
+                        LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 2, 1f, "SENSOR · REBOUND")
+                    } else if (currentGesture == SensorGesture.SWIPE_LEFT && returnDist > reboundThreshold) {
                         currentGesture = SensorGesture.SWIPE_LEFT_BACK
+                        LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 2, 1f, "SENSOR · REBOUND")
+                    } else if (returnDist > (4f * density)) {
+                        LightspeedStatusBarOverlay.updateGestureFingerProgress(
+                            context,
+                            1,
+                            (returnDist / reboundThreshold).coerceIn(0f, 1f),
+                            "SENSOR · REBOUND"
+                        )
+                    } else if (currentGesture == SensorGesture.SWIPE_LEFT || currentGesture == SensorGesture.SWIPE_RIGHT) {
+                        val cap = if (currentGesture == SensorGesture.SWIPE_RIGHT) "SENSOR · RIGHT" else "SENSOR · LEFT"
+                        val frac = (abs(rawDx) / (threshold * 2.5f).coerceAtLeast(1f)).coerceIn(0.15f, 1f)
+                        LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 1, frac, cap)
                     }
                 }
                 return true
@@ -539,6 +571,7 @@ class LightspeedSensorDeckTouchOverlay(
 
             MotionEvent.ACTION_UP -> {
                 uiHandler.removeCallbacks(holdRunnable)
+                LightspeedStatusBarOverlay.clearInwardSwipeProgress()
                 isDownwardPullFired = false
                 if (isScrubbing) {
                     if (activeScrubType == "system:scrub_gravity") {
@@ -583,7 +616,11 @@ class LightspeedSensorDeckTouchOverlay(
                     isSecondTapInSequence = false
                     val actionKey = "${macroPrefix}${currentGesture.name}"
                     val defaultGestureAction = com.sbf.lightspeed.settings.LightspeedActionRegistry.getDefaultActionForGestureKey(actionKey)
-                    val action = prefs.getString(actionKey, defaultGestureAction) ?: defaultGestureAction
+                    val action = com.sbf.lightspeed.system.DeflectorActionResolver.resolveSensorAction(
+                        service,
+                        actionKey,
+                        defaultGestureAction
+                    )
                     if (action != "none") {
                         triggerHaptic(30, 160)
                         performActionByName(action)
@@ -599,6 +636,7 @@ class LightspeedSensorDeckTouchOverlay(
 
             MotionEvent.ACTION_CANCEL -> {
                 uiHandler.removeCallbacks(holdRunnable)
+                LightspeedStatusBarOverlay.clearInwardSwipeProgress()
                 pendingTapRunnable?.let { uiHandler.removeCallbacks(it) }
                 pendingTapRunnable = null
                 pendingHoldReleaseAction = null
@@ -631,26 +669,46 @@ class LightspeedSensorDeckTouchOverlay(
             isSecondTapInSequence = false
             lastTapTime = 0L
             val defaultDoubleTap = com.sbf.lightspeed.settings.LightspeedActionRegistry.getDefaultActionForGestureKey(doubleTapKey)
-            val doubleTapAction = prefs.getString(doubleTapKey, defaultDoubleTap) ?: defaultDoubleTap
+            val doubleTapAction = com.sbf.lightspeed.system.DeflectorActionResolver.resolveSensorAction(
+                service,
+                doubleTapKey,
+                defaultDoubleTap
+            )
             if (doubleTapAction != "none") {
                 triggerHaptic(30, 180)
                 performActionByName(doubleTapAction)
             }
         } else {
             val defaultDoubleTap = com.sbf.lightspeed.settings.LightspeedActionRegistry.getDefaultActionForGestureKey(doubleTapKey)
-            val doubleTapAction = prefs.getString(doubleTapKey, defaultDoubleTap) ?: defaultDoubleTap
+            val doubleTapAction = com.sbf.lightspeed.system.DeflectorActionResolver.resolveSensorAction(
+                service,
+                doubleTapKey,
+                defaultDoubleTap
+            )
             val defaultDoubleTapHold = com.sbf.lightspeed.settings.LightspeedActionRegistry.getDefaultActionForGestureKey(doubleTapHoldKey)
-            val doubleTapHoldAction = prefs.getString(doubleTapHoldKey, defaultDoubleTapHold) ?: defaultDoubleTapHold
+            val doubleTapHoldAction = com.sbf.lightspeed.system.DeflectorActionResolver.resolveSensorAction(
+                service,
+                doubleTapHoldKey,
+                defaultDoubleTapHold
+            )
             val defaultSingleTap = com.sbf.lightspeed.settings.LightspeedActionRegistry.getDefaultActionForGestureKey(singleTapKey)
-            val singleTapAction = prefs.getString(singleTapKey, defaultSingleTap) ?: defaultSingleTap
+            val singleTapAction = com.sbf.lightspeed.system.DeflectorActionResolver.resolveSensorAction(
+                service,
+                singleTapKey,
+                defaultSingleTap
+            )
 
             val hasDoubleTapAction = (doubleTapAction != "none" || doubleTapHoldAction != "none")
+            val tapRawX = startRawX
+            val tapRawY = startRawY
             if (hasDoubleTapAction) {
                 lastTapTime = SystemClock.uptimeMillis()
                 val tapTask = Runnable {
                     if (singleTapAction != "none") {
                         triggerHaptic(20, 120)
                         performActionByName(singleTapAction)
+                    } else {
+                        passSingleTapThrough(tapRawX, tapRawY)
                     }
                     pendingTapRunnable = null
                     lastTapTime = 0L
@@ -661,9 +719,74 @@ class LightspeedSensorDeckTouchOverlay(
                 if (singleTapAction != "none") {
                     triggerHaptic(20, 120)
                     performActionByName(singleTapAction)
+                } else {
+                    passSingleTapThrough(tapRawX, tapRawY)
                 }
             }
         }
+    }
+
+    /**
+     * When Single Tap is set to Off ("none"), transparently forwards the tap to the underlying
+     * window at [rawX], [rawY] instead of swallowing touches inside the Sensor Area strip.
+     */
+    private fun passSingleTapThrough(rawX: Float, rawY: Float) {
+        val wm = context.getSystemService(Context.WINDOW_SERVICE) as? android.view.WindowManager ?: return
+        val currentLp = layoutParams as? android.view.WindowManager.LayoutParams ?: return
+        if (!isAttachedToWindow) return
+
+        val restoreTouchable = Runnable {
+            if (isAttachedToWindow) {
+                val lp = layoutParams as? android.view.WindowManager.LayoutParams
+                if (lp != null && (lp.flags and android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) != 0) {
+                    lp.flags = lp.flags and android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+                    try {
+                        wm.updateViewLayout(this, lp)
+                    } catch (e: Exception) {
+                        logSwallowed("LightspeedSensorDeckTouchOverlay", "restoreTouchable", e)
+                    }
+                }
+            }
+        }
+
+        try {
+            currentLp.flags = currentLp.flags or android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            wm.updateViewLayout(this, currentLp)
+        } catch (e: Exception) {
+            logSwallowed("LightspeedSensorDeckTouchOverlay", "setNotTouchable", e)
+            return
+        }
+
+        uiHandler.postDelayed(restoreTouchable, 120L)
+        uiHandler.postDelayed({
+            try {
+                val path = android.graphics.Path().apply {
+                    moveTo(rawX.coerceAtLeast(1f), rawY.coerceAtLeast(1f))
+                }
+                val gesture = android.accessibilityservice.GestureDescription.Builder()
+                    .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0L, 28L))
+                    .build()
+                service.dispatchGesture(
+                    gesture,
+                    object : AccessibilityService.GestureResultCallback() {
+                        override fun onCompleted(gestureDescription: android.accessibilityservice.GestureDescription?) {
+                            uiHandler.removeCallbacks(restoreTouchable)
+                            uiHandler.post(restoreTouchable)
+                        }
+
+                        override fun onCancelled(gestureDescription: android.accessibilityservice.GestureDescription?) {
+                            uiHandler.removeCallbacks(restoreTouchable)
+                            uiHandler.post(restoreTouchable)
+                        }
+                    },
+                    uiHandler
+                )
+            } catch (e: Exception) {
+                logSwallowed("LightspeedSensorDeckTouchOverlay", "dispatchPassThroughTap", e)
+                uiHandler.removeCallbacks(restoreTouchable)
+                restoreTouchable.run()
+            }
+        }, 16L)
     }
 
     fun performActionByName(actionKey: String) {

@@ -21,8 +21,16 @@ internal object ShizukuShortcutLauncher {
         }
 
         try {
-            val proc = ElevatedTaskCloser.execShizukuArgv("/system/bin/cmd", "shortcut", "get-shortcuts", parsed.packageName)
-            val output = proc.readTextOrKill() ?: return false
+            // AOSP Android 11-16 `dumpsys shortcut --package <pkg>` outputs `ShortcutInfo { ... }`
+            // blocks reliably; keep `cmd shortcut get-shortcuts` only as secondary fallback for OEMs
+            // that expose it.
+            val dumpsysProc = ElevatedTaskCloser.execShizukuArgv("/system/bin/dumpsys", "shortcut", "--package", parsed.packageName)
+            var output = dumpsysProc.readTextOrKill().orEmpty()
+            if (!output.contains("ShortcutInfo {")) {
+                val cmdProc = ElevatedTaskCloser.execShizukuArgv("/system/bin/cmd", "shortcut", "get-shortcuts", parsed.packageName)
+                output = cmdProc.readTextOrKill().orEmpty()
+            }
+            if (output.isBlank()) return false
 
             val rawLabel = if (parsed.label.contains("(") && parsed.label.endsWith(")")) {
                 parsed.label.substringAfter("(").substringBeforeLast(")").trim()

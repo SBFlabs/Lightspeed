@@ -48,6 +48,7 @@ object LightspeedActionRegistry {
         "none",
         // 1. Navigation & Multitasking
         "system:previous_app",
+        "system:next_app",
         "system:close_app",
         "system:recents",
         "system:home",
@@ -64,6 +65,7 @@ object LightspeedActionRegistry {
         "system:direct_call",
         "system:screenshot",
         "system:lock_screen",
+        "system:touch_lock",
         "system:power_menu",
         "system:notifications",
         "system:quick_settings",
@@ -117,6 +119,9 @@ object LightspeedActionRegistry {
         "system:vista_deck",
         "system:shields_down",
         "system:pass_through_touch",
+        "system:temp_action_swap",
+        "system:toggle_trackpad",
+        "system:trackpad_settings",
 
         // 7. Tactical Bot Macros (Clean-Room Gesture Bot)
         "bot:macro_1",
@@ -344,6 +349,12 @@ object LightspeedActionRegistry {
                             baseTokens.add(token)
                             temporaryLabels[token] = resolveDynamicTokenLabel(context, token)
                         }
+                    }
+                }
+                com.sbf.lightspeed.system.ActionCustomListsRepository.allSavedShortcutTokens(prefs).forEach { token ->
+                    if (!baseTokens.contains(token)) {
+                        baseTokens.add(token)
+                        temporaryLabels[token] = resolveDynamicTokenLabel(context, token)
                     }
                 }
             } catch (e: Exception) { logSwallowed("LightspeedActionRegistry.kt", "ensureIndexed:258", e) }

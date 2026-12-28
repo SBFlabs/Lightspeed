@@ -117,6 +117,10 @@ class AirlockSessionEngine {
             stampGraceBeforeEndingSession(nowMs)
             activeAuthorizedSessionPkg = null
             activeForegroundApp = null
+            abortCooldownPackage = null
+            abortCooldownTimestamp = 0L
+            lastShownTargetPkg = null
+            lastShownElapsedMs = 0L
         }
     }
 
@@ -152,6 +156,12 @@ class AirlockSessionEngine {
             stampGraceBeforeEndingSession(nowMs)
             activeAuthorizedSessionPkg = null
             activeForegroundApp = null
+            // User has cleanly returned to Home/Launcher; clear abort/retrigger cooldowns so
+            // immediately reopening an aborted app cannot bypass Airlock.
+            abortCooldownPackage = null
+            abortCooldownTimestamp = 0L
+            lastShownTargetPkg = null
+            lastShownElapsedMs = 0L
         }
     }
 
@@ -175,6 +185,10 @@ class AirlockSessionEngine {
         if (packageName != lastShownTargetPkg) {
             lastShownTargetPkg = null
             lastShownElapsedMs = 0L
+        }
+        if (packageName != abortCooldownPackage) {
+            abortCooldownPackage = null
+            abortCooldownTimestamp = 0L
         }
         if (activeAuthorizedSessionPkg != null && packageName != activeAuthorizedSessionPkg) {
             if (nowMs > 0L) {
@@ -237,7 +251,10 @@ class AirlockSessionEngine {
         persistedGraceMs: Long = -1L,
         isInputMethod: Boolean = false,
         ownPackageName: String = "",
-        gracePeriodMs: Long = GRACE_PERIOD_MS
+        gracePeriodMs: Long = GRACE_PERIOD_MS,
+        bypassCustomTabs: Boolean = false,
+        bypassPwas: Boolean = false,
+        bypassChatBubbles: Boolean = false
     ): EvaluationResult {
         if (!isInteractiveAndUnlocked) {
             return EvaluationResult(Decision.SKIP_NOT_INTERACTIVE)
@@ -248,6 +265,33 @@ class AirlockSessionEngine {
 
         // Shade is no longer covering the screen once a real app window reports focus.
         isNotificationShadeActive = false
+
+        val isBypassedBrowserSurface = isGated &&
+            com.sbf.lightspeed.system.BrowserSurfaceClassifier.shouldBypassAirlock(
+                packageName = packageName,
+                className = className,
+                bypassCustomTabs = bypassCustomTabs,
+                bypassPwas = bypassPwas
+            )
+        val isBypassedChatBubble = isGated &&
+            com.sbf.lightspeed.system.ChatBubbleSurfaceClassifier.shouldBypassAirlock(
+                packageName = packageName,
+                className = className,
+                isFullScreen = isFullScreen,
+                bypassChatBubbles = bypassChatBubbles
+            )
+
+        if (isBypassedBrowserSurface || isBypassedChatBubble) {
+            // Do not mark the parent browser package as activeForegroundApp / authorized session:
+            // if the user taps "Open in Browser" from inside a Custom Tab, ChromeTabbedActivity
+            // must still hit Airlock cleanly instead of slipping past via SKIP_SAME_FOREGROUND_APP.
+            if (activeAuthorizedSessionPkg != null && activeAuthorizedSessionPkg != packageName) {
+                if (nowMs > 0L) stampGraceBeforeEndingSession(nowMs)
+                activeAuthorizedSessionPkg = null
+                activeForegroundApp = null
+            }
+            return EvaluationResult(Decision.SKIP_NOT_GATED)
+        }
 
         if (!isGated) {
             if (!isOverlayEvent) {
@@ -351,8 +395,8 @@ class AirlockSessionEngine {
     companion object {
         const val GRACE_PERIOD_MS = 10 * 60 * 1000L
         const val GRACE_PERSIST_INTERVAL_MS = 15_000L
-        const val ABORT_COOLDOWN_MS = 5_000L
-        const val RETRIGGER_COOLDOWN_MS = 1_800L
+        const val ABORT_COOLDOWN_MS = 1_200L
+        const val RETRIGGER_COOLDOWN_MS = 1_500L
         const val SHADE_TRANSITION_GUARD_MS = 650L
         const val ROLLING_WINDOW_24H_MS = 24L * 60L * 60L * 1000L
 
@@ -384,12 +428,16 @@ class AirlockSessionEngine {
             "com.google.android.packageinstaller",
             "com.android.vpndialogs",
             "com.samsung.android.biometrics.app.setting",
-            // OEM transient panels, game boosters, screenshot, edge lighting, AOD
+            // OEM transient panels, game boosters, screenshot, clipboard toasts, edge lighting, AOD
             "com.samsung.android.game.gametools",
             "com.samsung.android.app.smartcapture",
             "com.samsung.android.app.cocktailbarservice",
             "com.samsung.android.app.edgelighting",
             "com.samsung.android.app.aodservice",
+            "com.samsung.android.content.clipboard",
+            "com.samsung.android.app.clipboardedge",
+            "com.samsung.android.honeyboard",
+            "com.android.shell",
             "com.transsion.smartpanel",
             "com.transsion.gamemode",
             "com.transsion.aod"
@@ -414,6 +462,11 @@ class AirlockSessionEngine {
             "dialog",
             "popup",
             "toast",
+            "semtoast",
+            "snackbar",
+            "clipboard",
+            "tooltip",
+            "actionmode",
             "bottomsheet",
             "floatingwindow",
             "grantpermissions",
@@ -459,7 +512,12 @@ class AirlockSessionEngine {
                 if (TRANSIENT_POPUP_CLASS_TOKENS.any { clsLower.contains(it) }) {
                     return true
                 }
-                if (!isFullScreen && NON_FULLSCREEN_DIALOG_CLASS_TOKENS.any { clsLower.contains(it) }) {
+                if (!isFullScreen && (
+                        clsLower.startsWith("android.widget.") ||
+                            clsLower.startsWith("android.view.") ||
+                            NON_FULLSCREEN_DIALOG_CLASS_TOKENS.any { clsLower.contains(it) }
+                    )
+                ) {
                     return true
                 }
             }

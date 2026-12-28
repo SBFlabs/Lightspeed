@@ -275,13 +275,19 @@ class LightspeedNotchOverlay(context: Context) : View(context) {
             return
         }
 
-        // Cutout Metrics
-        val topCutout = cachedCutoutRect ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val insets = rootWindowInsets?.displayCutout
-            insets?.topCutoutRect()?.also {
+        // Cutout Metrics (frame-0 safe via WindowMetrics on API 30+ when attaching on demand)
+        val topCutout = cachedCutoutRect ?: run {
+            val rootCutout = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                rootWindowInsets?.displayCutout?.topCutoutRect()
+            } else null
+            val wmCutout = if (rootCutout == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val wm = context.getSystemService(Context.WINDOW_SERVICE) as? android.view.WindowManager
+                runCatching { wm?.currentWindowMetrics?.windowInsets?.displayCutout?.topCutoutRect() }.getOrNull()
+            } else null
+            (rootCutout ?: wmCutout)?.also {
                 if (it.width() > 0) cachedCutoutRect = it
             }
-        } else null
+        }
 
         val detectedCutoutWidthDp = (topCutout?.width()?.toFloat()?.div(d) ?: 20f).toInt().coerceIn(14, 48)
         val hardwareCutoutWidthDp = if (renderCache.customCutoutWidth > 0) renderCache.customCutoutWidth else detectedCutoutWidthDp

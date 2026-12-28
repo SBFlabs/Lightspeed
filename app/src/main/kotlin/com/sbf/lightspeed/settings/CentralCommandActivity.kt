@@ -80,6 +80,51 @@ class CentralCommandActivity : ComponentActivity() {
                 activeInstance?.updateWindowVerticalOffset(offsetYPx)
             }
         }
+
+        internal fun launch(
+            context: android.content.Context,
+            targetTab: Int,
+            targetSection: String? = null
+        ) {
+            val extraIntent = Intent().apply {
+                if (targetTab in 0..2) putExtra("target_tab", targetTab)
+                if (!targetSection.isNullOrBlank()) putExtra("target_section", targetSection)
+            }
+            launch(context, extraIntent)
+        }
+
+        internal fun launch(context: android.content.Context, sourceIntent: Intent? = null) {
+            val launchIntent = Intent(context, CentralCommandActivity::class.java).apply {
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                        Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
+                )
+                sourceIntent?.extras?.let { putExtras(it) }
+            }
+            try {
+                context.startActivity(
+                    launchIntent,
+                    com.sbf.lightspeed.system.LightspeedShortcutManager.createLaunchBundle(context)
+                )
+            } catch (e: Exception) {
+                logSwallowed("CentralCommandActivity", "launch", e)
+                try {
+                    context.startActivity(launchIntent)
+                } catch (fallback: Exception) {
+                    logSwallowed("CentralCommandActivity", "launch.fallback", fallback)
+                }
+            }
+        }
+
+        internal fun updateAnyActiveWindowTransition(fraction: Float) {
+            if (CentralCommandOverlayHost.isShowing()) {
+                CentralCommandOverlayHost.updateWindowTransitionProgress(fraction)
+            } else {
+                activeInstance?.updateWindowTransitionProgress(fraction)
+            }
+        }
     }
 
     private var delegatedToOverlayHost = false
@@ -97,11 +142,15 @@ class CentralCommandActivity : ComponentActivity() {
     }
     private var crossWindowBlurListener: Consumer<Boolean>? = null
     private var livePreviewBlurRadiusPx: Int? = null
+    private var windowTransitionFraction: Float = 0f
     private var lastAppliedUseNative: Boolean? = null
     private var lastAppliedBlurRadius: Int = -1
     private var lastAppliedCornerPx: Float = -1f
     private var lastAppliedPanelW: Int = -1
     private var lastAppliedPanelH: Int = -1
+    private var lastAppliedWindowDim: Float = -1f
+    private var pendingRotationRunnable: Runnable? = null
+    private var awaitingRotationSettle: Boolean = false
 
     private val binderReceivedListener = Shizuku.OnBinderReceivedListener {
         lifecycleScope.launch(Dispatchers.IO) {
@@ -116,6 +165,17 @@ class CentralCommandActivity : ComponentActivity() {
     }
 
     internal fun updateLiveWindowBlur(): Int = applyWindowBlur()
+
+    internal fun updateWindowTransitionProgress(fraction: Float) {
+        val clamped = fraction.coerceIn(0f, 1f)
+        if (kotlin.math.abs(windowTransitionFraction - clamped) < 0.005f &&
+            clamped != 0f && clamped != 1f
+        ) {
+            return
+        }
+        windowTransitionFraction = clamped
+        applyWindowBlur()
+    }
 
     internal fun previewLiveBlurRadius(radiusPx: Int?) {
         val normalized = radiusPx?.coerceIn(0, 150)
@@ -140,12 +200,18 @@ class CentralCommandActivity : ComponentActivity() {
         val blurMode = BackdropBlurModeManager.getMode(this)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val nativeSupported = BackdropBlurModeManager.isNativeBlurSupported(windowManager)
-            val useNative = BackdropBlurModeManager.shouldUseNativeBlur(windowManager, blurMode) && effectiveBlurPx > 0
-            val useScreenshot = BackdropBlurModeManager.shouldUseScreenshotBlur(windowManager, blurMode) && effectiveBlurPx > 0
+            val isOpaquePanel = snapshot.panelAlpha >= 0.99f
+            val useNative = !isOpaquePanel && BackdropBlurModeManager.shouldUseNativeBlur(windowManager, blurMode) && effectiveBlurPx > 0
+            val useScreenshot = !isOpaquePanel && BackdropBlurModeManager.shouldUseScreenshotBlur(windowManager, blurMode) && effectiveBlurPx > 0
 
             isCrossWindowBlurActive = nativeSupported && blurMode != BackdropBlurMode.SCREENSHOT
             isBoundedWindowBlurActive = useNative
-            val targetRadius = if (useNative) effectiveBlurPx else 0
+            val progress = windowTransitionFraction.coerceIn(0f, 1f)
+            val targetRadius = if (useNative) {
+                BackdropBlurModeManager.scaleTransitionBlurRadius(effectiveBlurPx, progress)
+            } else {
+                0
+            }
 
             window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
             val lp = window.attributes
@@ -156,6 +222,12 @@ class CentralCommandActivity : ComponentActivity() {
             if (useNative) {
                 val dm = resources.displayMetrics
                 val (availW, availH) = BackdropBlurModeManager.computeUsableScreenBoundsPx(windowManager, resources)
+                val targetOrientation = resources.configuration.orientation
+                if (awaitingRotationSettle &&
+                    !BackdropBlurModeManager.boundsMatchOrientation(availW, availH, targetOrientation)
+                ) {
+                    return lastAppliedBlurRadius.coerceAtLeast(0)
+                }
                 val horizontalPadPx = (32f * dm.density).toInt()
                 val verticalPadPx = (40f * dm.density).toInt()
                 val panelW = ((availW - horizontalPadPx).coerceAtLeast(1) * 0.96f).toInt().coerceAtLeast(1)
@@ -163,8 +235,11 @@ class CentralCommandActivity : ComponentActivity() {
                 val cornerPx = snapshot.cornerRadiusDp * dm.density
                 val hasDecor = window.peekDecorView() != null
                 if (!hasDecor || lastAppliedUseNative != true || panelW != lastAppliedPanelW || panelH != lastAppliedPanelH) {
-                    window.setLayout(panelW, panelH)
-                    window.setGravity(android.view.Gravity.CENTER)
+                    val sizeLp = window.attributes
+                    sizeLp.width = panelW
+                    sizeLp.height = panelH
+                    sizeLp.gravity = android.view.Gravity.CENTER
+                    window.attributes = sizeLp
                     if (hasDecor) {
                         lastAppliedPanelW = panelW
                         lastAppliedPanelH = panelH
@@ -184,7 +259,8 @@ class CentralCommandActivity : ComponentActivity() {
                 if (hasDecor) {
                     lastAppliedUseNative = true
                 }
-                setFinishOnTouchOutside(true)
+                window.addFlags(WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH)
+                setFinishOnTouchOutside(false)
             } else {
                 val hasDecor = window.peekDecorView() != null
                 if (!hasDecor || lastAppliedUseNative != false) {
@@ -211,16 +287,22 @@ class CentralCommandActivity : ComponentActivity() {
                 }
             }
 
-            // When fallback screenshot blur is active inside our window, keep window dim at 0
-            // so the OS does not dim behind our own blurred screenshot layer (MainSettingsScreen
-            // renders the exact live backdropOpacity scrim directly above the window).
-            val targetWindowDim = if (useScreenshot && hasFallbackBackdrop) 0f else effectiveDimAmount
-            BackdropBlurModeManager.applyWindowDimAmount(window, targetWindowDim)
+            // Only dim at WindowManager level when bounded native blur is active (no Compose outer scrim),
+            // scaling smoothly with open/close transition progress so dim never pops early or lingers.
+            val targetWindowDim = if (useNative) {
+                BackdropBlurModeManager.scaleTransitionDimAmount(effectiveDimAmount, progress)
+            } else {
+                0f
+            }
+            if (kotlin.math.abs(lastAppliedWindowDim - targetWindowDim) > 0.004f || targetWindowDim == 0f) {
+                BackdropBlurModeManager.applyWindowDimAmount(window, targetWindowDim)
+                lastAppliedWindowDim = targetWindowDim
+            }
             return targetRadius
         } else {
             isCrossWindowBlurActive = false
             isBoundedWindowBlurActive = false
-            BackdropBlurModeManager.applyWindowDimAmount(window, effectiveDimAmount)
+            BackdropBlurModeManager.applyWindowDimAmount(window, 0f)
             return 0
         }
     }
@@ -250,16 +332,15 @@ class CentralCommandActivity : ComponentActivity() {
             }
             return
         }
-        val activeService = LightspeedAccessibilityService.instance
-        if (activeService != null) {
-            delegatedToOverlayHost = true
-            CentralCommandOverlayHost.show(activeService, intent)
-            super.finish()
-            overrideZeroTransition()
-            return
+        // Host Central Command in a standard translucent floating Activity (TYPE_BASE_APPLICATION)
+        // so Android Toasts, Samsung's native Screenshot Toolbar (long screenshots), system dialogs,
+        // and TYPE_ACCESSIBILITY_OVERLAY Deflector/Sensor previews always remain unobstructed above it.
+        if (CentralCommandOverlayHost.isShowing()) {
+            CentralCommandOverlayHost.dismiss()
         }
         isActive = true
         activeInstance = this
+        window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
         com.sbf.lightspeed.system.LightspeedPreferences.migrateLegacyPreferences(defaultPrefs())
         com.sbf.lightspeed.system.LightspeedLocaleEngine.init(this)
         overrideZeroTransition()
@@ -326,14 +407,6 @@ class CentralCommandActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        val activeService = LightspeedAccessibilityService.instance
-        if (activeService != null) {
-            delegatedToOverlayHost = true
-            CentralCommandOverlayHost.show(activeService, intent)
-            super.finish()
-            overrideZeroTransition()
-            return
-        }
         val openFlightDeck = intent.getBooleanExtra(EXTRA_OPEN_FLIGHT_DECK, false)
         val openTrackpadStyles = intent.getBooleanExtra(EXTRA_OPEN_TRACKPAD_STYLES, false)
         if (openFlightDeck) {
@@ -342,6 +415,10 @@ class CentralCommandActivity : ComponentActivity() {
         if (openTrackpadStyles) {
             CentralCommandTabNavigator.triggerTrackpadShowcase()
         }
+        val targetTab = intent.getIntExtra("target_tab", -1)
+        if (targetTab in 0..2) {
+            CentralCommandTabNavigator.triggerJump(targetTab)
+        }
         val isInternalNavigation = intent.hasExtra("target_section") ||
             intent.hasExtra("target_tab") ||
             openFlightDeck ||
@@ -349,6 +426,63 @@ class CentralCommandActivity : ComponentActivity() {
         val underlyingScreenChanged = !isActive && !isInternalNavigation
         if (underlyingScreenChanged) {
             CentralCommandBackdropBlur.onWindowHidden(false)
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val decor = window.peekDecorView()
+        pendingRotationRunnable?.let { decor?.removeCallbacks(it) }
+        pendingRotationRunnable = null
+        val targetOrientation = newConfig.orientation
+        val (availW, availH) = BackdropBlurModeManager.computeUsableScreenBoundsPx(windowManager, resources)
+        if (BackdropBlurModeManager.boundsMatchOrientation(availW, availH, targetOrientation)) {
+            awaitingRotationSettle = false
+            lastAppliedPanelW = -1
+            lastAppliedPanelH = -1
+            applyWindowBlur()
+            decor?.alpha = 1f
+            return
+        }
+
+        // Wait for WindowMetrics to finish rotating before re-laying out the bounded window so
+        // TCL / Android 16 never flashes the old-orientation dimensions sideways and snaps.
+        awaitingRotationSettle = true
+        decor?.alpha = 0f
+        var remainingFrames = 10
+        val settle = object : Runnable {
+            override fun run() {
+                if (isFinishing || isDestroyed) {
+                    awaitingRotationSettle = false
+                    pendingRotationRunnable = null
+                    return
+                }
+                val (w, h) = BackdropBlurModeManager.computeUsableScreenBoundsPx(windowManager, resources)
+                val settled = BackdropBlurModeManager.boundsMatchOrientation(w, h, targetOrientation)
+                if (settled || remainingFrames <= 0) {
+                    awaitingRotationSettle = false
+                    pendingRotationRunnable = null
+                    lastAppliedPanelW = -1
+                    lastAppliedPanelH = -1
+                    applyWindowBlur()
+                    decor?.postOnAnimation {
+                        if (!isFinishing && !isDestroyed) {
+                            decor.alpha = 1f
+                        }
+                    } ?: run { decor?.alpha = 1f }
+                } else {
+                    remainingFrames--
+                    decor?.postOnAnimation(this)
+                }
+            }
+        }
+        pendingRotationRunnable = settle
+        decor?.postOnAnimation(settle) ?: run {
+            awaitingRotationSettle = false
+            pendingRotationRunnable = null
+            lastAppliedPanelW = -1
+            lastAppliedPanelH = -1
+            applyWindowBlur()
         }
     }
 
@@ -381,13 +515,70 @@ class CentralCommandActivity : ComponentActivity() {
         safeReloadPreferences()
     }
 
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent?): Boolean {
+        if (ev != null && isBoundedWindowBlurActive) {
+            val decor = window.peekDecorView()
+            val slop = android.view.ViewConfiguration.get(this).scaledWindowTouchSlop
+            if (decor != null && BackdropBlurModeManager.isOutsideWindowTouch(
+                    actionMasked = ev.actionMasked,
+                    x = ev.x,
+                    y = ev.y,
+                    viewWidth = decor.width,
+                    viewHeight = decor.height,
+                    slopPx = slop
+                )
+            ) {
+                onBackPressedDispatcher.onBackPressed()
+                return true
+            }
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    override fun onTouchEvent(event: android.view.MotionEvent?): Boolean {
+        if (event != null && isBoundedWindowBlurActive) {
+            val decor = window.peekDecorView()
+            val slop = android.view.ViewConfiguration.get(this).scaledWindowTouchSlop
+            if (BackdropBlurModeManager.isOutsideWindowTouch(
+                    actionMasked = event.actionMasked,
+                    x = event.x,
+                    y = event.y,
+                    viewWidth = decor?.width ?: 0,
+                    viewHeight = decor?.height ?: 0,
+                    slopPx = slop
+                )
+            ) {
+                onBackPressedDispatcher.onBackPressed()
+                return true
+            }
+        }
+        return super.onTouchEvent(event)
+    }
+
     override fun finish() {
+        awaitingRotationSettle = false
+        pendingRotationRunnable?.let { window.peekDecorView()?.removeCallbacks(it) }
+        pendingRotationRunnable = null
+        windowTransitionFraction = 0f
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            val lp = window.attributes
+            if (lp != null && lp.blurBehindRadius != 0) {
+                lp.blurBehindRadius = 0
+                window.attributes = lp
+            }
+            BackdropBlurModeManager.applyBoundedWindowBackgroundBlur(window, targetRadius = 0)
+        }
+        BackdropBlurModeManager.applyWindowDimAmount(window, 0f)
         finishAndRemoveTask()
         super.finish()
         overrideZeroTransition()
     }
 
     override fun onDestroy() {
+        awaitingRotationSettle = false
+        pendingRotationRunnable?.let { window.peekDecorView()?.removeCallbacks(it) }
+        pendingRotationRunnable = null
         super.onDestroy()
         if (delegatedToOverlayHost) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

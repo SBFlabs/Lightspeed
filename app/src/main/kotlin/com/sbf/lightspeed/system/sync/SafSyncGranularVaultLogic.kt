@@ -20,6 +20,7 @@ object SafSyncGranularVaultLogic {
     private const val GEAR_SET_FILE_PREFIX = "vault_gear_set_"
 
     enum class SyncGroupId {
+        SYNC_TRIGGERS,
         NOTES_AND_ACTIONS,
         AIRLOCK_AND_SCREENTIME,
         SEARCH_HUB,
@@ -152,6 +153,12 @@ object SafSyncGranularVaultLogic {
             fileName = "vault_cc_back_tap.json",
             hotReloadDomain = VaultSyncDomain.GESTURES_AND_AUTOMATION
         ),
+        CC_THREE_FINGER_GESTURES(
+            id = "cc_three_finger_gestures",
+            group = SyncGroupId.CENTRAL_COMMAND,
+            fileName = "vault_cc_three_finger_gestures.json",
+            hotReloadDomain = VaultSyncDomain.GESTURES_AND_AUTOMATION
+        ),
         CC_SYNTHETIC_GRAVITY(
             id = "cc_synthetic_gravity",
             group = SyncGroupId.CENTRAL_COMMAND,
@@ -175,6 +182,18 @@ object SafSyncGranularVaultLogic {
             group = SyncGroupId.CENTRAL_COMMAND,
             fileName = "vault_cc_themes_prism.json",
             hotReloadDomain = VaultSyncDomain.THEMES_AND_APPEARANCE
+        ),
+        CC_MY_LISTS(
+            id = "cc_my_lists",
+            group = SyncGroupId.CENTRAL_COMMAND,
+            fileName = "vault_cc_my_lists.json",
+            hotReloadDomain = VaultSyncDomain.GESTURES_AND_AUTOMATION
+        ),
+        CC_TRACKPAD_MACROS(
+            id = "cc_trackpad_macros",
+            group = SyncGroupId.CENTRAL_COMMAND,
+            fileName = "vault_cc_trackpad_macros.json",
+            hotReloadDomain = VaultSyncDomain.GESTURES_AND_AUTOMATION
         ),
 
         // Sonic Deck (Voice Booster & Background Muffler profiles only)
@@ -501,8 +520,11 @@ object SafSyncGranularVaultLogic {
                 (key.startsWith("pref_macro_action_") &&
                     !key.startsWith("pref_macro_action_LEFT_") &&
                     !key.startsWith("pref_macro_action_STATUSBAR") &&
-                    !key.startsWith("pref_macro_action_BOTTOM_STATUSBAR")) ||
-                    key == "pref_sidebar_right_link_flank_actions"
+                    !key.startsWith("pref_macro_action_BOTTOM_STATUSBAR") &&
+                    !key.startsWith("pref_macro_action_THREE_FINGER_")) ||
+                    key == "pref_sidebar_right_link_flank_actions" ||
+                    key.startsWith("pref_action_swap_") ||
+                    key == "pref_gesture_guide_global_enabled"
 
             VaultSlice.CC_RIGHT_DEFLECTOR_GEOMETRY ->
                 !isHapticKey(key) &&
@@ -543,6 +565,10 @@ object SafSyncGranularVaultLogic {
             VaultSlice.CC_BACK_TAP ->
                 key.startsWith("pref_back_tap_")
 
+            VaultSlice.CC_THREE_FINGER_GESTURES ->
+                key == "pref_gesture_three_finger_enabled" ||
+                    key.startsWith("pref_macro_action_THREE_FINGER_")
+
             VaultSlice.CC_SYNTHETIC_GRAVITY ->
                 key.startsWith("pref_synthetic_gravity_") ||
                     key == "pref_gravity_enforcement_engine" ||
@@ -564,13 +590,26 @@ object SafSyncGranularVaultLogic {
                     key.startsWith("pref_liquid_") ||
                     key.startsWith("pref_backdrop_") ||
                     key.startsWith("pref_style_") ||
+                    key.startsWith("pref_slider_") ||
                     key.startsWith("pref_gravity_hud_") ||
                     key.startsWith("pref_font_") ||
                     key.startsWith("pref_typography_") ||
                     key.startsWith("pref_ui_") ||
                     key.startsWith("pref_language_") ||
                     key.startsWith("pref_locale_") ||
-                    key.startsWith("pref_bilingual_")
+                    key.startsWith("pref_bilingual_") ||
+                    key.startsWith("pref_central_qhop_")
+
+            VaultSlice.CC_MY_LISTS ->
+                key == "pref_action_custom_lists"
+
+            VaultSlice.CC_TRACKPAD_MACROS ->
+                key.startsWith("pref_bot_macro_") ||
+                    key == "pref_bot_cursor_shape" ||
+                    key == "pref_bot_trackpad_sensitivity" ||
+                    key == "pref_bot_trackpad_linger_ms" ||
+                    key.startsWith("pref_bot_use_rec_delay_") ||
+                    key.startsWith("pref_bot_step_delay_ms_")
 
             VaultSlice.SONIC_VOICE_MUFFLER ->
                 key in SONIC_VOICE_MUFFLER_KEYS

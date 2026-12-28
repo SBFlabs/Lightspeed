@@ -153,8 +153,9 @@ internal fun LightspeedCruiseOverlay.shapeCategoryProgress(progress: Float): Flo
 }
 
 enum class EditModeTab {
-    PAGE,
-    HUD
+    LIST,
+    GRID,
+    CRUISE
 }
 
 internal fun LightspeedCruiseOverlay.closeEditMode() {
@@ -162,7 +163,7 @@ internal fun LightspeedCruiseOverlay.closeEditMode() {
     sparkPreviewCancelRunnable = null
     deepSpaceRenderer.reactorRenderer.cancelWarp()
     isEditModeOpen = false
-    editModeTab = EditModeTab.PAGE
+    editModeTab = EditModeTab.LIST
     isEditModePromptOpen = false
     isCategoryIconPickerOpen = false
     categoryIconPickerTarget = null
@@ -172,7 +173,7 @@ internal fun LightspeedCruiseOverlay.closeEditMode() {
     cancelEditModeDrag()
 }
 
-internal fun LightspeedCruiseOverlay.openEditMode(tab: EditModeTab = EditModeTab.PAGE) {
+internal fun LightspeedCruiseOverlay.openEditMode(tab: EditModeTab = EditModeTab.LIST) {
     closePinnedAppMenu()
     editModeTab = tab
     editModeCategories.clear()
@@ -195,8 +196,11 @@ internal fun LightspeedCruiseOverlay.getUnsavedPromptBounds(): RectF {
     return RectF(left, top, left + promptW, top + promptH)
 }
 
-internal fun LightspeedCruiseOverlay.getEditModeRowCount(): Int =
-    if (editModeTab == EditModeTab.HUD) 12 else (editModeCategories.size + 2)
+internal fun LightspeedCruiseOverlay.getEditModeRowCount(): Int = when (editModeTab) {
+    EditModeTab.GRID -> 6
+    EditModeTab.CRUISE -> 9
+    EditModeTab.LIST -> editModeCategories.size + 2
+}
 
 internal fun LightspeedCruiseOverlay.getEditModePanelBounds(): RectF {
     val dp = resources.displayMetrics.density
@@ -218,79 +222,112 @@ internal fun LightspeedCruiseOverlay.getEditModePanelBounds(): RectF {
     return RectF(left, top, right, bottom)
 }
 
-internal data class HudStyleTabLayout(
-    val openInPlaceRect: RectF,
+internal data class GridTabLayout(
     val colorPills: List<Pair<String, RectF>>,
     val colorLabelY: Float,
+    val sparkPills: List<Pair<String, RectF>>,
+    val sparkLabelY: Float
+)
+
+internal data class CruiseTabLayout(
     val spacingPills: List<Pair<Int, RectF>>,
     val spacingLabelY: Float,
     val feelPills: List<Pair<String, RectF>>,
     val feelLabelY: Float,
-    val radiusPills: List<Pair<Int, RectF>>,
-    val radiusLabelY: Float,
-    val sparkPills: List<Pair<String, RectF>>,
-    val sparkLabelY: Float,
     val topOverscrollPills: List<Pair<com.sbf.lightspeed.search.OverscrollSlot, RectF>>,
     val topOverscrollLabelY: Float,
     val bottomOverscrollPills: List<Pair<com.sbf.lightspeed.search.OverscrollSlot, RectF>>,
     val bottomOverscrollLabelY: Float
 )
 
-internal fun LightspeedCruiseOverlay.computeHudStyleTabLayout(
+private fun <T> buildEditOptionRow(
+    bounds: RectF,
+    margin: Float,
+    contentW: Float,
+    gap: Float,
+    y: Float,
+    labelHeight: Float,
+    pillH: Float,
+    options: List<Pair<T, String>>
+): Triple<Float, List<Pair<T, RectF>>, Float> {
+    val labelY = y + labelHeight * 0.72f
+    val pillTop = y + labelHeight
+    val count = options.size.coerceAtLeast(1)
+    val pillW = (contentW - gap * (count - 1)) / count
+    val rects = options.mapIndexed { i, opt ->
+        val pLeft = bounds.left + margin + i * (pillW + gap)
+        opt.first to RectF(pLeft, pillTop, pLeft + pillW, pillTop + pillH)
+    }
+    return Triple(labelY, rects, pillTop + pillH)
+}
+
+internal fun LightspeedCruiseOverlay.computeGridTabLayout(
     bounds: RectF,
     tabRowBottom: Float,
     btnRowTop: Float,
     dp: Float
-): HudStyleTabLayout {
+): GridTabLayout {
     val margin = 10f * dp
     val contentW = (bounds.width() - margin * 2f).coerceAtLeast(1f)
-    val contentTop = tabRowBottom + 10f * dp
-    val contentH = (btnRowTop - contentTop - 8f * dp).coerceAtLeast(180f * dp)
-    val scaleY = (contentH / 380f / dp).coerceIn(0.62f, 1.15f)
-    val pillH = 23f * dp * scaleY
-    val gap = 4f * dp
-    val sectionGap = 9.5f * dp * scaleY
-    val labelHeight = 13.5f * dp * scaleY
+    val contentTop = tabRowBottom + 12f * dp
+    val contentH = (btnRowTop - contentTop - 10f * dp).coerceAtLeast(100f * dp)
+    val scaleY = (contentH / 128f / dp).coerceIn(0.75f, 1.15f)
+    val pillH = 28f * dp * scaleY
+    val gap = 4.5f * dp
+    val sectionGap = 14f * dp * scaleY
+    val labelHeight = 16f * dp * scaleY
 
-    var y = contentTop
-    val openInPlaceRect = RectF(bounds.left + margin, y, bounds.right - margin, y + pillH * 1.12f)
-    y = openInPlaceRect.bottom + sectionGap
+    val (colorLabelY, colorPills, yAfterColor) = buildEditOptionRow(
+        bounds, margin, contentW, gap, contentTop, labelHeight, pillH, categoryColorEngineOptions()
+    )
+    val (sparkLabelY, sparkPills, _) = buildEditOptionRow(
+        bounds, margin, contentW, gap, yAfterColor + sectionGap, labelHeight, pillH, categoryLaunchSparkOptions()
+    )
 
-    fun <T> buildRow(options: List<Pair<T, String>>): Pair<Float, List<Pair<T, RectF>>> {
-        val labelY = y + labelHeight * 0.72f
-        val pillTop = y + labelHeight
-        val count = options.size.coerceAtLeast(1)
-        val pillW = (contentW - gap * (count - 1)) / count
-        val rects = options.mapIndexed { i, opt ->
-            val pLeft = bounds.left + margin + i * (pillW + gap)
-            opt.first to RectF(pLeft, pillTop, pLeft + pillW, pillTop + pillH)
-        }
-        y = pillTop + pillH + sectionGap
-        return labelY to rects
-    }
-
-    val (colorLabelY, colorPills) = buildRow(categoryColorEngineOptions())
-    val (spacingLabelY, spacingPills) = buildRow(categorySpacingOptions())
-    val (feelLabelY, feelPills) = buildRow(categoryPhysicsOptions())
-    val (radiusLabelY, radiusPills) = buildRow(categoryHudRadiusOptions())
-    val (sparkLabelY, sparkPills) = buildRow(categoryLaunchSparkOptions())
-    val topSlot = com.sbf.lightspeed.search.SearchSlotConfig.top(context)
-    val bottomSlot = com.sbf.lightspeed.search.SearchSlotConfig.bottom(context)
-    val (topOverscrollLabelY, topOverscrollPills) = buildRow(categoryOverscrollSlotOptions(topSlot))
-    val (bottomOverscrollLabelY, bottomOverscrollPills) = buildRow(categoryOverscrollSlotOptions(bottomSlot))
-
-    return HudStyleTabLayout(
-        openInPlaceRect = openInPlaceRect,
+    return GridTabLayout(
         colorPills = colorPills,
         colorLabelY = colorLabelY,
+        sparkPills = sparkPills,
+        sparkLabelY = sparkLabelY
+    )
+}
+
+internal fun LightspeedCruiseOverlay.computeCruiseTabLayout(
+    bounds: RectF,
+    tabRowBottom: Float,
+    btnRowTop: Float,
+    dp: Float
+): CruiseTabLayout {
+    val margin = 10f * dp
+    val contentW = (bounds.width() - margin * 2f).coerceAtLeast(1f)
+    val contentTop = tabRowBottom + 12f * dp
+    val contentH = (btnRowTop - contentTop - 10f * dp).coerceAtLeast(150f * dp)
+    val scaleY = (contentH / 236f / dp).coerceIn(0.72f, 1.15f)
+    val pillH = 26f * dp * scaleY
+    val gap = 4.5f * dp
+    val sectionGap = 12f * dp * scaleY
+    val labelHeight = 15f * dp * scaleY
+
+    val (spacingLabelY, spacingPills, y1) = buildEditOptionRow(
+        bounds, margin, contentW, gap, contentTop, labelHeight, pillH, categorySpacingOptions()
+    )
+    val (feelLabelY, feelPills, y2) = buildEditOptionRow(
+        bounds, margin, contentW, gap, y1 + sectionGap, labelHeight, pillH, categoryPhysicsOptions()
+    )
+    val topSlot = com.sbf.lightspeed.search.SearchSlotConfig.top(context)
+    val bottomSlot = com.sbf.lightspeed.search.SearchSlotConfig.bottom(context)
+    val (topOverscrollLabelY, topOverscrollPills, y3) = buildEditOptionRow(
+        bounds, margin, contentW, gap, y2 + sectionGap, labelHeight, pillH, categoryOverscrollSlotOptions(topSlot)
+    )
+    val (bottomOverscrollLabelY, bottomOverscrollPills, _) = buildEditOptionRow(
+        bounds, margin, contentW, gap, y3 + sectionGap, labelHeight, pillH, categoryOverscrollSlotOptions(bottomSlot)
+    )
+
+    return CruiseTabLayout(
         spacingPills = spacingPills,
         spacingLabelY = spacingLabelY,
         feelPills = feelPills,
         feelLabelY = feelLabelY,
-        radiusPills = radiusPills,
-        radiusLabelY = radiusLabelY,
-        sparkPills = sparkPills,
-        sparkLabelY = sparkLabelY,
         topOverscrollPills = topOverscrollPills,
         topOverscrollLabelY = topOverscrollLabelY,
         bottomOverscrollPills = bottomOverscrollPills,
@@ -324,7 +361,7 @@ internal fun LightspeedCruiseOverlay.saveAndApplyEditModeOrder() {
 
 internal fun LightspeedCruiseOverlay.getEditModeRowAt(x: Float, y: Float): Int {
     if (!isEditModeOpen || isEditModePromptOpen) return -1
-    if (editModeTab != EditModeTab.PAGE) return -1
+    if (editModeTab != EditModeTab.LIST) return -1
     val numCategories = editModeCategories.size
     if (numCategories <= 1) return -1
     val bounds = getEditModePanelBounds()
@@ -385,10 +422,10 @@ internal fun LightspeedCruiseOverlay.drawEditModePanel(canvas: Canvas, paint: Pa
     }
     drawDeckThemedFlyoutSurface(canvas, bounds, effectiveSnapshot, cornerRadius, dp, paint)
 
-    // Tab strip at top
+    // Tab strip at top (3 crisp tabs: List | Grid | Cruise)
     val tabRowBottom = bounds.top + actualRowH
     val tabRowCenterY = bounds.top + (actualRowH / 2f)
-    val tabW = bounds.width() / 2f
+    val tabW = bounds.width() / 3f
 
     // Divider below tab strip
     paint.style = Paint.Style.STROKE
@@ -401,44 +438,62 @@ internal fun LightspeedCruiseOverlay.drawEditModePanel(canvas: Canvas, paint: Pa
     )
     canvas.drawLine(bounds.left, tabRowBottom, bounds.right, tabRowBottom, paint)
 
-    // Vertical divider between tabs
+    // Vertical dividers between 3 tabs
     canvas.drawLine(bounds.left + tabW, bounds.top + 4f * dp, bounds.left + tabW, tabRowBottom - 4f * dp, paint)
+    canvas.drawLine(bounds.left + tabW * 2f, bounds.top + 4f * dp, bounds.left + tabW * 2f, tabRowBottom - 4f * dp, paint)
 
     // Tab labels
+    val listLbl = com.sbf.lightspeed.system.lsString(R.string.ed_tab_list).ifBlank { "List" }
+    val gridLbl = com.sbf.lightspeed.system.lsString(R.string.ed_tab_grid).ifBlank { "Grid" }
+    val cruiseLbl = com.sbf.lightspeed.system.lsString(R.string.ed_tab_cruise).ifBlank { "Cruise" }
+
     paint.style = Paint.Style.FILL
     paint.textAlign = Paint.Align.CENTER
-    paint.textSize = (actualRowH * 0.36f).coerceIn(10f * dp, 12.5f * dp) * overlayTextScale()
+    var tabTextSize = (actualRowH * 0.35f).coerceIn(9.5f * dp, 12f * dp) * overlayTextScale()
+    paint.textSize = tabTextSize
     paint.typeface = overlayTypeface(isBold = true)
+    val longestTabLbl = listOf(listLbl, gridLbl, cruiseLbl).maxByOrNull { paint.measureText(it) } ?: cruiseLbl
+    while (paint.measureText(longestTabLbl) > tabW - 8f * dp && tabTextSize > 7.5f * dp) {
+        tabTextSize -= 0.4f * dp
+        paint.textSize = tabTextSize
+    }
     val tabFontMetrics = paint.fontMetrics
     val tabTextYOffset = (tabFontMetrics.descent + tabFontMetrics.ascent) / 2f
 
     val m3Accent = ensureHighContrastColor(tintColor)
     val unselectedTabColor = Color.argb(160, 200, 225, 255)
 
-    // "Page" tab
-    paint.color = if (editModeTab == EditModeTab.PAGE) m3Accent else unselectedTabColor
-    canvas.drawText(com.sbf.lightspeed.system.lsString(R.string.ed_tab_page).ifBlank { "Page" }, bounds.left + (tabW * 0.5f), tabRowCenterY - tabTextYOffset, paint)
+    // "List" tab
+    paint.color = if (editModeTab == EditModeTab.LIST) m3Accent else unselectedTabColor
+    canvas.drawText(listLbl, bounds.left + (tabW * 0.5f), tabRowCenterY - tabTextYOffset, paint)
 
-    // "HUD Style" tab
-    paint.color = if (editModeTab == EditModeTab.HUD) m3Accent else unselectedTabColor
-    canvas.drawText(com.sbf.lightspeed.system.lsString(R.string.ed_tab_hud_style).ifBlank { "HUD Style" }, bounds.left + (tabW * 1.5f), tabRowCenterY - tabTextYOffset, paint)
+    // "Grid" tab
+    paint.color = if (editModeTab == EditModeTab.GRID) m3Accent else unselectedTabColor
+    canvas.drawText(gridLbl, bounds.left + (tabW * 1.5f), tabRowCenterY - tabTextYOffset, paint)
+
+    // "Cruise" tab
+    paint.color = if (editModeTab == EditModeTab.CRUISE) m3Accent else unselectedTabColor
+    canvas.drawText(cruiseLbl, bounds.left + (tabW * 2.5f), tabRowCenterY - tabTextYOffset, paint)
 
     // Active indicator underline
     paint.style = Paint.Style.STROKE
     paint.strokeWidth = 2f * dp
     paint.color = m3Accent
-    if (editModeTab == EditModeTab.PAGE) {
-        canvas.drawLine(bounds.left + 16f * dp, tabRowBottom - 1.5f * dp, bounds.left + tabW - 16f * dp, tabRowBottom - 1.5f * dp, paint)
-    } else {
-        canvas.drawLine(bounds.left + tabW + 16f * dp, tabRowBottom - 1.5f * dp, bounds.right - 16f * dp, tabRowBottom - 1.5f * dp, paint)
+    val activeTabIndex = when (editModeTab) {
+        EditModeTab.LIST -> 0
+        EditModeTab.GRID -> 1
+        EditModeTab.CRUISE -> 2
     }
+    val tabUnderlineLeft = bounds.left + activeTabIndex * tabW + 10f * dp
+    val tabUnderlineRight = bounds.left + (activeTabIndex + 1) * tabW - 10f * dp
+    canvas.drawLine(tabUnderlineLeft, tabRowBottom - 1.5f * dp, tabUnderlineRight, tabRowBottom - 1.5f * dp, paint)
 
     val btnRowTop = bounds.bottom - actualRowH
 
-    if (editModeTab == EditModeTab.PAGE) {
-        drawEditModeCategoryRows(canvas, paint, bounds, effectiveSnapshot, actualRowH, tabRowBottom, numCategories, dp)
-    } else {
-        drawHudStyleTabBody(canvas, paint, bounds, tabRowBottom, btnRowTop, tintColor, dp)
+    when (editModeTab) {
+        EditModeTab.LIST -> drawEditModeCategoryRows(canvas, paint, bounds, effectiveSnapshot, actualRowH, tabRowBottom, numCategories, dp)
+        EditModeTab.GRID -> drawGridTabBody(canvas, paint, bounds, tabRowBottom, btnRowTop, tintColor, dp)
+        EditModeTab.CRUISE -> drawCruiseTabBody(canvas, paint, bounds, tabRowBottom, btnRowTop, tintColor, dp)
     }
 
     // Button row at bottom
@@ -457,7 +512,7 @@ internal fun LightspeedCruiseOverlay.drawEditModePanel(canvas: Canvas, paint: Pa
     paint.textSize = btnTextSize
     paint.typeface = overlayTypeface(isBold = true)
 
-    if (editModeTab == EditModeTab.PAGE) {
+    if (editModeTab == EditModeTab.LIST) {
         // Vertical dividers between buttons
         paint.color = Color.argb(40, Color.red(borderColor), Color.green(borderColor), Color.blue(borderColor))
         canvas.drawLine(bounds.left + btnW, btnRowTop + 4f * dp, bounds.left + btnW, bounds.bottom - 4f * dp, paint)
@@ -495,26 +550,99 @@ internal fun LightspeedCruiseOverlay.drawEditModePanel(canvas: Canvas, paint: Pa
         paint.color = m3Accent
         canvas.drawText(saveLbl, bounds.left + (btnW * 3.5f), btnRowCenterY - btnTextYOffset, paint)
     } else {
-        // Vertical divider before Save
-        paint.color = Color.argb(40, Color.red(borderColor), Color.green(borderColor), Color.blue(borderColor))
-        canvas.drawLine(bounds.left + (btnW * 3f), btnRowTop + 4f * dp, bounds.left + (btnW * 3f), bounds.bottom - 4f * dp, paint)
-
+        // Full-width centered "Save" on Grid & Cruise tabs (no wasted empty footer space)
         val btnFontMetrics = paint.fontMetrics
         val btnTextYOffset = (btnFontMetrics.descent + btnFontMetrics.ascent) / 2f
-
-        // "Save"
         paint.color = m3Accent
-        canvas.drawText(com.sbf.lightspeed.system.lsString(R.string.ed_btn_save).ifBlank { "Save" }, bounds.left + (btnW * 3.5f), btnRowCenterY - btnTextYOffset, paint)
+        canvas.drawText(com.sbf.lightspeed.system.lsString(R.string.ed_btn_save).ifBlank { "Save" }, bounds.centerX(), btnRowCenterY - btnTextYOffset, paint)
     }
 
     if (isCategoryIconPickerOpen) {
         drawCategoryIconPackPicker(canvas, paint)
     } else if (isEditModePromptOpen) {
         drawUnsavedPrompt(canvas, paint)
+    } else {
+        drawEditModeFooterTip(canvas, paint, bounds, effectiveSnapshot, cornerRadius, dp)
     }
 }
 
-private fun LightspeedCruiseOverlay.drawHudStyleTabBody(
+private fun LightspeedCruiseOverlay.drawEditModeFooterTip(
+    canvas: Canvas,
+    paint: Paint,
+    panelBounds: RectF,
+    snapshot: com.sbf.lightspeed.settings.DeckThemeSnapshot,
+    panelCornerRadius: Float,
+    dp: Float
+) {
+    val tipRes = when (editModeTab) {
+        EditModeTab.LIST -> R.string.cc_edit_tip_list
+        EditModeTab.GRID -> R.string.cc_edit_tip_grid
+        EditModeTab.CRUISE -> R.string.cc_edit_tip_cruise
+    }
+    val tipText = com.sbf.lightspeed.system.lsString(tipRes)
+    if (tipText.isBlank()) return
+
+    paint.style = Paint.Style.FILL
+    paint.textAlign = Paint.Align.CENTER
+    paint.textSize = 9.4f * dp * overlayTextScale()
+    paint.typeface = overlayTypeface(isBold = false)
+
+    val padH = 10f * dp
+    val padV = 7f * dp
+    val maxTextW = (panelBounds.width() - padH * 2f).coerceAtLeast(80f * dp)
+
+    // Simple 2-line word wrap
+    val words = tipText.split(' ')
+    val lines = mutableListOf<String>()
+    var current = StringBuilder()
+    for (w in words) {
+        val candidate = if (current.isEmpty()) w else "$current $w"
+        if (paint.measureText(candidate) <= maxTextW || current.isEmpty()) {
+            if (current.isNotEmpty()) current.append(' ')
+            current.append(w)
+        } else {
+            lines.add(current.toString())
+            current = StringBuilder(w)
+            if (lines.size >= 2) break
+        }
+    }
+    if (current.isNotEmpty() && lines.size < 3) lines.add(current.toString())
+    val visibleLines = lines.take(2)
+    val fm = paint.fontMetrics
+    val lineH = (fm.descent - fm.ascent) + 2f * dp
+    val boxH = padV * 2f + visibleLines.size * lineH
+    val gap = 7f * dp
+
+    val bottomLimit = height.toFloat() - 20f * dp
+    val topLimit = 20f * dp
+    val tipTop = if (panelBounds.bottom + gap + boxH <= bottomLimit) {
+        panelBounds.bottom + gap
+    } else {
+        (panelBounds.top - gap - boxH).coerceAtLeast(topLimit)
+    }
+    val tipRect = RectF(panelBounds.left, tipTop, panelBounds.right, tipTop + boxH)
+    drawDeckThemedFlyoutSurface(
+        canvas = canvas,
+        bounds = tipRect,
+        snapshot = snapshot,
+        cornerRadius = (panelCornerRadius * 0.65f).coerceIn(8f * dp, 14f * dp),
+        dp = dp,
+        paint = paint
+    )
+
+    paint.style = Paint.Style.FILL
+    paint.textAlign = Paint.Align.CENTER
+    paint.textSize = 9.4f * dp * overlayTextScale()
+    paint.typeface = overlayTypeface(isBold = false)
+    paint.color = Color.argb(225, 226, 232, 240)
+    var baseline = tipRect.top + padV - fm.ascent
+    for (line in visibleLines) {
+        canvas.drawText(line, tipRect.centerX(), baseline, paint)
+        baseline += lineH
+    }
+}
+
+private fun LightspeedCruiseOverlay.drawGridTabBody(
     canvas: Canvas,
     paint: Paint,
     bounds: RectF,
@@ -523,34 +651,7 @@ private fun LightspeedCruiseOverlay.drawHudStyleTabBody(
     tintColor: Int,
     dp: Float
 ) {
-    val layout = computeHudStyleTabLayout(bounds, tabRowBottom, btnRowTop, dp)
-
-    // Shortcut pill jumping directly into in-place HUD widget editor
-    val shortcutRect = layout.openInPlaceRect
-    paint.style = Paint.Style.FILL
-    paint.color = Color.argb(55, Color.red(tintColor), Color.green(tintColor), Color.blue(tintColor))
-    canvas.drawRoundRect(shortcutRect, 8f * dp, 8f * dp, paint)
-    paint.style = Paint.Style.STROKE
-    paint.strokeWidth = 1.1f * dp
-    paint.color = ensureHighContrastColor(tintColor)
-    canvas.drawRoundRect(shortcutRect, 8f * dp, 8f * dp, paint)
-
-    paint.style = Paint.Style.FILL
-    paint.textAlign = Paint.Align.CENTER
-    paint.textSize = 8.4f * dp * overlayTextScale()
-    paint.typeface = overlayTypeface(isBold = true)
-    val editInPlaceLabel = com.sbf.lightspeed.system.lsString(R.string.ed_btn_edit_inplace).ifBlank { "EDIT HUD WIDGETS IN-PLACE" }
-    while (paint.measureText(editInPlaceLabel) > shortcutRect.width() - 8f * dp && paint.textSize > 6f * dp) {
-        paint.textSize -= 0.4f * dp
-    }
-    paint.color = Color.WHITE
-    val sfm = paint.fontMetrics
-    canvas.drawText(
-        editInPlaceLabel,
-        shortcutRect.centerX(),
-        shortcutRect.centerY() - ((sfm.descent + sfm.ascent) / 2f),
-        paint
-    )
+    val layout = computeGridTabLayout(bounds, tabRowBottom, btnRowTop, dp)
 
     val currentColorMode = categoryColorMode()
     drawHudStyleOptionGroup(
@@ -563,9 +664,36 @@ private fun LightspeedCruiseOverlay.drawHudStyleTabBody(
         pills = layout.colorPills,
         selectedValue = currentColorMode,
         tintColor = tintColor,
-        textSizePx = 7.5f * dp * overlayTextScale(),
+        textSizePx = 8.6f * dp * overlayTextScale(),
         dp = dp
     )
+
+    val currentSparkStyle = categoryLaunchSparkStyle()
+    drawHudStyleOptionGroup(
+        canvas = canvas,
+        paint = paint,
+        title = com.sbf.lightspeed.system.lsString(R.string.ed_lbl_spark_style).ifBlank { "LAUNCH SPARK STYLE" },
+        titleX = bounds.left + 12f * dp,
+        titleY = layout.sparkLabelY,
+        options = categoryLaunchSparkOptions(),
+        pills = layout.sparkPills,
+        selectedValue = currentSparkStyle,
+        tintColor = tintColor,
+        textSizePx = 7.6f * dp * overlayTextScale(),
+        dp = dp
+    )
+}
+
+private fun LightspeedCruiseOverlay.drawCruiseTabBody(
+    canvas: Canvas,
+    paint: Paint,
+    bounds: RectF,
+    tabRowBottom: Float,
+    btnRowTop: Float,
+    tintColor: Int,
+    dp: Float
+) {
+    val layout = computeCruiseTabLayout(bounds, tabRowBottom, btnRowTop, dp)
 
     val currentSpacing = context.defaultPrefs().getInt(
         LightspeedPreferences.KEY_CATEGORY_CRUISE_SPACING_PERCENT,
@@ -581,7 +709,7 @@ private fun LightspeedCruiseOverlay.drawHudStyleTabBody(
         pills = layout.spacingPills,
         selectedValue = currentSpacing,
         tintColor = tintColor,
-        textSizePx = 7.5f * dp * overlayTextScale(),
+        textSizePx = 8.4f * dp * overlayTextScale(),
         dp = dp
     )
 
@@ -599,40 +727,7 @@ private fun LightspeedCruiseOverlay.drawHudStyleTabBody(
         pills = layout.feelPills,
         selectedValue = currentFeel,
         tintColor = tintColor,
-        textSizePx = 8f * dp * overlayTextScale(),
-        dp = dp
-    )
-
-    val currentRadius = context.defaultPrefs().getInt(
-        LightspeedPreferences.KEY_CATEGORY_HUD_CORNER_RADIUS_DP,
-        LightspeedPreferences.DEFAULT_CATEGORY_HUD_CORNER_RADIUS_DP
-    )
-    drawHudStyleOptionGroup(
-        canvas = canvas,
-        paint = paint,
-        title = com.sbf.lightspeed.system.lsString(R.string.ed_lbl_corner_round).ifBlank { "WIDGET CORNER ROUNDNESS" },
-        titleX = bounds.left + 12f * dp,
-        titleY = layout.radiusLabelY,
-        options = categoryHudRadiusOptions(),
-        pills = layout.radiusPills,
-        selectedValue = currentRadius,
-        tintColor = tintColor,
-        textSizePx = 7.8f * dp * overlayTextScale(),
-        dp = dp
-    )
-
-    val currentSparkStyle = categoryLaunchSparkStyle()
-    drawHudStyleOptionGroup(
-        canvas = canvas,
-        paint = paint,
-        title = com.sbf.lightspeed.system.lsString(R.string.ed_lbl_spark_style).ifBlank { "LAUNCH SPARK STYLE" },
-        titleX = bounds.left + 12f * dp,
-        titleY = layout.sparkLabelY,
-        options = categoryLaunchSparkOptions(),
-        pills = layout.sparkPills,
-        selectedValue = currentSparkStyle,
-        tintColor = tintColor,
-        textSizePx = 6.8f * dp * overlayTextScale(),
+        textSizePx = 8.6f * dp * overlayTextScale(),
         dp = dp
     )
 
@@ -647,7 +742,7 @@ private fun LightspeedCruiseOverlay.drawHudStyleTabBody(
         pills = layout.topOverscrollPills,
         selectedValue = currentTopSlot,
         tintColor = tintColor,
-        textSizePx = 7.4f * dp * overlayTextScale(),
+        textSizePx = 8.4f * dp * overlayTextScale(),
         dp = dp
     )
 
@@ -662,7 +757,7 @@ private fun LightspeedCruiseOverlay.drawHudStyleTabBody(
         pills = layout.bottomOverscrollPills,
         selectedValue = currentBottomSlot,
         tintColor = tintColor,
-        textSizePx = 7.4f * dp * overlayTextScale(),
+        textSizePx = 8.4f * dp * overlayTextScale(),
         dp = dp
     )
 }

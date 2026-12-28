@@ -22,6 +22,7 @@ object ShizukuGate {
     private val resultListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
         if (requestCode == ElevatedTaskCloser.SHIZUKU_REQ_CODE) {
             setDenied(grantResult != PackageManager.PERMISSION_GRANTED)
+            com.sbf.lightspeed.settings.CentralCommandOverlayHost.restoreAfterSystemPermissionDialog()
         }
     }
 
@@ -91,10 +92,14 @@ object ShizukuGate {
                 listenerRegistered = true
                 Shizuku.addRequestPermissionResultListener(resultListener)
             }
+            if (com.sbf.lightspeed.settings.CentralCommandOverlayHost.isShowing()) {
+                com.sbf.lightspeed.settings.CentralCommandOverlayHost.hideForSystemPermissionDialog()
+            }
             Shizuku.requestPermission(ElevatedTaskCloser.SHIZUKU_REQ_CODE)
             true
         } catch (_: Exception) {
             requestedThisProcess = false
+            com.sbf.lightspeed.settings.CentralCommandOverlayHost.restoreAfterSystemPermissionDialog()
             false
         }
     }

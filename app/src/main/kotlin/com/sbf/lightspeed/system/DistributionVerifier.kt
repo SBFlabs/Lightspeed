@@ -27,7 +27,7 @@ enum class InstallOrigin(val displayName: String, val isOfficialClient: Boolean)
     APKPURE("APKPure", false),
     APPTEKA("Appteka", false),
     APTOIDE("Aptoide", false),
-    DIRECT_SIDELOAD("Direct / Sideload Install", false),
+    DIRECT_SIDELOAD("Direct APK Install", false),
     THIRD_PARTY_STORE("Third-Party Installer", false)
 }
 

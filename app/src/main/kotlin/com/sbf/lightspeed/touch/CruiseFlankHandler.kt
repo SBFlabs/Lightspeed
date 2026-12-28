@@ -35,6 +35,7 @@ internal fun LightspeedCruiseOverlay.performStartCruiseFromFlank(
     overScrollBoundaryAccumulator = 0f
     settingsCategoryAppended = false
     isSearchHubTabScrubbing = false
+    com.sbf.lightspeed.settings.CentralCommandQuickHopSession.reset()
     activeSearchHubTabIndex = 0
     searchHubScrubStartFlankDist = 0f
     refreshOverscrollSlots()
@@ -223,9 +224,22 @@ private fun LightspeedCruiseOverlay.finishFlankTouchUp(rawX: Float, rawY: Float)
         } else if (currentLayer == CruiseLayer.STICKY_PIN) {
             isStickyPinned = true; currentLayer = CruiseLayer.GRID
             updateMetricsDimensions(); invalidate(); postInvalidateOnAnimation()
+        } else if (currentLayer == CruiseLayer.CATEGORY && com.sbf.lightspeed.settings.CentralCommandQuickHopSession.isScrubbing) {
+            val chosen = com.sbf.lightspeed.settings.CentralCommandQuickHopSession.consumeSelected()
+            if (chosen != null) {
+                com.sbf.lightspeed.settings.CentralCommandActivity.launch(
+                    context = service ?: context,
+                    targetTab = chosen.targetTab,
+                    targetSection = chosen.targetSection
+                )
+            } else {
+                com.sbf.lightspeed.settings.CentralCommandActivity.launch(service ?: context)
+            }
+            dismissOverlay()
         } else if (currentLayer == CruiseLayer.CATEGORY && isSearchHubTabScrubbing) {
             val chosenTab = activeSearchHubTabIndex
             isSearchHubTabScrubbing = false
+    com.sbf.lightspeed.settings.CentralCommandQuickHopSession.reset()
             val targetTab = if (chosenTab >= 3) 2 else chosenTab
             val openQuickNote = chosenTab >= 3
             launchOverscrollSlot(
@@ -266,13 +280,48 @@ private fun LightspeedCruiseOverlay.finishFlankTouchUp(rawX: Float, rawY: Float)
     return true
 }
 
+/**
+ * Category-Cruise-aligned physical bezel cancel check for Cockpit Gear Sets:
+ * Cancels when the thumb returns to the physical screen edge (`flankDistancePx <= 14dp`),
+ * completely independent of Deflector X-offset, OR if the user slides `10dp` outward past
+ * a floating touch-down origin (`deltaXPx <= -10dp`).
+ */
+internal fun shouldCancelCockpitGearSwipe(
+    flankDistancePx: Float,
+    deltaXPx: Float,
+    density: Float
+): Boolean {
+    val edgeExitPx = 14f * density
+    val reversePastOriginPx = -(10f * density)
+    return flankDistancePx <= edgeExitPx || deltaXPx <= reversePastOriginPx
+}
+
+internal fun resolveCockpitGearRingFromDepth(
+    deltaXPx: Float,
+    previousRing: Int,
+    density: Float
+): Int {
+    val outerToInnerPx = 62f * density
+    val innerToOuterPx = 54f * density
+    val innerThresholdPx = 132f * density
+    return when {
+        previousRing == 0 && deltaXPx < outerToInnerPx -> 0
+        previousRing >= 1 && deltaXPx < innerToOuterPx -> 0
+        deltaXPx < innerThresholdPx -> 1
+        else -> 2
+    }
+}
+
 internal fun LightspeedCruiseOverlay.processGyroscopeTouchPhysics(rawX: Float, rawY: Float) {
     val density = resources.displayMetrics.density
+    val screenW = resources.displayMetrics.widthPixels.toFloat()
+    val wF = if (width > screenW * 0.8f) width.toFloat() else screenW
+    val flankDistance = if (isOpenedFromLeftFlank) rawX else (wF - rawX)
     val deltaX = if (isOpenedFromLeftFlank) (rawX - touchDownRawX) else (touchDownRawX - rawX)
     val deltaY = rawY - lastTouchRawY
 
-    // Abort Track: Closing down gear layer if thumb slides back to bezel origin
-    if (deltaX < (10f * density)) {
+    // Abort Track: Match Category Cruise's screen-edge-anchored cancel logic (independent of deflector X-offset)
+    if (shouldCancelCockpitGearSwipe(flankDistancePx = flankDistance, deltaXPx = deltaX, density = density)) {
         currentLayer = CruiseLayer.HIDDEN
         isCruising = false
         service?.updateWindowLayout(false) // CRITICAL DIRECTIVE: Disengage overlay window touch-trap immediately
@@ -282,17 +331,16 @@ internal fun LightspeedCruiseOverlay.processGyroscopeTouchPhysics(rawX: Float, r
         return
     }
 
-    // Depth Axis Calibration (X-Axis Ring Selection)
-    val outerThreshold = 50f * density
-    val innerThreshold = 120f * density
-    val cubeFlipThreshold = 220f * density
+    // Depth Axis Calibration (X-Axis Ring Selection with 8dp hysteresis & wider Outer Ring corridor)
+    val innerThreshold = 132f * density
+    val cubeFlipThreshold = 228f * density
 
     val previousRing = activeGearRing
-    activeGearRing = when {
-        deltaX < outerThreshold -> 0
-        deltaX < innerThreshold -> 1
-        else -> 2
-    }
+    activeGearRing = resolveCockpitGearRingFromDepth(
+        deltaXPx = deltaX,
+        previousRing = previousRing,
+        density = density
+    )
 
     if (previousRing != activeGearRing && activeGearRing != 2) {
         LightspeedHapticEngine.cockpitGearJump(context) // Micro haptic tick on ring crossing

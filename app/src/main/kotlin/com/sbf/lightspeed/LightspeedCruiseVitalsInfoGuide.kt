@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
+import com.sbf.lightspeed.system.lsString
 
 /**
  * Dynamic, context-aware `!` info popover for Culprit Hunter.
@@ -21,41 +22,56 @@ internal fun LightspeedCruiseOverlay.drawVitalsContextInfoPopover(
         return
     }
 
+    val privacyFilterLabels = VITALS_PRIVACY_FILTER_OPTIONS.joinToString(" / ") { it.second }
+    val oldAppsFilterOptions = vitalsOldAppsFilterOptions()
+    val oldAppsFilterLabels = oldAppsFilterOptions.joinToString(" / ") { it.second }
+    val oldAppsAllLabel = oldAppsFilterOptions.firstOrNull { it.first == VitalsOldAppsState.FILTER_ALL }?.second ?: "ALL"
+    val oldAppsLowSdkLabel = oldAppsFilterOptions.firstOrNull { it.first == VitalsOldAppsState.FILTER_SDK }?.second ?: "LOW SDK"
+    val oldAppsStaleLabel = oldAppsFilterOptions.firstOrNull { it.first == VitalsOldAppsState.FILTER_STALE }?.second ?: "STALE"
+    val oldAppsDormantLabel = oldAppsFilterOptions.firstOrNull { it.first == VitalsOldAppsState.FILTER_DORMANT }?.second ?: "DORMANT"
+
     val (heading, bullets) = when (vitalsActiveTabKey) {
         "cpu" -> "DRAIN · CPU ACTIVITY" to listOf(
-            "• Ranks running apps by live CPU load and recent foreground/background processor cycles.",
-            "• Filters: TOTAL (combined CPU time), ACTIVE (foreground usage), BG (background drain).",
+            "• CPU % = live processor load right now · TIME = total CPU time used · BG HOG = background-heavy apps first (high CPU/time with little foreground time).",
+            "• SYS includes Android system apps; when off, only user-installed apps are listed.",
             "• Tap STOP to force-stop a runaway app immediately via Shizuku."
         )
         "wakelocks" -> "DRAIN · WAKELOCKS" to listOf(
-            "• A Wakelock prevents your CPU from entering deep sleep while the screen is off, silently draining battery overnight.",
-            "• Filters: TIME (longest total held duration), COUNT (most frequent wake-ups), BG (screen-off partial locks).",
-            "• High-count wakelocks from social/messaging apps are the #1 cause of standby drain."
+            "• A wakelock stops the CPU from entering deep sleep while the screen is off, draining battery in standby.",
+            "• LOCKS = active wakelock count right now · AWAKE = time kept awake: held minutes for live locks, or estimated background awake minutes for CPU-only entries.",
+            "• Rows show active lock count, held time and lock tag; CPU-only background entries show EST minutes with no live lock.",
+            "• SYS includes Android system apps; when off, only user-installed apps are listed."
         )
         "ram" -> "SPACE · RAM & SWAP (ZRAM)" to listOf(
-            "• RAM is live working memory. SWAP (ZRAM) is compressed RAM overflow used when physical memory fills up.",
-            "• High SWAP means Android is compressing/evicting background apps, which causes lag and reloads.",
-            "• Toggle RAM vs. SWAP sort below the chart to hunt down memory-heavy or heavily-swapped apps."
+            "• RAM = live physical memory in use · SWAP = compressed ZRAM overflow used when physical RAM fills up.",
+            "• High SWAP means Android is compressing/evicting background apps, causing lag and reloads.",
+            "• SYS includes Android system apps; when off, only user-installed apps are listed."
         )
         "storage" -> "SPACE · STORAGE & HEALTH COLORS" to listOf(
+            "• Volume: ALL = internal + SD · INT = internal storage only · SD = SD-card apps (shown when a mounted external volume exists).",
+            "• Sort: TOTAL = app + data + cache · APP = APK size · DATA = user data · CACHE = cached files · UPD = last update · INST = first install.",
             "• Volume bar colors: GREEN (<75% used, healthy), AMBER (75–89% used, getting tight), RED (90%+ used or low free space).",
             "• SD states: HEALTHY (mounted R/W), READ-ONLY (write-locked), CORRUPT (unmountable), CHECKING (scanning).",
+            "• SYS includes Android system apps; when off, only user-installed apps are listed.",
             "• Tap DEL on any user app for INSTANT (silent Shizuku) or PROMPT (Android uninstall sheet)."
         )
         "network" -> "SHIELD · NETWORK TRAFFIC" to listOf(
-            "• Reads real per-app Wi-Fi and Cellular byte counters from Android's NetworkStatsManager.",
-            "• Filter by ALL, WIFI, or CELL and switch time spans (1H, TODAY, 7D, 30D) to spot silent background uploaders."
+            "• Transport: ALL = Wi-Fi + mobile data · WI-FI = Wi-Fi only · CELL = mobile data only (hidden on Wi-Fi-only devices).",
+            "• Span: 1H/3H = last hours · TODAY = since local midnight · 3D/7D/30D = trailing days.",
+            "• Reads real per-app Wi-Fi and Cellular byte counters from Android's NetworkStatsManager using Usage Access."
         )
         "privacy" -> "SHIELD · PRIVACY & NETWORK CONTROLS" to listOf(
             "• Score: offline audit of declared & granted permissions (Green = low risk, Amber = moderate, Red = sensitive).",
+            "• Filters: ALL = every app · FLAGGED = privacy score below 80 · BLOCKED = apps with any firewall, background-data or background-execution block active.",
+            "• SYS includes Android system apps; when off, only user-installed apps are listed.",
             "• NET: full internet kill-switch blocking both Wi-Fi & Mobile Data (Android 12+, requires Shizuku).",
-            "• BG: choose OFF, DATA (blocks metered mobile background data only), or ALL BG (blocks all background execution, Wi-Fi, Data & wakeups). Long-press BG for system data settings.",
+            "• BG: OFF · DATA blocks metered mobile background data only · ALL BG blocks all background execution, Wi-Fi, data & wakeups. Long-press BG for system data settings.",
             "• LAN: blocks local Wi-Fi network access (Android 17+ only)."
         )
         "oldapps" -> "SHIELD · OLD & UNUSED APPS" to listOf(
-            "• LOW SDK: targets below Android 12 (API 31) — misses modern runtime permission & sandbox protections.",
-            "• STALE: hasn't received an update from its developer in 12+ months.",
-            "• DORMANT: installed but unused for 30+ days (soft) or 60+ days (hard) via Android Usage Stats."
+            "• Filters: $oldAppsFilterLabels.",
+            "• $oldAppsAllLabel = every installed app · $oldAppsLowSdkLabel = target SDK below Android 12 (API 31), missing modern runtime permission & sandbox protections.",
+            "• $oldAppsStaleLabel = no developer update for 12+ months · $oldAppsDormantLabel = unused for 30+ days (soft) or 60+ days (hard) via Android Usage Stats."
         )
         else -> "CULPRIT HUNTER" to listOf(
             "• Switch between DRAIN, SPACE, and SHIELD to inspect battery, memory, storage, network, and privacy."

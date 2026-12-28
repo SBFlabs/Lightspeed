@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sbf.lightspeed.R
 import com.sbf.lightspeed.settings.BlueprintWireframeView
+import com.sbf.lightspeed.ui.theme.LightspeedStyle
 import com.sbf.lightspeed.settings.CentralCommandBackdropBlur
 import com.sbf.lightspeed.settings.CollapsibleSubSection
 import com.sbf.lightspeed.settings.ConsciousAirlockAppPickerContent
@@ -253,9 +254,10 @@ private fun UnifiedSystemDeckBody(
     var sonicPinned by remember {
         mutableStateOf(prefs.getString("pref_sonic_deck_pinned_section", "mixer") ?: "mixer")
     }
-    var isMixerExpanded by remember { mutableStateOf(sonicPinned == "mixer" || prefs.getBoolean("pref_sonic_sub_mixer_expanded", true)) }
-    var isDialogueExpanded by remember { mutableStateOf(sonicPinned == "dialogue" || prefs.getBoolean("pref_sonic_sub_dialogue_expanded", true)) }
-    var isStreamsExpanded by remember { mutableStateOf(sonicPinned == "streams" || prefs.getBoolean("pref_sonic_sub_streams_expanded", true)) }
+    val sonicAllCollapsed = sonicPinned == "all_collapsed"
+    var isMixerExpanded by remember { mutableStateOf(!sonicAllCollapsed && (sonicPinned == "mixer" || prefs.getBoolean("pref_sonic_sub_mixer_expanded", true))) }
+    var isDialogueExpanded by remember { mutableStateOf(!sonicAllCollapsed && (sonicPinned == "dialogue" || prefs.getBoolean("pref_sonic_sub_dialogue_expanded", true))) }
+    var isStreamsExpanded by remember { mutableStateOf(!sonicAllCollapsed && (sonicPinned == "streams" || prefs.getBoolean("pref_sonic_sub_streams_expanded", true))) }
 
     val vistaSections = listOf("brightness", "optics", "telemetry")
     val vistaTitles = mapOf(
@@ -269,11 +271,12 @@ private fun UnifiedSystemDeckBody(
     }
     var vistaPinned by remember {
         val raw = prefs.getString("pref_vista_deck_pinned_section", "brightness") ?: "brightness"
-        mutableStateOf(if (raw in vistaSections) raw else "brightness")
+        mutableStateOf(if (raw in vistaSections || raw == "all_collapsed") raw else "brightness")
     }
-    var isBrightnessExpanded by remember { mutableStateOf(vistaPinned == "brightness" || prefs.getBoolean("pref_vista_sub_brightness_expanded", true)) }
-    var isOpticsExpanded by remember { mutableStateOf(vistaPinned == "optics" || prefs.getBoolean("pref_vista_sub_optics_expanded", true)) }
-    var isTelemetryExpanded by remember { mutableStateOf(vistaPinned == "telemetry" || prefs.getBoolean(LightspeedPreferences.KEY_VISTA_SUB_TELEMETRY_EXPANDED, true)) }
+    val vistaAllCollapsed = vistaPinned == "all_collapsed"
+    var isBrightnessExpanded by remember { mutableStateOf(!vistaAllCollapsed && (vistaPinned == "brightness" || prefs.getBoolean("pref_vista_sub_brightness_expanded", true))) }
+    var isOpticsExpanded by remember { mutableStateOf(!vistaAllCollapsed && (vistaPinned == "optics" || prefs.getBoolean("pref_vista_sub_optics_expanded", true))) }
+    var isTelemetryExpanded by remember { mutableStateOf(!vistaAllCollapsed && (vistaPinned == "telemetry" || prefs.getBoolean(LightspeedPreferences.KEY_VISTA_SUB_TELEMETRY_EXPANDED, true))) }
 
     if (isBlueprintMode) {
         val activeOrder = if (mode == SystemDeckMode.SONIC) sonicOrder else vistaOrder
@@ -281,6 +284,7 @@ private fun UnifiedSystemDeckBody(
         val activeTitles = if (mode == SystemDeckMode.SONIC) sonicTitles else vistaTitles
         val orderKey = if (mode == SystemDeckMode.SONIC) "pref_sonic_deck_section_order" else "pref_vista_deck_section_order"
         val pinKey = if (mode == SystemDeckMode.SONIC) "pref_sonic_deck_pinned_section" else "pref_vista_deck_pinned_section"
+        val isAllCollapsedActive = activePinned == "all_collapsed"
 
         Column(
             modifier = Modifier
@@ -288,6 +292,72 @@ private fun UnifiedSystemDeckBody(
                 .padding(16.dp)
                 .verticalScrollWithEdgeFade()
         ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (isAllCollapsedActive) tint.copy(alpha = 0.18f) else tint.copy(alpha = 0.06f))
+                    .border(
+                        width = if (isAllCollapsedActive) 1.dp else 0.7.dp,
+                        color = if (isAllCollapsedActive) tint else tint.copy(alpha = 0.30f),
+                        shape = RoundedCornerShape(10.dp)
+                    )
+                    .clickable {
+                        val nextPin = if (isAllCollapsedActive) {
+                            activeOrder.firstOrNull() ?: if (mode == SystemDeckMode.SONIC) "mixer" else "brightness"
+                        } else {
+                            "all_collapsed"
+                        }
+                        prefs.edit().putString(pinKey, nextPin).apply()
+                        if (mode == SystemDeckMode.SONIC) {
+                            sonicPinned = nextPin
+                            val openFirst = nextPin != "all_collapsed"
+                            isMixerExpanded = openFirst && nextPin == "mixer"
+                            isDialogueExpanded = openFirst && nextPin == "dialogue"
+                            isStreamsExpanded = openFirst && nextPin == "streams"
+                            prefs.edit()
+                                .putBoolean("pref_sonic_sub_mixer_expanded", isMixerExpanded)
+                                .putBoolean("pref_sonic_sub_dialogue_expanded", isDialogueExpanded)
+                                .putBoolean("pref_sonic_sub_streams_expanded", isStreamsExpanded)
+                                .apply()
+                        } else {
+                            vistaPinned = nextPin
+                            val openFirst = nextPin != "all_collapsed"
+                            isBrightnessExpanded = openFirst && nextPin == "brightness"
+                            isOpticsExpanded = openFirst && nextPin == "optics"
+                            isTelemetryExpanded = openFirst && nextPin == "telemetry"
+                            prefs.edit()
+                                .putBoolean("pref_vista_sub_brightness_expanded", isBrightnessExpanded)
+                                .putBoolean("pref_vista_sub_optics_expanded", isOpticsExpanded)
+                                .putBoolean(LightspeedPreferences.KEY_VISTA_SUB_TELEMETRY_EXPANDED, isTelemetryExpanded)
+                                .apply()
+                        }
+                    }
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = lsString(R.string.deck_bp_all_collapsed_title),
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isAllCollapsedActive) tint else LightspeedStyle.colors.textPrimary
+                    )
+                    Text(
+                        text = lsString(R.string.deck_bp_all_collapsed_sub),
+                        fontSize = 10.5.sp,
+                        color = LightspeedStyle.colors.textSecondary
+                    )
+                }
+                Text(
+                    text = if (isAllCollapsedActive) lsString(R.string.deck_bp_on) else lsString(R.string.deck_bp_off),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isAllCollapsedActive) tint else LightspeedStyle.colors.textSecondary
+                )
+            }
             BlueprintWireframeView(
                 tabTitle = if (mode == SystemDeckMode.SONIC) lsString(R.string.sdeck_bp_sonic) else lsString(R.string.sdeck_bp_vista),
                 sectionIds = activeOrder,

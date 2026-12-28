@@ -69,11 +69,13 @@ object LightspeedUsageWindows {
         }
     }
 
-    private fun weekStartDay(context: Context): Int =
+    internal fun weekStartDay(context: Context): Int =
         when (LightspeedCruiseHudPodsWeek.mode(context)) {
+            LightspeedPreferences.WEEK_CYCLE_FOLLOW_DEVICE -> Calendar.getInstance().firstDayOfWeek
             LightspeedPreferences.WEEK_CYCLE_SUNDAY -> Calendar.SUNDAY
             LightspeedPreferences.WEEK_CYCLE_MONDAY -> Calendar.MONDAY
-            else -> Calendar.SATURDAY
+            LightspeedPreferences.WEEK_CYCLE_SATURDAY -> Calendar.SATURDAY
+            else -> Calendar.getInstance().firstDayOfWeek
         }
 
     /** Computes the given span keys (see [UsageWindowEngine.windowForKey]) in a single pass. */
@@ -83,8 +85,19 @@ object LightspeedUsageWindows {
             val windows = spanKeys.distinct().mapNotNull { UsageWindowEngine.windowForKey(it) }
             val now = System.currentTimeMillis()
             val s = store(context)
-            val excludedClasses = ScreenTimeExclusions.excludedActivityClasses(context, context.defaultPrefs())
-            val res = UsageWindowEngine.compute(windows, now, TimeZone.getDefault(), weekStartDay(context), AndroidSource(usm), s, excludedClasses)
+            val prefs = context.defaultPrefs()
+            val excludedClasses = ScreenTimeExclusions.excludedActivityClasses(context, prefs)
+            val excludedPredicate = ScreenTimeExclusions.excludedEventPredicate(prefs)
+            val res = UsageWindowEngine.compute(
+                windows = windows,
+                nowMs = now,
+                zone = TimeZone.getDefault(),
+                weekStartDay = weekStartDay(context),
+                source = AndroidSource(usm),
+                history = s,
+                excludedClasses = excludedClasses,
+                excludedEventPredicate = excludedPredicate
+            )
             s.prune(todayKey())
             s.flushIfNeeded(now)
             res
@@ -102,6 +115,6 @@ internal object LightspeedCruiseHudPodsWeek {
     fun mode(context: Context): String =
         context.defaultPrefs().getString(
             LightspeedPreferences.KEY_SCREEN_TIME_WEEK_CYCLE_MODE,
-            LightspeedPreferences.WEEK_CYCLE_SATURDAY
-        ) ?: LightspeedPreferences.WEEK_CYCLE_SATURDAY
+            LightspeedPreferences.WEEK_CYCLE_FOLLOW_DEVICE
+        ) ?: LightspeedPreferences.WEEK_CYCLE_FOLLOW_DEVICE
 }

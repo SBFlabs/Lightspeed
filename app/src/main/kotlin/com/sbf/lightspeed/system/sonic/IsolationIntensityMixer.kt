@@ -21,23 +21,39 @@ internal class IsolationIntensityMixer {
 
     private var smoothedSpeechPresence = 0f
 
-    /** High-band (>7.2 kHz) air gain: full when isolation is off, follows speech presence when muffling. */
+    /**
+     * High-band (>7.2 kHz) air gain: smooth across 0..100% muffle with zero 99%->100% cliff,
+     * fading raw un-isolated high-band bleed out as muffling approaches 100% so loud hi-hats/noise
+     * never burst through during speech at maximum isolation.
+     */
     fun highBandAirGain(): Float {
         val muffle = backgroundMuffleLevel.coerceIn(0f, 1f)
-        return 1f - muffle * (1f - 0.85f * smoothedSpeechPresence)
+        val dryAir = (1f - muffle) * (1f - 0.35f * muffle)
+        val speechAir = 0.18f * (1f - muffle * 0.85f) * smoothedSpeechPresence
+        return (dryAir + speechAir).coerceIn(0f, 1f)
     }
 
-    /** Stereo side-channel residual gain: fades out as background muffling rises. */
-    fun sideResidualGain(): Float = 1f - backgroundMuffleLevel.coerceIn(0f, 1f)
+    /** Stereo side-channel residual gain: fades out smoothly as background muffling rises. */
+    fun sideResidualGain(): Float {
+        val muffle = backgroundMuffleLevel.coerceIn(0f, 1f)
+        return ((1f - muffle) * (1f - 0.25f * muffle)).coerceIn(0f, 1f)
+    }
 
     companion object {
         private const val ISOLATED_VOICE_COMPENSATION_GAIN = 1.3f
-        private const val MIN_NO_SPEECH_REDUCTION_SCALE = 0.35f
+        private const val MIN_NO_SPEECH_REDUCTION_SCALE = 0.42f
+        private const val HIGH_MUFFLE_RAMP_START = 0.70f
         private const val SPEECH_RATIO_FLOOR = 0.22f
         private const val SPEECH_RATIO_CEIL = 0.58f
         private const val ATTACK_ALPHA = 0.35f
         private const val RELEASE_ALPHA = 0.08f
         private const val EPSILON = 1e-6f
+
+        internal fun highMuffleRampWeight(muffle: Float): Float {
+            if (muffle <= HIGH_MUFFLE_RAMP_START) return 0f
+            val t = ((muffle - HIGH_MUFFLE_RAMP_START) / (1f - HIGH_MUFFLE_RAMP_START)).coerceIn(0f, 1f)
+            return t * t * (3f - 2f * t)
+        }
     }
 
     fun reset() {
@@ -54,22 +70,11 @@ internal class IsolationIntensityMixer {
         val muffle = backgroundMuffleLevel.coerceIn(0.0f, 1.0f)
 
         val speechPresence = updateSpeechPresence(dryHop, speechHop, hopSize)
-
-        // At 100% muffle, output 100% pure neural speech mask with zero dry background mix
-        if (muffle >= 0.999f) {
-            val userBoostGain = 1.0f + (boost * 1.512f)
-            val speechGain = ISOLATED_VOICE_COMPENSATION_GAIN * userBoostGain
-            for (i in 0 until hopSize) {
-                val speech = speechHop[i]
-                outputHop[i] = softLimit(speech * speechGain)
-            }
-            return
-        }
-
         val effectiveReduction = computeEffectiveBackgroundReduction(muffle, speechPresence)
         val backgroundGain = (1.0f - effectiveReduction).coerceIn(0.0f, 1.0f)
 
-        val baseVoiceGain = 1.0f + ((ISOLATED_VOICE_COMPENSATION_GAIN - 1.0f) * effectiveReduction * speechPresence)
+        val voiceWeight = max(speechPresence, highMuffleRampWeight(muffle))
+        val baseVoiceGain = 1.0f + ((ISOLATED_VOICE_COMPENSATION_GAIN - 1.0f) * effectiveReduction * voiceWeight)
         val userBoostGain = 1.0f + (boost * 1.512f)
         val speechGain = baseVoiceGain * userBoostGain
 
@@ -101,9 +106,10 @@ internal class IsolationIntensityMixer {
         return smoothedSpeechPresence.coerceIn(0f, 1f)
     }
 
-    private fun computeEffectiveBackgroundReduction(requestedReduction: Float, speechPresence: Float): Float {
-        val noSpeechScale = MIN_NO_SPEECH_REDUCTION_SCALE +
-            ((1f - MIN_NO_SPEECH_REDUCTION_SCALE) * speechPresence.coerceIn(0f, 1f))
+    internal fun computeEffectiveBackgroundReduction(requestedReduction: Float, speechPresence: Float): Float {
+        val ramp = highMuffleRampWeight(requestedReduction)
+        val dynamicFloor = MIN_NO_SPEECH_REDUCTION_SCALE + ((1f - MIN_NO_SPEECH_REDUCTION_SCALE) * ramp)
+        val noSpeechScale = dynamicFloor + ((1f - dynamicFloor) * speechPresence.coerceIn(0f, 1f))
         return (requestedReduction * noSpeechScale).coerceIn(0f, 1f)
     }
 

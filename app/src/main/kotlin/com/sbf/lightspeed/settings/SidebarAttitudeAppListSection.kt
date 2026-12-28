@@ -59,16 +59,19 @@ internal fun SidebarAttitudeAppListSection(
     dynamicSecondary: Color,
     bucket: LightspeedOrientationEngine.AttitudeBucket?,
     onShowDetailInfo: (String, String) -> Unit,
-    onTogglePackage: (String) -> Unit
+    onTogglePackage: (String) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val coroutineScope = rememberCoroutineScope()
+    val density = androidx.compose.ui.platform.LocalDensity.current
     var sideBarHeight by remember { mutableStateOf(1f) }
+    var sideBarWidth by remember { mutableStateOf(1f) }
     var isDragging by remember { mutableStateOf(false) }
     var hudLetter by remember { mutableStateOf("") }
             Box(
-                modifier = Modifier
+                modifier = modifier
                     .fillMaxWidth()
-                    .heightIn(min = 260.dp, max = 460.dp)
+                    .heightIn(min = 180.dp)
             ) {
                 Row(modifier = Modifier.fillMaxSize()) {
                     LazyColumn(
@@ -188,50 +191,50 @@ internal fun SidebarAttitudeAppListSection(
                         }
                     }
 
-                    // A-Z Scrubber Sidebar
+                    // Adaptive 1-or-2 Column A-Z Scrubber Sidebar (switches to 2 columns whenever vertical height requires it)
                     if (searchQuery.isBlank() && regularTargets.isNotEmpty()) {
-                        Column(
+                        val alphabet = remember { "#ABCDEFGHIJKLMNOPQRSTUVWXYZ".toList() }
+                        val availHeightDp = if (sideBarHeight > 1f) with(density) { sideBarHeight.toDp().value } else 500f
+                        val useTwoCols = sideBarHeight > 1f && availHeightDp < (alphabet.size * 12.8f)
+                        val leftCol = remember { alphabet.subList(0, 14) }
+                        val rightCol = remember { alphabet.subList(14, alphabet.size) }
+
+                        Row(
                             modifier = Modifier
                                 .fillMaxHeight()
-                                .width(28.dp)
+                                .width(if (useTwoCols) 40.dp else 26.dp)
                                 .padding(start = 4.dp)
-                                .onGloballyPositioned { sideBarHeight = it.size.height.toFloat().coerceAtLeast(1f) }
-                                .pointerInput(regularTargets) {
+                                .onGloballyPositioned {
+                                    sideBarHeight = it.size.height.toFloat().coerceAtLeast(1f)
+                                    sideBarWidth = it.size.width.toFloat().coerceAtLeast(1f)
+                                }
+                                .pointerInput(regularTargets, useTwoCols) {
                                     awaitPointerEventScope {
-                                        while (true) {
-                                            val down = awaitFirstDown(requireUnconsumed = false)
-                                            isDragging = true
-                                            val alphabet = "#ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-                                            val currentY = down.position.y.coerceIn(0f, sideBarHeight)
-                                            val ratio = (currentY / sideBarHeight).coerceIn(0f, 1f)
-                                            val letterIdx = (ratio * 26).toInt().coerceIn(0, 26)
-                                            val letter = alphabet[letterIdx]
+                                        fun jumpForPos(xPos: Float, yPos: Float) {
+                                            val col = if (useTwoCols) {
+                                                if (xPos < sideBarWidth * 0.5f) leftCol else rightCol
+                                            } else alphabet
+                                            val ratio = (yPos.coerceIn(0f, sideBarHeight) / sideBarHeight).coerceIn(0f, 0.999f)
+                                            val letter = col[(ratio * col.size).toInt().coerceIn(0, col.lastIndex)]
                                             hudLetter = letter.toString()
-
                                             if (letter == '#') {
                                                 coroutineScope.launch { listState.scrollToItem(0) }
                                             } else if (letterIndices.containsKey(letter)) {
                                                 val targetIndex = letterIndices[letter]!!
                                                 coroutineScope.launch { listState.scrollToItem(1 + pinnedTargets.size + 1 + targetIndex) }
                                             }
+                                        }
+                                        while (true) {
+                                            val down = awaitFirstDown(requireUnconsumed = false)
+                                            isDragging = true
+                                            jumpForPos(down.position.x, down.position.y)
                                             down.consume()
 
                                             while (true) {
                                                 val event = awaitPointerEvent()
                                                 val dragChange = event.changes.firstOrNull()
                                                 if (dragChange != null && dragChange.pressed) {
-                                                    val dragY = dragChange.position.y.coerceIn(0f, sideBarHeight)
-                                                    val dragRatio = (dragY / sideBarHeight).coerceIn(0f, 1f)
-                                                    val dragLetterIdx = (dragRatio * 26).toInt().coerceIn(0, 26)
-                                                    val dragLetter = alphabet[dragLetterIdx]
-                                                    hudLetter = dragLetter.toString()
-
-                                                    if (dragLetter == '#') {
-                                                        coroutineScope.launch { listState.scrollToItem(0) }
-                                                    } else if (letterIndices.containsKey(dragLetter)) {
-                                                        val targetIndex = letterIndices[dragLetter]!!
-                                                        coroutineScope.launch { listState.scrollToItem(1 + pinnedTargets.size + 1 + targetIndex) }
-                                                    }
+                                                    jumpForPos(dragChange.position.x, dragChange.position.y)
                                                     dragChange.consume()
                                                 } else {
                                                     isDragging = false
@@ -241,18 +244,26 @@ internal fun SidebarAttitudeAppListSection(
                                         }
                                     }
                                 },
-                            verticalArrangement = Arrangement.SpaceEvenly,
-                            horizontalAlignment = Alignment.CenterHorizontally
+                            horizontalArrangement = Arrangement.SpaceEvenly
                         ) {
-                            "#ABCDEFGHIJKLMNOPQRSTUVWXYZ".forEach { letter ->
-                                val hasApps = (letter == '#' || letterIndices.containsKey(letter))
-                                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = letter.toString(),
-                                        color = if (hasApps) LightspeedStyle.colors.textPrimary.copy(alpha = 0.85f) else LightspeedStyle.colors.textPrimary.copy(alpha = 0.18f),
-                                        fontSize = 8.5.sp,
-                                        fontWeight = if (hasApps) FontWeight.Bold else FontWeight.Normal
-                                    )
+                            val cols = if (useTwoCols) listOf(leftCol, rightCol) else listOf(alphabet)
+                            cols.forEach { colLetters ->
+                                Column(
+                                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                                    verticalArrangement = Arrangement.SpaceEvenly,
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    colLetters.forEach { letter ->
+                                        val hasApps = (letter == '#' || letterIndices.containsKey(letter))
+                                        Box(modifier = Modifier.weight(1f, fill = false), contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = letter.toString(),
+                                                color = if (hasApps) LightspeedStyle.colors.textPrimary.copy(alpha = 0.85f) else LightspeedStyle.colors.textPrimary.copy(alpha = 0.18f),
+                                                fontSize = if (useTwoCols) 8.sp else 8.5.sp,
+                                                fontWeight = if (hasApps) FontWeight.Bold else FontWeight.Normal
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }

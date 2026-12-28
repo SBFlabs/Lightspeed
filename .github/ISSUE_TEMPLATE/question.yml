@@ -1,0 +1,36 @@
+name: ❓ Question
+description: Ask a question about using or configuring Lightspeed
+labels: ["question"]
+body:
+
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for asking! Describe your question clearly so the community and maintainers can help quickly. For reproducible bugs, please use the Bug Report template instead.
+
+  - type: input
+    id: app_version
+    attributes:
+      label: Lightspeed Version
+      description: Found in Central Command or Android Settings → Apps → Lightspeed.
+      placeholder: "e.g. v1.4.0"
+    validations:
+      required: false
+
+  - type: textarea
+    id: question
+    attributes:
+      label: Your Question
+      description: What are you trying to do, and where are you stuck?
+      placeholder: "e.g. How do I assign different HUD styles to individual brightness gestures?"
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Device & Setup Context (optional)
+      description: Device model, Android/OEM version, and anything already tried.
+      placeholder: "e.g. Samsung Galaxy A24, Android 15 One UI 7, tested in Nightly build"
+    validations:
+      required: false

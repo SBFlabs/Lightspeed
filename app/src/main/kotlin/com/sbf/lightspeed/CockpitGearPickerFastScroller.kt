@@ -5,12 +5,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -39,20 +37,13 @@ import androidx.compose.ui.unit.sp
 import com.sbf.lightspeed.ui.theme.LightspeedStyle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
-
-private fun downsamplePreservingEnds(items: List<Char>, maxCount: Int): List<Char> {
-    if (items.size <= maxCount) return items
-    if (maxCount <= 0) return emptyList()
-    if (maxCount == 1) return listOf(items.first())
-    return (0 until maxCount).map { i ->
-        val idx = ((i.toFloat() / (maxCount - 1)) * (items.size - 1)).roundToInt()
-        items[idx.coerceIn(0, items.lastIndex)]
-    }.distinct()
-}
+import kotlin.math.ceil
 
 /**
- * A-Z Alphabet Fast-Scroll Scrubber Sidebar and floating HUD letter overlay.
+ * Adaptive 1-or-2 Column A-Z Alphabet Fast-Scroll Scrubber Sidebar and floating HUD letter overlay.
+ *
+ * Automatically switches from 1 column to 2 side-by-side columns whenever the actual measured
+ * vertical height cannot comfortably fit the full letter set (zero 14-letter downsampling).
  */
 @Composable
 internal fun CockpitGearPickerAlphabetScroller(
@@ -68,35 +59,24 @@ internal fun CockpitGearPickerAlphabetScroller(
     val lsColors = LightspeedStyle.colors
     val density = LocalDensity.current
     var sideBarHeight by remember { mutableFloatStateOf(1f) }
+    var sideBarWidth by remember { mutableFloatStateOf(1f) }
     var isDragging by remember { mutableStateOf(false) }
     var showHud by remember { mutableStateOf(false) }
     var hudLetter by remember { mutableStateOf("") }
-    var currentDragY by remember { mutableFloatStateOf(0f) }
+
+    val fullLetters = remember(letterIndices) {
+        val fullLatin = ('A'..'Z').toList()
+        val nonLatinOrdered = letterIndices.keys.filter { it != '#' && it !in 'A'..'Z' }
+        listOf('#') + fullLatin + nonLatinOrdered
+    }
 
     val hasMeasuredHeight = sideBarHeight > 1f
     val availableHeightDp = if (hasMeasuredHeight) with(density) { sideBarHeight.toDp().value } else 500f
-    val isCompactVertical = hasMeasuredHeight && availableHeightDp < 380f
-    val displayLetters = remember(sideBarHeight, letterIndices) {
-        val fullLatin = ('A'..'Z').toList()
-        val nonLatinOrdered = letterIndices.keys.filter { it != '#' && it !in 'A'..'Z' }
-        val maxSlots = (availableHeightDp / 10.5f).toInt().coerceAtLeast(12)
-        if (!isCompactVertical) {
-            if (1 + fullLatin.size + nonLatinOrdered.size <= maxSlots) {
-                listOf('#') + fullLatin + nonLatinOrdered
-            } else {
-                listOf('#') + fullLatin + downsamplePreservingEnds(nonLatinOrdered, (maxSlots - 27).coerceAtLeast(4))
-            }
-        } else {
-            val nonLatinQuota = if (nonLatinOrdered.isEmpty()) 0 else minOf(nonLatinOrdered.size, maxOf(3, maxSlots / 4))
-            val selectedNonLatin = downsamplePreservingEnds(nonLatinOrdered, nonLatinQuota)
-            val latinQuota = (maxSlots - 1 - selectedNonLatin.size).coerceAtLeast(8)
-            val populatedLatin = letterIndices.keys.filter { it in 'A'..'Z' }
-            val sampleLatin = "ADGJMPSVYZ".toList()
-            val mergedLatin = (populatedLatin + sampleLatin).distinct().sorted()
-            val selectedLatin = downsamplePreservingEnds(mergedLatin, latinQuota)
-            listOf('#') + selectedLatin + selectedNonLatin
-        }
-    }
+    // Switch to 2 columns whenever 1 column would squeeze letters below ~12.8dp per slot
+    val useTwoColumns = hasMeasuredHeight && availableHeightDp < (fullLetters.size * 12.8f)
+    val splitIndex = remember(fullLetters) { ceil(fullLetters.size / 2.0).toInt().coerceAtLeast(1) }
+    val leftColLetters = remember(fullLetters, splitIndex) { fullLetters.subList(0, splitIndex) }
+    val rightColLetters = remember(fullLetters, splitIndex) { fullLetters.subList(splitIndex, fullLetters.size) }
 
     fun updateHud(show: Boolean, letter: String) {
         showHud = show
@@ -104,15 +84,21 @@ internal fun CockpitGearPickerAlphabetScroller(
         onHudStateChange?.invoke(show, letter)
     }
 
+    val outerWidthDp = if (useTwoColumns) 42.dp else 28.dp
+    val pillWidthDp = if (useTwoColumns) 36.dp else 20.dp
+
     Box(modifier = modifier) {
         Box(
             modifier = Modifier
                 .fillMaxHeight()
-                .width(32.dp)
-                .padding(start = 6.dp)
+                .width(outerWidthDp)
+                .padding(start = 5.dp)
                 .align(Alignment.CenterEnd)
-                .onGloballyPositioned { sideBarHeight = it.size.height.toFloat().coerceAtLeast(1f) }
-                .pointerInput(flatItemsList, letterIndices, displayLetters) {
+                .onGloballyPositioned {
+                    sideBarHeight = it.size.height.toFloat().coerceAtLeast(1f)
+                    sideBarWidth = it.size.width.toFloat().coerceAtLeast(1f)
+                }
+                .pointerInput(flatItemsList, letterIndices, fullLetters, useTwoColumns) {
                     awaitPointerEventScope {
                         while (true) {
                             val down = awaitFirstDown(requireUnconsumed = false)
@@ -120,18 +106,26 @@ internal fun CockpitGearPickerAlphabetScroller(
                             val initialY = down.position.y
                             updateHud(true, hudLetter)
 
-                            fun calculateInterpolatedIndex(yPos: Float) {
-                                val letterArray = displayLetters
-                                if (flatItemsList.isEmpty() || letterArray.isEmpty()) return
-                                val letterRatio = (yPos / sideBarHeight).coerceIn(0f, 0.999f)
-                                val fractionalIndex = letterRatio * letterArray.size
-                                val letterIndex = fractionalIndex.toInt().coerceIn(0, letterArray.lastIndex)
-                                val fractionWithinLetter = fractionalIndex - letterIndex
+                            fun calculateInterpolatedIndex(xPos: Float, yPos: Float) {
+                                if (flatItemsList.isEmpty() || fullLetters.isEmpty()) return
+                                val activeCol = if (useTwoColumns) {
+                                    if (xPos < sideBarWidth * 0.5f && leftColLetters.isNotEmpty()) leftColLetters
+                                    else if (rightColLetters.isNotEmpty()) rightColLetters
+                                    else leftColLetters
+                                } else {
+                                    fullLetters
+                                }
+                                val colOffset = if (useTwoColumns && activeCol === rightColLetters) splitIndex else 0
+                                val colRatio = (yPos / sideBarHeight).coerceIn(0f, 0.999f)
+                                val fractionalInCol = colRatio * activeCol.size
+                                val colIdx = fractionalInCol.toInt().coerceIn(0, activeCol.lastIndex)
+                                val fractionWithinLetter = fractionalInCol - colIdx
+                                val globalLetterIndex = (colOffset + colIdx).coerceIn(0, fullLetters.lastIndex)
 
                                 var startListIdx = -1
-                                var searchStart = letterIndex
+                                var searchStart = globalLetterIndex
                                 while (searchStart >= 0) {
-                                    val l = letterArray[searchStart]
+                                    val l = fullLetters[searchStart]
                                     if (letterIndices.containsKey(l)) {
                                         startListIdx = letterIndices[l]!!
                                         break
@@ -141,9 +135,9 @@ internal fun CockpitGearPickerAlphabetScroller(
                                 if (startListIdx == -1) startListIdx = 0
 
                                 var endListIdx = -1
-                                var searchEnd = letterIndex + 1
-                                while (searchEnd < letterArray.size) {
-                                    val l = letterArray[searchEnd]
+                                var searchEnd = globalLetterIndex + 1
+                                while (searchEnd < fullLetters.size) {
+                                    val l = fullLetters[searchEnd]
                                     if (letterIndices.containsKey(l)) {
                                         endListIdx = letterIndices[l]!!
                                         break
@@ -160,6 +154,11 @@ internal fun CockpitGearPickerAlphabetScroller(
 
                                 val item = flatItemsList[finalListIdx]
                                 val label = when (item) {
+                                    is PickerRowItem.MyListsHeader -> "My Lists"
+                                    is PickerRowItem.MyListsEmptyRow -> "My Lists"
+                                    is PickerRowItem.MyListSubHeader -> item.list.name
+                                    is PickerRowItem.MyListEmptyItemsRow -> "My Lists"
+                                    is PickerRowItem.MyListItemRow -> item.label
                                     is PickerRowItem.SystemHeader -> "System Actions"
                                     is PickerRowItem.SystemCategoryHeader -> item.title
                                     is PickerRowItem.SystemSubgroupHeader -> item.title
@@ -181,22 +180,24 @@ internal fun CockpitGearPickerAlphabetScroller(
                                 updateHud(true, displayHudText)
                             }
 
-                            // Handle immediate tap
-                            calculateInterpolatedIndex(initialY.coerceIn(0f, sideBarHeight))
+                            calculateInterpolatedIndex(
+                                down.position.x,
+                                initialY.coerceIn(0f, sideBarHeight)
+                            )
 
                             while (true) {
                                 val event = awaitPointerEvent()
                                 val dragChange = event.changes.firstOrNull()
                                 if (dragChange != null && dragChange.pressed) {
                                     val dragY = dragChange.position.y.coerceIn(0f, sideBarHeight)
-                                    if (!hasDragged && kotlin.math.abs(dragY - initialY) > 8f) {
+                                    val dragX = dragChange.position.x
+                                    if (!hasDragged && (kotlin.math.abs(dragY - initialY) > 6f || kotlin.math.abs(dragX - down.position.x) > 6f)) {
                                         hasDragged = true
                                         isDragging = true
                                     }
 
                                     if (hasDragged) {
-                                        currentDragY = dragY
-                                        calculateInterpolatedIndex(dragY)
+                                        calculateInterpolatedIndex(dragX, dragY)
                                     }
                                     dragChange.consume()
                                 } else {
@@ -209,17 +210,18 @@ internal fun CockpitGearPickerAlphabetScroller(
                     }
                 }
         ) {
+            val rowsPerCol = if (useTwoColumns) leftColLetters.size else fullLetters.size
+            val slotDp = if (rowsPerCol > 0) availableHeightDp / rowsPerCol else 14f
             val fontSizeSp = when {
-                isCompactVertical -> 7.5.sp
-                displayLetters.size > 34 -> 7.5.sp
-                displayLetters.size > 29 -> 8.sp
-                else -> 9.sp
+                slotDp < 10.5f -> 7.2.sp
+                slotDp < 12.5f -> 8.0.sp
+                else -> 8.8.sp
             }
             val railShape = RoundedCornerShape(10.dp)
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .width(20.dp)
+                    .width(pillWidthDp)
                     .align(Alignment.Center)
                     .clip(railShape)
                     .background(lsColors.textPrimary.copy(alpha = if (isDragging || showHud) 0.10f else 0.05f))
@@ -228,52 +230,61 @@ internal fun CockpitGearPickerAlphabetScroller(
                         color = if (isDragging || showHud) dynamicPrimary.copy(alpha = 0.45f) else lsColors.borderSubtle,
                         shape = railShape
                     )
-                    .padding(vertical = 4.dp)
+                    .padding(vertical = 3.dp, horizontal = if (useTwoColumns) 2.dp else 0.dp)
             ) {
-                Column(
+                val columns = if (useTwoColumns) listOf(leftColLetters, rightColLetters) else listOf(fullLetters)
+                Row(
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.SpaceEvenly,
-                    horizontalAlignment = Alignment.CenterHorizontally
+                    horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
-                    displayLetters.forEach { letter ->
-                        val hasApps = letterIndices.containsKey(letter)
-                        val isActiveLetter = (isDragging || showHud) && hudLetter == letter.toString()
-                        Box(
+                    columns.forEach { colLetters ->
+                        Column(
                             modifier = Modifier
-                                .weight(1f, fill = false)
-                                .then(
-                                    if (isActiveLetter) {
-                                        Modifier
-                                            .size(16.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(dynamicPrimary)
-                                    } else {
-                                        Modifier
-                                    }
-                                ),
-                            contentAlignment = Alignment.Center
+                                .weight(1f)
+                                .fillMaxHeight(),
+                            verticalArrangement = Arrangement.SpaceEvenly,
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Text(
-                                text = letter.toString(),
-                                fontSize = fontSizeSp,
-                                fontWeight = FontWeight.Bold,
-                                color = when {
-                                    isActiveLetter -> MaterialTheme.colorScheme.onPrimary
-                                    hasApps -> dynamicSecondary
-                                    else -> lsColors.textPrimary.copy(alpha = 0.22f)
-                                },
-                                style = TextStyle(
-                                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                                    lineHeight = fontSizeSp
-                                )
-                            )
+                            colLetters.forEach { letter ->
+                                val hasApps = letter == '#' || letterIndices.containsKey(letter)
+                                val isActiveLetter = (isDragging || showHud) && hudLetter.startsWith(letter.toString(), ignoreCase = true)
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f, fill = false)
+                                        .then(
+                                            if (isActiveLetter) {
+                                                Modifier
+                                                    .size(14.dp)
+                                                    .clip(RoundedCornerShape(7.dp))
+                                                    .background(dynamicPrimary)
+                                            } else {
+                                                Modifier
+                                            }
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = letter.toString(),
+                                        fontSize = fontSizeSp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = when {
+                                            isActiveLetter -> MaterialTheme.colorScheme.onPrimary
+                                            hasApps -> dynamicSecondary
+                                            else -> lsColors.textPrimary.copy(alpha = 0.22f)
+                                        },
+                                        style = TextStyle(
+                                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                            lineHeight = fontSizeSp
+                                        )
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Dragging HUD Letter Overlay (only rendered here if external listener is not consuming it)
         if (onHudStateChange == null && showHud && hudLetter.isNotEmpty()) {
             Box(
                 modifier = Modifier

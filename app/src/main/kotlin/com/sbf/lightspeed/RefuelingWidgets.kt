@@ -39,6 +39,75 @@ import java.util.Locale
 import kotlin.math.abs
 
 /**
+ * Pure mutual-exclusivity helpers for Refueling Bay Smart Stack Memory vs. Pin Default Widget.
+ */
+internal fun toggleRefuelingStackMemoryState(
+    currentMemoryEnabled: Boolean,
+    currentPinnedWidgetId: Int
+): Pair<Boolean, Int> {
+    val nextMemory = !currentMemoryEnabled
+    val nextPinned = if (nextMemory) -1 else currentPinnedWidgetId
+    return nextMemory to nextPinned
+}
+
+internal fun toggleRefuelingStackPinState(
+    currentMemoryEnabled: Boolean,
+    currentPinnedWidgetId: Int,
+    activeWidgetId: Int
+): Pair<Boolean, Int> {
+    if (activeWidgetId <= 0) return currentMemoryEnabled to currentPinnedWidgetId
+    return if (currentPinnedWidgetId == activeWidgetId) {
+        currentMemoryEnabled to -1
+    } else {
+        // Pinning a default widget automatically turns off Memory.
+        false to activeWidgetId
+    }
+}
+
+/**
+ * Resolves the initial logical Smart Stack widget index when opening Refueling Bay.
+ * Priority: valid pinned widget -> saved memory page (when Memory is enabled) -> 0.
+ */
+internal fun resolveInitialStackPageIndex(
+    widgetIds: List<Int>,
+    isMemoryEnabled: Boolean,
+    lastSavedPage: Int,
+    pinnedWidgetId: Int
+): Int {
+    if (widgetIds.isEmpty()) return 0
+    if (pinnedWidgetId > 0) {
+        val pinnedIndex = widgetIds.indexOf(pinnedWidgetId)
+        if (pinnedIndex >= 0) return pinnedIndex
+    }
+    if (isMemoryEnabled) {
+        return lastSavedPage.coerceIn(0, widgetIds.size - 1)
+    }
+    return 0
+}
+
+internal fun resolveLogicalStackIndex(virtualPage: Int, widgetCount: Int): Int {
+    if (widgetCount <= 0) return 0
+    return ((virtualPage % widgetCount) + widgetCount) % widgetCount
+}
+
+/**
+ * Computes the target pager index so the viewport stays locked onto the moved widget when
+ * reordering left/right inside Smart Stack Edit Mode (both finite and endless-cycle modes).
+ */
+internal fun resolveReorderedStackTargetPage(
+    currentVirtualPage: Int,
+    logicalIndex: Int,
+    targetLogicalIndex: Int,
+    widgetCount: Int,
+    virtualPageCount: Int
+): Int {
+    if (widgetCount <= 0 || virtualPageCount <= 0) return 0
+    val clampedTargetLogical = targetLogicalIndex.coerceIn(0, widgetCount - 1)
+    val delta = clampedTargetLogical - logicalIndex
+    return (currentVirtualPage + delta).coerceIn(0, virtualPageCount - 1)
+}
+
+/**
  * Multi-widget host for Refueling Bay and Home Stack Overlay.
  * Aligns Edit Mode wireframes, compact top-right controls, confirmation delete dialog,
  * floating Live Tune panel, and 10-column 2D skyline masonry with Category Cruise.
@@ -58,7 +127,12 @@ fun MultiWidgetContainer(
     onReconfigureWidget: ((Int) -> Unit)? = null,
     reorderVersion: Int = 0,
     onDockedTuneChange: ((DockedWidgetTuneData?) -> Unit)? = null,
-    externalTuneDismissSignal: Int = 0
+    externalTuneDismissSignal: Int = 0,
+    isStackMemoryEnabled: Boolean? = null,
+    isStackLoopEnabled: Boolean = false,
+    pinnedStackWidgetId: Int = -1,
+    onActiveStackWidgetChange: ((Int?) -> Unit)? = null,
+    onDeleteDialogOpenChange: ((Boolean) -> Unit)? = null
 ) {
     val lsColors = LightspeedStyle.colors
     val deckTheme = LocalDeckTheme.current
@@ -130,183 +204,251 @@ fun MultiWidgetContainer(
         }
     }
 
+    LaunchedEffect(pendingDeleteWidgetId) {
+        onDeleteDialogOpenChange?.invoke(pendingDeleteWidgetId != null)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onDeleteDialogOpenChange?.invoke(false) }
+    }
+
     val isGridMode = widgetLayoutMode != "smart_stack"
 
     if (!isGridMode) {
-        val pagerState = rememberPagerState(pageCount = { widgetIds.size })
-        val coroutineScope = rememberCoroutineScope()
-        val rememberPage = prefs.getBoolean(LightspeedPreferences.KEY_REFUELING_STACK_REMEMBER_PAGE, false)
-        var prevWidgetCount by remember { mutableIntStateOf(-1) }
-
-        LaunchedEffect(rememberPage) {
-            if (widgetIds.isNotEmpty() && prevWidgetCount == -1) {
-                val target = if (rememberPage) {
-                    prefs.getInt(LightspeedPreferences.KEY_REFUELING_STACK_LAST_PAGE, 0)
-                        .coerceIn(0, widgetIds.size - 1)
-                } else {
-                    0
-                }
-                pagerState.scrollToPage(target)
-                prevWidgetCount = widgetIds.size
-            }
-        }
-
-        LaunchedEffect(widgetIds.size) {
-            val oldCount = prevWidgetCount
-            prevWidgetCount = widgetIds.size
-            if (oldCount in 1 until widgetIds.size) {
-                pagerState.animateScrollToPage(widgetIds.size - 1)
-            } else if (pagerState.currentPage >= widgetIds.size && widgetIds.isNotEmpty()) {
-                pagerState.scrollToPage(widgetIds.size - 1)
-            }
-        }
-
-        LaunchedEffect(pagerState.currentPage) {
-            if (rememberPage) {
-                prefs.edit().putInt(LightspeedPreferences.KEY_REFUELING_STACK_LAST_PAGE, pagerState.currentPage).apply()
-            }
-        }
-
-        val activeWidgetId = widgetIds.getOrNull(pagerState.currentPage)
-        val activeSpec = activeWidgetId?.let { specsById[it] }
-        val activeCorner = if (activeSpec != null && activeSpec.cornerRadiusDp >= 0) {
-            activeSpec.cornerRadiusDp.dp
+        val rememberPage = isStackMemoryEnabled
+            ?: prefs.getBoolean(LightspeedPreferences.KEY_REFUELING_STACK_REMEMBER_PAGE, false)
+        val virtualLoopEnabled = isStackLoopEnabled && widgetIds.size > 1
+        val virtualPageCount = if (virtualLoopEnabled) widgetIds.size * 1000 else widgetIds.size
+        val loopBaseOffset = if (virtualLoopEnabled) {
+            val mid = virtualPageCount / 2
+            mid - (mid % widgetIds.size)
         } else {
-            outerCornerDp
+            0
         }
-        val activeShape = RoundedCornerShape(activeCorner)
-        val activeOpacity = (activeSpec?.opacity ?: RefuelingGridConstants.OPACITY_MAX) / 100f
-
-        Box(modifier = Modifier.fillMaxSize().clip(activeShape)) {
-            // Glass surface layer modulated independently so widget clarity holds across translucency levels.
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .graphicsLayer { alpha = activeOpacity }
-                    .clip(activeShape)
-                    .deckGlassSurface(
-                        snapshot = deckTheme,
-                        isBlurAvailable = false,
-                        isCard = true,
-                        withNoise = false,
-                        shapeOverride = activeShape
-                    )
+        var currentLogicalPage by remember {
+            mutableIntStateOf(
+                resolveInitialStackPageIndex(
+                    widgetIds = widgetIds,
+                    isMemoryEnabled = rememberPage,
+                    lastSavedPage = prefs.getInt(LightspeedPreferences.KEY_REFUELING_STACK_LAST_PAGE, 0),
+                    pinnedWidgetId = pinnedStackWidgetId
+                )
             )
+        }
+        var prevWidgetCount by remember { mutableIntStateOf(widgetIds.size) }
 
-            HorizontalPager(
-                state = pagerState,
-                key = { page -> widgetIds.getOrNull(page) ?: page },
-                modifier = Modifier.fillMaxSize()
-            ) { pageIndex ->
-                val widgetId = widgetIds.getOrNull(pageIndex)
-                val spec = widgetId?.let {
-                    specsById[it] ?: RefuelingGridConstants.defaultSpec(it, isLandscape)
-                }
-                if (widgetId != null && spec != null && appWidgetHost != null && appWidgetManager != null) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                val pageOffset = (pagerState.currentPage - pageIndex) + pagerState.currentPageOffsetFraction
-                                transformOrigin = TransformOrigin(if (pageOffset > 0) 0f else 1f, 0.5f)
-                                rotationY = pageOffset * 90f
-                                alpha = 1f - abs(pageOffset).coerceIn(0f, 0.5f)
-                            }
-                    ) {
-                        AppWidgetContainerView(
-                            activity = activity,
-                            widgetId = widgetId,
-                            appWidgetHost = appWidgetHost,
-                            appWidgetManager = appWidgetManager,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(
-                                    start = spec.padLeftDp.dp,
-                                    top = spec.padTopDp.dp,
-                                    end = spec.padRightDp.dp,
-                                    bottom = spec.padBottomDp.dp
-                                ),
-                            isEditMode = isEditMode,
-                            isStackMode = true,
-                            onSwipeDelta = { deltaX ->
-                                try {
-                                    pagerState.dispatchRawDelta(-deltaX)
-                                } catch (e: Exception) {
-                                    logSwallowed("RefuelingWidgets", "MultiWidgetContainer:dispatchRawDelta", e)
-                                }
-                            },
-                            onSwipeEnd = { totalDx, xVel ->
-                                val pageCount = widgetIds.size
-                                val currentPage = pagerState.currentPage
-                                val threshold = 70f
-                                val targetPage = when {
-                                    xVel < -800f || totalDx < -threshold -> (currentPage + 1).coerceAtMost(pageCount - 1)
-                                    xVel > 800f || totalDx > threshold -> (currentPage - 1).coerceAtLeast(0)
-                                    else -> currentPage
-                                }
-                                coroutineScope.launch {
-                                    pagerState.animateScrollToPage(targetPage)
-                                }
-                            }
-                        )
+        key(virtualLoopEnabled, widgetIds.size) {
+            val safeInitialLogical = currentLogicalPage.coerceIn(0, (widgetIds.size - 1).coerceAtLeast(0))
+            val initialVirtualPage = if (virtualLoopEnabled) loopBaseOffset + safeInitialLogical else safeInitialLogical
+            val pagerState = rememberPagerState(
+                initialPage = initialVirtualPage,
+                pageCount = { virtualPageCount }
+            )
+            val coroutineScope = rememberCoroutineScope()
 
-                        if (isEditMode) {
-                            val hasConfig = remember(widgetId) {
-                                appWidgetManager.getAppWidgetInfo(widgetId)?.configure != null
-                            }
-                            RefuelingEditSlotBadge(
-                                text = String.format(Locale.US, "%02d · %s", pageIndex + 1, lsString(R.string.ref_bay_mode_stack)),
-                                accent = opticalColors.readableTintColor,
-                                modifier = Modifier
-                                    .align(Alignment.TopStart)
-                                    .padding(8.dp)
-                            )
-                            TacticalWidgetEditControls(
-                                canMoveBack = pageIndex > 0,
-                                canMoveForward = pageIndex < widgetIds.size - 1,
-                                onMoveBack = { onReorderWidget(pageIndex, pageIndex - 1) },
-                                onMoveForward = { onReorderWidget(pageIndex, pageIndex + 1) },
-                                onRemove = { pendingDeleteWidgetId = widgetId },
-                                onConfigure = if (hasConfig) {
-                                    { onReconfigureWidget?.invoke(widgetId) }
-                                } else null,
-                                onTune = { tuningWidgetId = widgetId },
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(8.dp)
-                            )
-                        }
-                    }
+            LaunchedEffect(widgetIds.size) {
+                val oldCount = prevWidgetCount
+                prevWidgetCount = widgetIds.size
+                if (oldCount in 1 until widgetIds.size) {
+                    val lastLogical = widgetIds.size - 1
+                    currentLogicalPage = lastLogical
+                    val targetVirtual = if (virtualLoopEnabled) loopBaseOffset + lastLogical else lastLogical
+                    pagerState.animateScrollToPage(targetVirtual)
                 }
             }
 
-            if (isEditMode) {
+            val activeLogicalIndex = resolveLogicalStackIndex(pagerState.currentPage, widgetIds.size)
+            val activeWidgetId = widgetIds.getOrNull(activeLogicalIndex)
+
+            LaunchedEffect(activeLogicalIndex, activeWidgetId, rememberPage) {
+                currentLogicalPage = activeLogicalIndex
+                onActiveStackWidgetChange?.invoke(activeWidgetId)
+                if (rememberPage) {
+                    prefs.edit().putInt(LightspeedPreferences.KEY_REFUELING_STACK_LAST_PAGE, activeLogicalIndex).apply()
+                }
+            }
+
+            val activeSpec = activeWidgetId?.let { specsById[it] }
+            val activeCorner = if (activeSpec != null && activeSpec.cornerRadiusDp >= 0) {
+                activeSpec.cornerRadiusDp.dp
+            } else {
+                outerCornerDp
+            }
+            val activeShape = RoundedCornerShape(activeCorner)
+            val activeOpacity = (activeSpec?.opacity ?: RefuelingGridConstants.OPACITY_MAX) / 100f
+
+            Box(modifier = Modifier.fillMaxSize().clip(activeShape)) {
+                // Glass surface layer modulated independently so widget clarity holds across translucency levels.
                 Box(
                     modifier = Modifier
                         .matchParentSize()
-                        .border(1.5.dp, opticalColors.readableTintColor.copy(alpha = 0.78f), activeShape)
+                        .graphicsLayer { alpha = activeOpacity }
+                        .clip(activeShape)
+                        .deckGlassSurface(
+                            snapshot = deckTheme,
+                            isBlurAvailable = false,
+                            isCard = true,
+                            withNoise = false,
+                            shapeOverride = activeShape
+                        )
                 )
-            }
 
-            if (widgetIds.size > 1) {
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    repeat(widgetIds.size) { index ->
-                        val isActive = pagerState.currentPage == index
+                HorizontalPager(
+                    state = pagerState,
+                    key = { page ->
+                        if (virtualLoopEnabled) page
+                        else widgetIds.getOrNull(page) ?: page
+                    },
+                    modifier = Modifier.fillMaxSize()
+                ) { virtualPageIndex ->
+                    val logicalIndex = resolveLogicalStackIndex(virtualPageIndex, widgetIds.size)
+                    val widgetId = widgetIds.getOrNull(logicalIndex)
+                    val spec = widgetId?.let {
+                        specsById[it] ?: RefuelingGridConstants.defaultSpec(it, isLandscape)
+                    }
+                    if (widgetId != null && spec != null && appWidgetHost != null && appWidgetManager != null) {
                         Box(
                             modifier = Modifier
-                                .size(if (isActive) 14.dp else 5.dp, 5.dp)
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(
-                                    if (isActive) opticalColors.readableTintColor
-                                    else lsColors.textPrimary.copy(alpha = 0.35f)
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    val pageOffset = (pagerState.currentPage - virtualPageIndex) + pagerState.currentPageOffsetFraction
+                                    transformOrigin = TransformOrigin(if (pageOffset > 0) 0f else 1f, 0.5f)
+                                    rotationY = pageOffset * 90f
+                                    alpha = 1f - abs(pageOffset).coerceIn(0f, 0.5f)
+                                }
+                        ) {
+                            AppWidgetContainerView(
+                                activity = activity,
+                                widgetId = widgetId,
+                                appWidgetHost = appWidgetHost,
+                                appWidgetManager = appWidgetManager,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(
+                                        start = spec.padLeftDp.dp,
+                                        top = spec.padTopDp.dp,
+                                        end = spec.padRightDp.dp,
+                                        bottom = spec.padBottomDp.dp
+                                    ),
+                                isEditMode = isEditMode,
+                                isStackMode = true,
+                                isActivePage = (pagerState.currentPage == virtualPageIndex),
+                                onSwipeDelta = { deltaX ->
+                                    try {
+                                        pagerState.dispatchRawDelta(-deltaX)
+                                    } catch (e: Exception) {
+                                        logSwallowed("RefuelingWidgets", "MultiWidgetContainer:dispatchRawDelta", e)
+                                    }
+                                },
+                                onSwipeEnd = { totalDx, xVel ->
+                                    val currentPage = pagerState.currentPage
+                                    val threshold = 70f
+                                    val targetPage = when {
+                                        xVel < -800f || totalDx < -threshold -> (currentPage + 1).coerceAtMost(virtualPageCount - 1)
+                                        xVel > 800f || totalDx > threshold -> (currentPage - 1).coerceAtLeast(0)
+                                        else -> currentPage
+                                    }
+                                    coroutineScope.launch {
+                                        pagerState.animateScrollToPage(targetPage)
+                                    }
+                                }
+                            )
+
+                            if (isEditMode) {
+                                val hasConfig = remember(widgetId) {
+                                    appWidgetManager.getAppWidgetInfo(widgetId)?.configure != null
+                                }
+                                RefuelingEditSlotBadge(
+                                    text = String.format(Locale.US, "%02d · %s", logicalIndex + 1, lsString(R.string.ref_bay_mode_stack)),
+                                    accent = opticalColors.readableTintColor,
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .padding(8.dp)
                                 )
-                        )
+                                TacticalWidgetEditControls(
+                                    canMoveBack = logicalIndex > 0,
+                                    canMoveForward = logicalIndex < widgetIds.size - 1,
+                                    onMoveBack = {
+                                        if (logicalIndex > 0) {
+                                            val targetLogical = logicalIndex - 1
+                                            val targetVirtual = resolveReorderedStackTargetPage(
+                                                currentVirtualPage = pagerState.currentPage,
+                                                logicalIndex = logicalIndex,
+                                                targetLogicalIndex = targetLogical,
+                                                widgetCount = widgetIds.size,
+                                                virtualPageCount = virtualPageCount
+                                            )
+                                            currentLogicalPage = targetLogical
+                                            com.sbf.lightspeed.system.LightspeedHapticEngine.tick(activity)
+                                            onReorderWidget(logicalIndex, targetLogical)
+                                            coroutineScope.launch {
+                                                pagerState.scrollToPage(targetVirtual)
+                                            }
+                                        }
+                                    },
+                                    onMoveForward = {
+                                        if (logicalIndex < widgetIds.size - 1) {
+                                            val targetLogical = logicalIndex + 1
+                                            val targetVirtual = resolveReorderedStackTargetPage(
+                                                currentVirtualPage = pagerState.currentPage,
+                                                logicalIndex = logicalIndex,
+                                                targetLogicalIndex = targetLogical,
+                                                widgetCount = widgetIds.size,
+                                                virtualPageCount = virtualPageCount
+                                            )
+                                            currentLogicalPage = targetLogical
+                                            com.sbf.lightspeed.system.LightspeedHapticEngine.tick(activity)
+                                            onReorderWidget(logicalIndex, targetLogical)
+                                            coroutineScope.launch {
+                                                pagerState.scrollToPage(targetVirtual)
+                                            }
+                                        }
+                                    },
+                                    onRemove = { pendingDeleteWidgetId = widgetId },
+                                    onConfigure = if (hasConfig) {
+                                        { onReconfigureWidget?.invoke(widgetId) }
+                                    } else null,
+                                    onTune = { tuningWidgetId = widgetId },
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(8.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (isEditMode) {
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .border(1.5.dp, opticalColors.readableTintColor.copy(alpha = 0.78f), activeShape)
+                    )
+                }
+
+                if (widgetIds.size > 1) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        repeat(widgetIds.size) { index ->
+                            val isActive = activeLogicalIndex == index
+                            val isPinnedDot = pinnedStackWidgetId > 0 && widgetIds.getOrNull(index) == pinnedStackWidgetId
+                            Box(
+                                modifier = Modifier
+                                    .size(if (isActive) 14.dp else if (isPinnedDot) 7.dp else 5.dp, if (isPinnedDot && !isActive) 7.dp else 5.dp)
+                                    .clip(RoundedCornerShape(3.5.dp))
+                                    .background(
+                                        when {
+                                            isActive -> opticalColors.readableTintColor
+                                            isPinnedDot -> lsColors.accentGold.copy(alpha = 0.85f)
+                                            else -> lsColors.textPrimary.copy(alpha = 0.35f)
+                                        }
+                                    )
+                            )
+                        }
                     }
                 }
             }

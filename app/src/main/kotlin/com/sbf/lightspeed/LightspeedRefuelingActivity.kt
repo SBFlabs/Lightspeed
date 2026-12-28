@@ -17,12 +17,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.sbf.lightspeed.system.LightspeedLocaleEngine
 import com.sbf.lightspeed.system.LightspeedPreferences
 import com.sbf.lightspeed.system.defaultPrefs
+import com.sbf.lightspeed.system.logSwallowed
 import com.sbf.lightspeed.system.lsString
 
 /**
@@ -43,14 +45,6 @@ class LightspeedRefuelingActivity : ComponentActivity(),
         @Volatile
         var isActive: Boolean = false
             private set
-
-        /**
-         * True while the panel was blanked via Shizuku `cmd display power-off 0`. In that state
-         * PowerManager still believes the device is interactive, so the first power-button press
-         * performs a real goToSleep (ACTION_SCREEN_OFF) instead of waking the panel.
-         */
-        @Volatile
-        var shizukuPanelOff: Boolean = false
 
         @Volatile
         var isChargingSessionDismissed: Boolean = false
@@ -88,13 +82,56 @@ class LightspeedRefuelingActivity : ComponentActivity(),
             }
         } else if (requestCode == REQUEST_RECONFIG_WIDGET) {
             isWaitingForResult = false
+            val reconfigId = data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+                ?: AppWidgetManager.INVALID_APPWIDGET_ID
+            if (reconfigId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                RefuelingWidgetHostViewCache.evictWidget(appWidgetHost, reconfigId)
+            }
             reorderTriggerState.intValue++
         }
     }
 
     private var appWidgetHost: AppWidgetHost? = null
     private var appWidgetManager: AppWidgetManager? = null
+    private var isWidgetHostListening: Boolean = false
     private var pendingWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
+
+    private fun startWidgetHostListening() {
+        val host = appWidgetHost ?: return
+        if (isWidgetHostListening) return
+        try {
+            host.startListening()
+            isWidgetHostListening = true
+        } catch (e: Exception) {
+            logSwallowed("LightspeedRefuelingActivity", "startWidgetHostListening", e)
+        }
+    }
+
+    private fun stopWidgetHostListening() {
+        val host = appWidgetHost ?: return
+        if (!isWidgetHostListening) return
+        isWidgetHostListening = false
+        try {
+            host.stopListening()
+        } catch (e: Exception) {
+            logSwallowed("LightspeedRefuelingActivity", "stopWidgetHostListening", e)
+        }
+    }
+
+    private fun cleanupPendingWidgetId() {
+        val id = pendingWidgetId
+        val wasRestore = isRestoringPendingWidget
+        pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+        pendingProvider = null
+        isRestoringPendingWidget = false
+        if (!wasRestore && id != AppWidgetManager.INVALID_APPWIDGET_ID && !widgetIdsState.contains(id)) {
+            try {
+                appWidgetHost?.deleteAppWidgetId(id)
+            } catch (e: Exception) {
+                logSwallowed("LightspeedRefuelingActivity", "cleanupPendingWidgetId", e)
+            }
+        }
+    }
 
     private val widgetIdsState = mutableStateListOf<Int>()
     private var reorderTriggerState = mutableIntStateOf(0)
@@ -105,32 +142,53 @@ class LightspeedRefuelingActivity : ComponentActivity(),
     override fun onUserInteraction() {
         super.onUserInteraction()
         interactionTimestampState.longValue = System.currentTimeMillis()
+        RefuelingPowerLogic.noteUserActivity()
     }
 
     private var isWaitingForResult: Boolean = false
     private var pendingProvider: AppWidgetProviderInfo? = null
     private var isRestoringPendingWidget: Boolean = false
-    @Volatile internal var isCustomSleepScreenOffTriggered: Boolean = false
     @Volatile internal var isExplicitlyDismissedByUser: Boolean = false
+    private var powerDisconnectReceiverRegistered: Boolean = false
 
-    fun enforceKeepScreenOn() {
-        if (!isCustomSleepScreenOffTriggered) {
-            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            window.decorView.keepScreenOn = true
+    private val powerDisconnectReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(ctx: Context?, intent: Intent?) {
+            if (intent?.action != Intent.ACTION_POWER_DISCONNECTED) return
+            val bat = try {
+                registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            } catch (_: Exception) {
+                null
+            }
+            val plugged = bat?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) ?: 0
+            // Ignore OEM charge-cap pauses (e.g. Samsung 80% protection) where cable stays plugged != 0
+            if (plugged != 0) return
+            val stayOpen = defaultPrefs().getBoolean(
+                LightspeedPreferences.KEY_REFUELING_STAY_OPEN_ON_UNPLUG,
+                false
+            )
+            if (!stayOpen && !isFinishing) {
+                val insetsController = WindowCompat.getInsetsController(window, window.decorView)
+                insetsController.show(WindowInsetsCompat.Type.systemBars())
+                val lp = window.attributes
+                lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                window.attributes = lp
+                LightspeedAccessibilityService.instance?.hideBaySleepBlackout()
+                finish()
+            }
         }
     }
 
-    fun clearKeepScreenOnForCustomSleep() {
-        isCustomSleepScreenOffTriggered = true
-        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        window.decorView.keepScreenOn = false
+    fun enforceKeepScreenOn() {
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window.decorView.keepScreenOn = true
     }
 
     private fun isDeviceCurrentlyPluggedIn(): Boolean {
         return try {
             val intent = registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
             val plugged = intent?.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) ?: 0
-            plugged != 0
+            val status = intent?.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1) ?: -1
+            RefuelingPowerLogic.isPluggedOrCharging(plugged, status)
         } catch (_: Exception) {
             false
         }
@@ -159,13 +217,16 @@ class LightspeedRefuelingActivity : ComponentActivity(),
             val widgetId = result.data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
                 ?: AppWidgetManager.INVALID_APPWIDGET_ID
             if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                if (pendingWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID && pendingWidgetId != widgetId) {
+                    cleanupPendingWidgetId()
+                }
+                pendingWidgetId = widgetId
                 configureOrBindWidget(widgetId)
+            } else {
+                cleanupPendingWidgetId()
             }
         } else {
-            if (pendingWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
-                appWidgetHost?.deleteAppWidgetId(pendingWidgetId)
-                pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
-            }
+            cleanupPendingWidgetId()
         }
     }
 
@@ -178,15 +239,21 @@ class LightspeedRefuelingActivity : ComponentActivity(),
             com.sbf.lightspeed.system.LightspeedHostedWidgetBackupHelper.clearPendingRestore(this, widgetId)
             saveNewWidgetId(widgetId)
         } else {
-            if (!wasRestore && widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            if (!wasRestore && widgetId != AppWidgetManager.INVALID_APPWIDGET_ID && !widgetIdsState.contains(widgetId)) {
                 appWidgetHost?.deleteAppWidgetId(widgetId)
             }
             pendingWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+            pendingProvider = null
         }
     }
 
-    private val widgetReconfigLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { _ ->
+    private val widgetReconfigLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         isWaitingForResult = false
+        val reconfigId = result.data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+            ?: AppWidgetManager.INVALID_APPWIDGET_ID
+        if (reconfigId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            RefuelingWidgetHostViewCache.evictWidget(appWidgetHost, reconfigId)
+        }
         reorderTriggerState.intValue++
     }
 
@@ -195,7 +262,6 @@ class LightspeedRefuelingActivity : ComponentActivity(),
         LightspeedLocaleEngine.init(this)
         isActive = true
         isChargingSessionDismissed = false
-        isCustomSleepScreenOffTriggered = false
         isExplicitlyDismissedByUser = false
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -230,7 +296,21 @@ class LightspeedRefuelingActivity : ComponentActivity(),
 
         appWidgetHost = AppWidgetHost(applicationContext, APPWIDGET_HOST_ID)
         appWidgetManager = AppWidgetManager.getInstance(applicationContext)
-        appWidgetHost?.startListening()
+        startWidgetHostListening()
+
+        if (!powerDisconnectReceiverRegistered) {
+            try {
+                ContextCompat.registerReceiver(
+                    this,
+                    powerDisconnectReceiver,
+                    android.content.IntentFilter(Intent.ACTION_POWER_DISCONNECTED),
+                    ContextCompat.RECEIVER_NOT_EXPORTED
+                )
+                powerDisconnectReceiverRegistered = true
+            } catch (e: Exception) {
+                logSwallowed("LightspeedRefuelingActivity", "registerPowerDisconnectReceiver", e)
+            }
+        }
 
         // Load configured widget layout mode & independent profile memory
         val initialMode = defaultPrefs().getString(LightspeedPreferences.KEY_REFUELING_WIDGET_LAYOUT, "smart_stack") ?: "smart_stack"
@@ -275,6 +355,7 @@ class LightspeedRefuelingActivity : ComponentActivity(),
     private fun bindProvider(provider: AppWidgetProviderInfo) {
         val host = appWidgetHost ?: return
         val manager = appWidgetManager ?: return
+        cleanupPendingWidgetId()
         val widgetId = host.allocateAppWidgetId()
         pendingWidgetId = widgetId
         pendingProvider = provider
@@ -321,7 +402,13 @@ class LightspeedRefuelingActivity : ComponentActivity(),
                 putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
                 putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, provider.provider)
             }
-            widgetBindLauncher.launch(bindIntent)
+            try {
+                widgetBindLauncher.launch(bindIntent)
+            } catch (e: Exception) {
+                logSwallowed("LightspeedRefuelingActivity", "proceedWithBindingOrConfig", e)
+                isWaitingForResult = false
+                cleanupPendingWidgetId()
+            }
         }
     }
 
@@ -386,6 +473,7 @@ class LightspeedRefuelingActivity : ComponentActivity(),
 
     private fun pickAppWidget() {
         val host = appWidgetHost ?: return
+        cleanupPendingWidgetId()
         val newWidgetId = host.allocateAppWidgetId()
         pendingWidgetId = newWidgetId
 
@@ -393,7 +481,13 @@ class LightspeedRefuelingActivity : ComponentActivity(),
         val pickIntent = Intent(AppWidgetManager.ACTION_APPWIDGET_PICK).apply {
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, newWidgetId)
         }
-        widgetPickLauncher.launch(pickIntent)
+        try {
+            widgetPickLauncher.launch(pickIntent)
+        } catch (e: Exception) {
+            logSwallowed("LightspeedRefuelingActivity", "pickAppWidget", e)
+            isWaitingForResult = false
+            cleanupPendingWidgetId()
+        }
     }
 
     private fun configureOrBindWidget(widgetId: Int) {
@@ -499,6 +593,7 @@ class LightspeedRefuelingActivity : ComponentActivity(),
 
     private fun removeWidgetId(widgetId: Int) {
         if (widgetIdsState.contains(widgetId)) {
+            RefuelingWidgetHostViewCache.evictWidget(appWidgetHost, widgetId)
             appWidgetHost?.deleteAppWidgetId(widgetId)
             widgetIdsState.remove(widgetId)
             if (widgetLayoutModeState.value == "adaptive_grid") {
@@ -552,9 +647,8 @@ class LightspeedRefuelingActivity : ComponentActivity(),
     override fun onStart() {
         super.onStart()
         isActive = true
-        isCustomSleepScreenOffTriggered = false
         enforceKeepScreenOn()
-        appWidgetHost?.startListening()
+        startWidgetHostListening()
         LightspeedAccessibilityService.instance?.updateOverlaysVisibility()
     }
 
@@ -562,15 +656,14 @@ class LightspeedRefuelingActivity : ComponentActivity(),
         super.onResume()
         isActive = true
         isWaitingForResult = false
-        isCustomSleepScreenOffTriggered = false
         enforceKeepScreenOn()
-        appWidgetHost?.startListening()
+        startWidgetHostListening()
         LightspeedAccessibilityService.instance?.updateOverlaysVisibility()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && !isCustomSleepScreenOffTriggered) {
+        if (hasFocus) {
             enforceKeepScreenOn()
         }
     }
@@ -578,20 +671,16 @@ class LightspeedRefuelingActivity : ComponentActivity(),
     override fun onStop() {
         super.onStop()
         val pm = getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
-        val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
         val isInteractive = pm?.isInteractive == true
-        val isKeyguardOrPocketOcclusion = !isInteractive || km?.isKeyguardLocked == true ||
-            LightspeedAccessibilityService.lastAppPackage == "com.android.systemui"
-        val sleepAction = defaultPrefs().getString(LightspeedPreferences.KEY_REFUELING_SLEEP_ACTION, "oled_black") ?: "oled_black"
 
-        // If still plugged in and not explicitly dismissed by the user, do not let system 2-minute
-        // screen timeout or Infinix Pocket Mode / Keyguard occlusion kill Refueling Bay unless
-        // the user's custom sleep action is explicitly "screen_off" and triggered.
-        if (!isChangingConfigurations && !isWaitingForResult && !isExplicitlyDismissedByUser && isDeviceCurrentlyPluggedIn()) {
-            if (!isCustomSleepScreenOffTriggered && (sleepAction != "screen_off" || isKeyguardOrPocketOcclusion)) {
-                enforceKeepScreenOn()
-                return
-            }
+        // Always balance AppWidgetHost listening when stopped; onStart/onResume re-enables it if resumed.
+        stopWidgetHostListening()
+
+        // If still plugged in and not explicitly dismissed/finishing, do not let system 2-minute
+        // screen timeout or OEM Pocket Mode / Keyguard occlusion kill Refueling Bay.
+        if (!isFinishing && !isChangingConfigurations && !isWaitingForResult && !isExplicitlyDismissedByUser && isDeviceCurrentlyPluggedIn()) {
+            enforceKeepScreenOn()
+            return
         }
 
         isActive = false
@@ -600,12 +689,11 @@ class LightspeedRefuelingActivity : ComponentActivity(),
         val lp = window.attributes
         lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         window.attributes = lp
-        appWidgetHost?.stopListening()
         LightspeedAccessibilityService.instance?.hideBaySleepBlackout()
         LightspeedAccessibilityService.instance?.updateOverlaysVisibility()
         if (!isChangingConfigurations && !isWaitingForResult) {
             val dismissBehavior = defaultPrefs().getString(LightspeedPreferences.KEY_REFUELING_DISMISS_BEHAVIOR, "session") ?: "session"
-            val isScreenOffStop = (dismissBehavior == "screen_off" || isCustomSleepScreenOffTriggered) && !isInteractive
+            val isScreenOffStop = dismissBehavior == "screen_off" && !isInteractive
             if (!isScreenOffStop) {
                 isChargingSessionDismissed = true
             }
@@ -615,6 +703,20 @@ class LightspeedRefuelingActivity : ComponentActivity(),
 
     override fun onDestroy() {
         super.onDestroy()
+        if (powerDisconnectReceiverRegistered) {
+            powerDisconnectReceiverRegistered = false
+            try {
+                unregisterReceiver(powerDisconnectReceiver)
+            } catch (e: Exception) {
+                logSwallowed("LightspeedRefuelingActivity", "unregisterPowerDisconnectReceiver", e)
+            }
+        }
+        stopWidgetHostListening()
+        if (!isChangingConfigurations) {
+            cleanupPendingWidgetId()
+            RefuelingWidgetHostViewCache.clearHost(appWidgetHost)
+        }
+        appWidgetHost = null
         LightspeedAccessibilityService.instance?.hideBaySleepBlackout()
         if (!isChangingConfigurations && !isWaitingForResult) {
             val dismissBehavior = defaultPrefs().getString(LightspeedPreferences.KEY_REFUELING_DISMISS_BEHAVIOR, "session") ?: "session"

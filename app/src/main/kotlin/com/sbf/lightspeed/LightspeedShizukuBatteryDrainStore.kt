@@ -21,6 +21,7 @@ internal object LightspeedShizukuBatteryDrainStore {
 
     private const val FILE_NAME = "shizuku_battery_drain_v1.json"
     private const val MAX_DAYS = 7
+    private const val FULL_3D_MS = (3L * 24L - 4L) * 3_600_000L
     private const val FULL_7D_MS = (7L * 24L - 4L) * 3_600_000L
 
     private data class DailyDrainBucket(
@@ -197,6 +198,7 @@ internal object LightspeedShizukuBatteryDrainStore {
         }
         val key = when (span) {
             "today" -> "today"
+            "3d" -> "3d"
             "7d" -> "7d"
             else -> "last_charge"
         }
@@ -220,9 +222,13 @@ internal object LightspeedShizukuBatteryDrainStore {
     }
 
     fun isSpanPartial(context: Context, span: String): Boolean {
-        if (span != "7d") return false
+        val targetMs = when (span) {
+            "3d" -> FULL_3D_MS
+            "7d" -> FULL_7D_MS
+            else -> return false
+        }
         val avail = getAvailableSpanMs(context)
-        return avail > 0L && avail < FULL_7D_MS
+        return avail > 0L && avail < targetMs
     }
 
     private fun rebuildCachesLocked(context: Context) {
@@ -231,13 +237,35 @@ internal object LightspeedShizukuBatteryDrainStore {
             .let { if (it > 0) it.toFloat() else 5000f }
         val lastChargeList = buildSortedEntries(pm, lastRawPkgMah, lastRawTotalMah)
 
-        val todayKey = formatDayKey(System.currentTimeMillis())
+        val nowMs = System.currentTimeMillis()
+        val todayKey = formatDayKey(nowMs)
         val todayBucket = dailyBuckets[todayKey]
         val todayList = if (todayBucket != null) {
             buildSortedEntries(pm, todayBucket.pkgMah, todayBucket.totalMah)
         } else {
             emptyList()
         }
+
+        val threeDayKeys = hashSetOf(
+            todayKey,
+            formatDayKey(nowMs - 24L * 3_600_000L),
+            formatDayKey(nowMs - 2L * 24L * 3_600_000L)
+        )
+        val threeDayPkgs = HashMap<String, Float>()
+        var threeDayTotal = 0f
+        for ((dayKey, bucket) in dailyBuckets) {
+            if (dayKey !in threeDayKeys) continue
+            threeDayTotal += bucket.totalMah
+            for ((pkg, mah) in bucket.pkgMah) {
+                threeDayPkgs[pkg] = (threeDayPkgs[pkg] ?: 0f) + mah
+            }
+        }
+        val threeDayList = buildSortedEntries(
+            pm = pm,
+            pkgMahMap = threeDayPkgs,
+            totalDrainMah = threeDayTotal,
+            capacityDenomMah = fullCapMah
+        )
 
         val combinedPkgs = HashMap<String, Float>()
         var combinedTotal = 0f
@@ -258,6 +286,7 @@ internal object LightspeedShizukuBatteryDrainStore {
             bySpan = mapOf(
                 "last_charge" to lastChargeList,
                 "today" to todayList,
+                "3d" to threeDayList,
                 "7d" to sevenDayList
             ),
             firstSampleMs = firstSampleMs,

@@ -163,6 +163,7 @@ fun PerimeterServicesDeckDialog(
         val activeSnapshot = LocalDeckTheme.current
         val dialogWindow = LocalDeckDialogWindow.current ?: (LocalView.current.parent as? DialogWindowProvider)?.window
         LaunchedEffect(
+            useOwnWindow,
             dialogWindow,
             useBoundedNativeDialog,
             cardWPx,
@@ -171,6 +172,7 @@ fun PerimeterServicesDeckDialog(
             cornerPx,
             activeSnapshot.dimAmount
         ) {
+            if (!useOwnWindow) return@LaunchedEffect
             val win = dialogWindow ?: return@LaunchedEffect
             BackdropBlurModeManager.applyBoundedDeckDialogWindow(
                 window = win,

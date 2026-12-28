@@ -39,13 +39,13 @@ private fun getPinnedMenuHeaderHeightDp(): Float = 66f
 
 internal fun LightspeedCruiseOverlay.getPinnedAppMenuBounds(): RectF {
     val dp = resources.displayMetrics.density
-    val menuW = (238f * dp).coerceAtMost(width.toFloat() - 24f * dp)
+    val margin = 12f * dp
+    val screenW = width.toFloat().coerceAtLeast(margin * 2f + 1f)
+    val screenH = height.toFloat().coerceAtLeast(margin * 2f + 1f)
+    val menuW = (238f * dp).coerceAtMost(screenW - margin * 2f).coerceAtLeast(1f)
     val rowH = 42f * dp
     val headerH = getPinnedMenuHeaderHeightDp() * dp
-    val menuH = headerH + (rowH * 7f)
-    val margin = 12f * dp
-    val screenW = width.toFloat()
-    val screenH = height.toFloat()
+    val menuH = (headerH + (rowH * 7f)).coerceAtMost(screenH - margin * 2f).coerceAtLeast(1f)
 
     var left = pinnedMenuX + 16f * dp
     if (left + menuW > screenW - margin) {
@@ -61,12 +61,12 @@ internal fun LightspeedCruiseOverlay.getPinnedAppMenuBounds(): RectF {
 
 internal fun LightspeedCruiseOverlay.getPinnedAppMenuCategoryBounds(): RectF {
     val dp = resources.displayMetrics.density
-    val catRowH = 40f * dp
-    val menuH = catRowH * 7f
     val margin = 12f * dp
-    val screenW = width.toFloat()
-    val screenH = height.toFloat()
-    val menuW = (280f * dp).coerceAtMost(screenW - margin * 2f)
+    val screenW = width.toFloat().coerceAtLeast(margin * 2f + 1f)
+    val screenH = height.toFloat().coerceAtLeast(margin * 2f + 1f)
+    val catRowH = 40f * dp
+    val menuH = (catRowH * 7f).coerceAtMost(screenH - margin * 2f).coerceAtLeast(1f)
+    val menuW = (280f * dp).coerceAtMost(screenW - margin * 2f).coerceAtLeast(1f)
 
     var left = pinnedMenuX + 16f * dp
     if (left + menuW > screenW - margin) {

@@ -43,9 +43,8 @@ class MainActivity : ComponentActivity() {
     private val notifPermissionLauncher = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
     ) { _ ->
-        val activeService = LightspeedAccessibilityService.instance
-        if (activeService != null && !delegatedToOverlayHost) {
-            delegateToOverlayHost(activeService, intent)
+        if (!delegatedToOverlayHost) {
+            delegateToCentralCommand(intent)
         }
     }
 
@@ -59,14 +58,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun delegateToOverlayHost(service: LightspeedAccessibilityService, launchIntent: Intent?) {
+    private fun delegateToCentralCommand(launchIntent: Intent?) {
         delegatedToOverlayHost = true
         val appCtx = applicationContext
         com.sbf.lightspeed.system.LightspeedShortcutManager.purgeCorruptedIcons(appCtx)
         CoroutineScope(Dispatchers.Default).launch {
             LightspeedToggleActivity.updateDynamicShortcuts(appCtx)
         }
-        CentralCommandOverlayHost.show(service, launchIntent)
+        CentralCommandActivity.launch(this, launchIntent)
         super.finish()
         overrideZeroTransition()
     }
@@ -163,8 +162,8 @@ class MainActivity : ComponentActivity() {
         val needsNotifPerm = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         val activeService = LightspeedAccessibilityService.instance
-        if (activeService != null && !needsNotifPerm) {
-            delegateToOverlayHost(activeService, intent)
+        if (activeService == null || !needsNotifPerm) {
+            delegateToCentralCommand(intent)
             return
         }
 
@@ -212,10 +211,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        val activeService = LightspeedAccessibilityService.instance
-        if (activeService != null) {
-            delegateToOverlayHost(activeService, intent)
-        }
+        delegateToCentralCommand(intent)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

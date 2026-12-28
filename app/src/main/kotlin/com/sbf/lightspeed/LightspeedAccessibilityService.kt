@@ -96,6 +96,7 @@ class LightspeedAccessibilityService : AccessibilityService() {
             java.util.concurrent.Executors.newSingleThreadExecutor().execute {
                 com.sbf.lightspeed.system.LightspeedWifiBandEngine.reapplyIfLocked(applicationContext)
             }
+            com.sbf.lightspeed.system.LightspeedThreeFingerEngine.syncState(applicationContext)
             LightspeedCruiseOverlay.instance?.postInvalidate()
         } catch (_: Exception) {}
     }
@@ -103,9 +104,27 @@ class LightspeedAccessibilityService : AccessibilityService() {
     // Refueling Bay Sleep Blackout Overlay
     internal var baySleepBlackoutView: View? = null
     internal var baySleepBlackoutParams: WindowManager.LayoutParams? = null
+    internal var baySleepTouchToWake: Boolean = false
+    internal var baySleepWakeCallback: (() -> Unit)? = null
     internal var lastBaySleepHeartbeat: Long = 0L
     internal var baySleepSwapView: View? = null
     internal var baySleepSwapAt: Long = 0L
+
+    internal fun createBaySleepBlackoutView(touchToWake: Boolean): View =
+        View(this).apply {
+            setBackgroundColor(android.graphics.Color.BLACK)
+            if (touchToWake) {
+                setOnTouchListener { _, event ->
+                    if (event.actionMasked == android.view.MotionEvent.ACTION_UP) {
+                        val cb = baySleepWakeCallback
+                        hideBaySleepBlackout()
+                        cb?.invoke()
+                    }
+                    true
+                }
+            }
+        }
+
     internal val baySleepRaiseRunnable = object : Runnable {
         override fun run() {
             try {
@@ -122,7 +141,7 @@ class LightspeedAccessibilityService : AccessibilityService() {
                     } else if (now - baySleepSwapAt >= 30_000L) {
                         val oldParams = baySleepBlackoutParams
                         if (oldParams != null) {
-                            val newView = View(this@LightspeedAccessibilityService).apply { setBackgroundColor(android.graphics.Color.BLACK) }
+                            val newView = createBaySleepBlackoutView(baySleepTouchToWake)
                             val newParams = WindowManager.LayoutParams().apply { copyFrom(oldParams) }
                             try {
                                 windowManager?.addView(newView, newParams)
@@ -160,6 +179,32 @@ class LightspeedAccessibilityService : AccessibilityService() {
     internal var systemStateReceiver: BroadcastReceiver? = null
     internal var rotationContentObserver: ContentObserver? = null
     internal var notificationAccessObserver: ContentObserver? = null
+    internal var lastObservedTelemetryDlActive: Boolean = false
+    internal var lastObservedTelemetryMediaActive: Boolean = false
+    internal var lastObservedTelemetryMediaPlaying: Boolean = false
+    private val coalescedTelemetryVisRunnable = Runnable {
+        val pm = getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+        if (pm?.isInteractive != false) {
+            updateOverlaysVisibility()
+        }
+    }
+    internal val overlayTelemetryVisibilityListener: () -> Unit = {
+        val hasDl = LightspeedNotificationListener.getPrimaryDownload() != null
+        val media = LightspeedNotificationListener.activeMediaTelemetry
+        val hasMedia = com.sbf.lightspeed.system.HorizonMediaTelemetryEngine.currentAnchor != null ||
+            (media != null && (media.isPlaying || !media.packageName.isNullOrBlank() || media.title.isNotBlank()))
+        val isPlaying = media?.isPlaying == true
+        if (hasDl != lastObservedTelemetryDlActive ||
+            hasMedia != lastObservedTelemetryMediaActive ||
+            isPlaying != lastObservedTelemetryMediaPlaying
+        ) {
+            lastObservedTelemetryDlActive = hasDl
+            lastObservedTelemetryMediaActive = hasMedia
+            lastObservedTelemetryMediaPlaying = isPlaying
+            handler.removeCallbacks(coalescedTelemetryVisRunnable)
+            handler.post(coalescedTelemetryVisRunnable)
+        }
+    }
 
     internal val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) {}
@@ -173,13 +218,16 @@ class LightspeedAccessibilityService : AccessibilityService() {
         if (key != null && (key.startsWith("pref_statusbar_") || key.startsWith("pref_horizon_rail_") || key.startsWith("pref_rail_") || key.startsWith("pref_sub_") || key.startsWith("pref_section_statusbar") || key.startsWith("pref_macro_action_STATUSBAR"))) {
             updateStatusBarOverlayFromPrefs(prefs)
             updateSensorTouchOverlayFromPrefs(prefs)
+            updateOverlaysVisibility()
             statusBarOverlayView?.postInvalidate()
         }
         if (key != null && (key.startsWith("pref_bottom_statusbar_") || key.startsWith("pref_macro_action_BOTTOM_STATUSBAR"))) {
             updateBottomSensorTouchOverlayFromPrefs(prefs)
+            bottomSensorTouchOverlayView?.syncDrawability()
             bottomSensorTouchOverlayView?.postInvalidate()
         }
-        if (key != null && key.startsWith("pref_notch_")) {
+        if (key != null && (key.startsWith("pref_notch_") || key == LightspeedPreferences.KEY_ORBITAL_CAPSULE_ENABLED || key == LightspeedPreferences.KEY_CAPSULE_WIDGET_ID)) {
+            updateOverlaysVisibility()
             notchOverlayView?.postInvalidate()
         }
         if (key != null && key.startsWith("pref_telemetry_")) {
@@ -195,6 +243,12 @@ class LightspeedAccessibilityService : AccessibilityService() {
         if (key == LightspeedPreferences.KEY_SIDEBAR_LEFT_PREVIEW ||
             key == LightspeedPreferences.KEY_SIDEBAR_RIGHT_PREVIEW) {
             updateOverlaysVisibility()
+            if (key == LightspeedPreferences.KEY_SIDEBAR_LEFT_PREVIEW) {
+                leftWingOverlayView?.postInvalidate()
+            } else {
+                overlayView?.updateRenderCache()
+                overlayView?.postInvalidate()
+            }
         }
         if (key == LightspeedPreferences.KEY_MASTER_FLIGHT_ARMED ||
             key == LightspeedPreferences.KEY_DEFLECTOR_LEFT_ENABLED ||
@@ -202,6 +256,10 @@ class LightspeedAccessibilityService : AccessibilityService() {
             updateOverlaysVisibility()
             LightspeedFlightNotificationManager.update(this)
             LightspeedAccessibilityFlagCoordinator.syncFlags(this)
+            com.sbf.lightspeed.system.LightspeedThreeFingerEngine.syncState(this)
+        }
+        if (key == LightspeedPreferences.KEY_THREE_FINGER_GESTURES_ENABLED) {
+            com.sbf.lightspeed.system.LightspeedThreeFingerEngine.syncState(this)
         }
         if (key != null && (key == LightspeedPreferences.KEY_VOL_GESTURES_ENABLED ||
             key == LightspeedPreferences.KEY_CUSTOM_VOLUME_HUD_ENABLED ||
@@ -234,6 +292,7 @@ class LightspeedAccessibilityService : AccessibilityService() {
         super.onConfigurationChanged(newConfig)
         handleDisplayOrientationChange()
         resyncOverlayMetrics()
+        com.sbf.lightspeed.settings.CentralCommandOverlayHost.onConfigurationChanged()
         com.sbf.lightspeed.system.bot.LightspeedBotTrackpadOverlay.reload(this)
         com.sbf.lightspeed.system.display.LightspeedTelemetryHudOverlay.onConfigurationChanged(this)
     }
@@ -267,6 +326,7 @@ class LightspeedAccessibilityService : AccessibilityService() {
         statusBarOverlayView?.postInvalidate()
         LightspeedBackTapEngine.reloadPreferences()
         LightspeedKeyEngine.startShizukuPowerMonitor(this)
+        LightspeedThreeFingerEngine.syncState(this)
         PowerLongPressTakeover.sync(this)
         if (!LightspeedKeyEngine.isPowerEnabled(this))
             LightspeedPowerKeyEngine.resetPowerState()
@@ -280,41 +340,46 @@ class LightspeedAccessibilityService : AccessibilityService() {
     }
 
     fun reopenCockpitHangar(setIndex: Int = -1) {
-        overlayView?.post {
-            overlayView?.openHangarDirectly(setIndex)
+        handler.post {
+            val view = ensureCruiseOverlayAttached() ?: return@post
+            view.openHangarDirectly(setIndex)
         }
     }
 
     fun reopenCategoryCruise(categoryId: String) {
-        overlayView?.post {
-            overlayView?.openCategoryCruisePinned(categoryId)
+        handler.post {
+            val view = ensureCruiseOverlayAttached() ?: return@post
+            view.openCategoryCruisePinned(categoryId)
         }
     }
 
     fun startCruiseFromLeft(rawX: Float, rawY: Float, pointerId: Int = MotionEvent.INVALID_POINTER_ID) {
-        overlayView?.isDispatchingFromLeftFlankView = true
+        val view = ensureCruiseOverlayAttached() ?: return
+        view.isDispatchingFromLeftFlankView = true
         try {
-            overlayView?.startCruiseFromFlank(isLeft = true, startRawX = rawX, startRawY = rawY, pointerId = pointerId)
+            view.startCruiseFromFlank(isLeft = true, startRawX = rawX, startRawY = rawY, pointerId = pointerId)
         } finally {
-            overlayView?.isDispatchingFromLeftFlankView = false
+            view.isDispatchingFromLeftFlankView = false
         }
     }
 
     fun forwardTouchEventToCruise(isLeft: Boolean, event: MotionEvent): Boolean {
+        val view = ensureCruiseOverlayAttached() ?: return false
         if (isLeft) {
-            overlayView?.isDispatchingFromLeftFlankView = true
+            view.isDispatchingFromLeftFlankView = true
             try {
-                return overlayView?.handleFlankTouchEvent(isLeft = isLeft, event = event) ?: false
+                return view.handleFlankTouchEvent(isLeft = isLeft, event = event)
             } finally {
-                overlayView?.isDispatchingFromLeftFlankView = false
+                view.isDispatchingFromLeftFlankView = false
             }
         }
-        return overlayView?.handleFlankTouchEvent(isLeft = isLeft, event = event) ?: false
+        return view.handleFlankTouchEvent(isLeft = isLeft, event = event)
     }
 
     fun openCockpitFromLeft() {
-        overlayView?.post {
-            overlayView?.openHangarFromFlank(isLeftFlank = true)
+        handler.post {
+            val view = ensureCruiseOverlayAttached() ?: return@post
+            view.openHangarFromFlank(isLeftFlank = true)
         }
     }
 
@@ -352,7 +417,18 @@ class LightspeedAccessibilityService : AccessibilityService() {
     internal var pendingWidgetLaunchDismissUntilMs: Long = 0L
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+        val type = event?.eventType ?: return
+        if (type == AccessibilityEvent.TYPE_VIEW_CLICKED ||
+            type == AccessibilityEvent.TYPE_VIEW_LONG_CLICKED ||
+            type == AccessibilityEvent.TYPE_VIEW_SCROLLED ||
+            type == AccessibilityEvent.TYPE_TOUCH_INTERACTION_START ||
+            type == AccessibilityEvent.TYPE_TOUCH_INTERACTION_END ||
+            type == AccessibilityEvent.TYPE_GESTURE_DETECTION_START
+        ) {
+            RefuelingPowerLogic.noteUserActivity()
+        }
+        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            RefuelingPowerLogic.noteUserActivity()
             LightspeedForegroundTracker.handleWindowStateChanged(this, event)
             val now = android.os.SystemClock.uptimeMillis()
             if (now <= pendingWidgetLaunchDismissUntilMs) {
@@ -419,6 +495,7 @@ class LightspeedAccessibilityService : AccessibilityService() {
             val prefs = defaultPrefs()
             prefs.unregisterOnSharedPreferenceChangeListener(prefChangeListener)
             LightspeedKeyEngine.stopShizukuPowerMonitor()
+            LightspeedThreeFingerEngine.stopMonitor()
             PowerLongPressTakeover.release(this)
             LightspeedWatchdogEngine.stopSentinel()
             LightspeedWatchdogEngine.unregisterFastTriggers(this)

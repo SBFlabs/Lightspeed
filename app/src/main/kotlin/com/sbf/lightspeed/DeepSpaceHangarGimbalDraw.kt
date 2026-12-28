@@ -66,7 +66,8 @@ internal fun DeepSpaceRenderer.drawHangarGimbalAssembly(
     val r0 = getAppsForActiveGear(activeGearSetIndexLocal, 0)
     val r1 = getAppsForActiveGear(activeGearSetIndexLocal, 1)
     val activeAppsList = if (activeHangarRing == 0) r0 else r1
-    val sizeRaw = (38f * d).toInt()
+    val userIconScale = com.sbf.lightspeed.system.CockpitGimbalConfigCache.getIconSizeScale(context)
+    val sizeRaw = (38f * d * userIconScale).toInt()
 
     drawSpaceshipGimbalRing(canvas, cx, cyGimbal, radOuter, 26f * d, 16, 7.5f * d, gearRingRotations[0], (activeHangarRing == 0), m3Primary, gearShape, r0.size.coerceAtLeast(6))
     drawSpaceshipGimbalRing(canvas, cx, cyGimbal, radInner, 20f * d, 10, 5.5f * d, gearRingRotations[1], (activeHangarRing == 1), m3Primary, gearShape, r1.size.coerceAtLeast(6))

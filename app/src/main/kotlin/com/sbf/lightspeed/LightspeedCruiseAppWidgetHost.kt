@@ -23,6 +23,29 @@ const val CRUISE_HUD_HOST_ID = 2050
 
 private val widgetReportedSizes = mutableMapOf<Int, Pair<Int, Int>>()
 
+internal class CruiseWidgetHostSyncState {
+    var isHostListening: Boolean = false
+    val providerInfoCache = HashMap<Int, AppWidgetProviderInfo>()
+    var lastDrawCatId: String? = null
+    var lastDrawLayer: CruiseLayer? = null
+    var lastDrawEditMode: Boolean = false
+    var lastDrawStickyPinned: Boolean = false
+    var lastDrawWidth: Int = -1
+    var lastDrawHeight: Int = -1
+    var lastDrawItemSignature: Int = 0
+    var lastDrawScrollPx: Int = Int.MIN_VALUE
+
+    fun markDirty() {
+        lastDrawCatId = null
+        lastDrawScrollPx = Int.MIN_VALUE
+    }
+
+    fun reset() {
+        providerInfoCache.clear()
+        markDirty()
+    }
+}
+
 internal class CruiseWidgetContext(
     base: Context,
     private val onPendingActivityLaunch: () -> Unit,
@@ -110,15 +133,27 @@ internal fun LightspeedCruiseOverlay.initAppWidgetHost() {
     try {
         if (cruiseAppWidgetHost == null) {
             cruiseAppWidgetHost = AppWidgetHost(context.applicationContext, CRUISE_HUD_HOST_ID)
-            cruiseAppWidgetHost?.startListening()
+            widgetHostSyncState.isHostListening = false
         }
     } catch (_: Exception) {}
 }
 
-/** Re-registers the host with AppWidgetService; call whenever the overlay becomes visible. */
+/** Re-registers the host with AppWidgetService once per active overlay session (zero per-frame Binder IPC). */
 internal fun LightspeedCruiseOverlay.ensureAppWidgetHostListening() {
     initAppWidgetHost()
-    try { cruiseAppWidgetHost?.startListening() } catch (_: Exception) {}
+    if (!widgetHostSyncState.isHostListening) {
+        try {
+            cruiseAppWidgetHost?.startListening()
+            widgetHostSyncState.isHostListening = true
+        } catch (_: Exception) {}
+    }
+}
+
+internal fun LightspeedCruiseOverlay.stopAppWidgetHostListening() {
+    if (widgetHostSyncState.isHostListening) {
+        try { cruiseAppWidgetHost?.stopListening() } catch (_: Exception) {}
+        widgetHostSyncState.isHostListening = false
+    }
 }
 
 /**
@@ -157,8 +192,9 @@ internal fun LightspeedCruiseOverlay.destroyAppWidgetHost() {
         }
         cruiseAppWidgetHostViews.clear()
         widgetReportedSizes.clear()
+        widgetHostSyncState.reset()
 
-        cruiseAppWidgetHost?.stopListening()
+        stopAppWidgetHostListening()
         cruiseAppWidgetHost = null
     } catch (_: Exception) {}
 }
@@ -173,6 +209,7 @@ internal fun LightspeedCruiseOverlay.isAppWidgetReadyAndVisible(widgetId: Int): 
 
 internal fun LightspeedCruiseOverlay.scheduleDebouncedWidgetAttach(delayMs: Long = 160L) {
     widgetSettlePending = true
+    widgetHostSyncState.markDirty()
     lastWidgetCategorySwitchMs = android.os.SystemClock.uptimeMillis()
     cruiseAppWidgetHostView?.visibility = View.GONE
     cruiseAppWidgetHostView2?.visibility = View.GONE
@@ -186,13 +223,137 @@ internal fun LightspeedCruiseOverlay.scheduleDebouncedWidgetAttach(delayMs: Long
     uiHandler.postDelayed(widgetSettleRunnable, delayMs)
 }
 
+internal fun LightspeedCruiseOverlay.computeActiveWidgetItemsSignature(): Int {
+    var sig = activeCategoryHudItems.size
+    for (item in activeCategoryHudItems) {
+        if (item.type != LightspeedCruiseHudPods.MODE_ANDROID_WIDGET) continue
+        sig = 31 * sig + item.widgetId
+        sig = 31 * sig + item.bounds.left.toInt()
+        sig = 31 * sig + item.bounds.top.toInt()
+        sig = 31 * sig + item.bounds.width().toInt()
+        sig = 31 * sig + item.bounds.height().toInt()
+        sig = 31 * sig + item.opacity
+        sig = 31 * sig + item.cornerRadiusDp
+    }
+    return sig
+}
+
+private fun LightspeedCruiseOverlay.resolveHudViewportVerticalLimits(dp: Float): Pair<Float, Float> {
+    val isFarSplit = isFarHalfSplitMode()
+    val hudTopLimit = getSafeHudTopOffset() + if (isHudEditMode) 36f * dp else 0f
+    val rawHudBottomLimit = if (isFarSplit || isHudEditMode) {
+        height.toFloat() * 0.94f
+    } else if (hudMaxScroll > 0f) {
+        getTopHudStripBounds().bottom + 2f * dp
+    } else {
+        getTopHudStripBounds().bottom + 10f * dp
+    }
+    val hudBottomLimit = if (shouldShowCategoryCruiseRotatingTip()) {
+        minOf(rawHudBottomLimit, getCategoryCruiseTipReserveTopY() - 4f * dp)
+    } else {
+        rawHudBottomLimit
+    }
+    return hudTopLimit to hudBottomLimit
+}
+
+private fun LightspeedCruiseOverlay.recordWidgetDrawSyncSignature(catId: String) {
+    widgetHostSyncState.lastDrawCatId = catId
+    widgetHostSyncState.lastDrawLayer = currentLayer
+    widgetHostSyncState.lastDrawEditMode = isHudEditMode
+    widgetHostSyncState.lastDrawStickyPinned = isStickyPinned
+    widgetHostSyncState.lastDrawWidth = width
+    widgetHostSyncState.lastDrawHeight = height
+    widgetHostSyncState.lastDrawItemSignature = computeActiveWidgetItemsSignature()
+    widgetHostSyncState.lastDrawScrollPx = kotlin.math.round(hudScrollOffset).toInt()
+}
+
+/**
+ * Zero-IPC, zero-allocation fast path for HUD vertical scrolling: updates only `translationY`,
+ * clip window, and viewport visibility on already-bound widget containers. Falls back once to
+ * [updateCategoryAppWidgetView] only if an off-screen culled widget enters the viewport uncreated.
+ */
+internal fun LightspeedCruiseOverlay.syncCategoryAppWidgetScroll() {
+    if (widgetSettlePending && !isHudEditMode) return
+    val catId = cachedCategories.getOrNull(activeCatIndex)?.id ?: return
+    val dp = resources.displayMetrics.density
+    val (hudTopLimit, hudBottomLimit) = resolveHudViewportVerticalLimits(dp)
+
+    var hasAnyWidget = false
+    for (item in activeCategoryHudItems) {
+        if (item.type != LightspeedCruiseHudPods.MODE_ANDROID_WIDGET || item.widgetId <= 0) continue
+        hasAnyWidget = true
+        val widgetId = item.widgetId
+        val bounds = item.bounds
+        if (bounds.width() <= 10f || bounds.height() <= 10f) continue
+
+        val padL = item.padLeftDp * dp
+        val padT = item.padTopDp * dp
+        val padR = item.padRightDp * dp
+        val padB = item.padBottomDp * dp
+        val baseT = (bounds.top + padT).toInt()
+        val targetW = (bounds.width() - padL - padR).toInt().coerceAtLeast(10)
+        val targetH = (bounds.height() - padT - padB).toInt().coerceAtLeast(10)
+        val scrolledT = baseT - hudScrollOffset
+
+        val container = cruiseAppWidgetHostContainers[widgetId]
+        val hostView = cruiseAppWidgetHostViews[widgetId]
+
+        if ((scrolledT + targetH) <= hudTopLimit || scrolledT >= hudBottomLimit) {
+            if (container != null && container.visibility != View.GONE) container.visibility = View.GONE
+            if (hostView != null && hostView.visibility != View.GONE) hostView.visibility = View.GONE
+            continue
+        }
+
+        if (container == null || hostView == null) {
+            updateCategoryAppWidgetView()
+            return
+        }
+
+        val targetTransY = -hudScrollOffset
+        if (kotlin.math.abs(container.translationY - targetTransY) > 0.05f) {
+            container.translationY = targetTransY
+        }
+        val clipTop = maxOf(0, (hudTopLimit - scrolledT).toInt())
+        val clipBottom = minOf(targetH, (hudBottomLimit - scrolledT).toInt())
+        container.applyVerticalClipWindow(clipTop, clipBottom, targetW, targetH)
+        if (container.visibility != View.VISIBLE) container.visibility = View.VISIBLE
+        if (hostView.visibility != View.VISIBLE) hostView.visibility = View.VISIBLE
+    }
+    if (hasAnyWidget) {
+        widgetHostSyncState.lastDrawScrollPx = kotlin.math.round(hudScrollOffset).toInt()
+    }
+}
+
+/**
+ * Dirty-checked draw hook replacing unconditional 120Hz [updateCategoryAppWidgetView] inside `onDraw`.
+ */
+internal fun LightspeedCruiseOverlay.syncCategoryAppWidgetsFromDrawIfNeeded(catId: String) {
+    val state = widgetHostSyncState
+    val sig = computeActiveWidgetItemsSignature()
+    val scrollPx = kotlin.math.round(hudScrollOffset).toInt()
+    val structuralMatch = state.lastDrawCatId == catId &&
+        state.lastDrawLayer == currentLayer &&
+        state.lastDrawEditMode == isHudEditMode &&
+        state.lastDrawStickyPinned == isStickyPinned &&
+        state.lastDrawWidth == width &&
+        state.lastDrawHeight == height &&
+        state.lastDrawItemSignature == sig
+
+    if (structuralMatch) {
+        if (state.lastDrawScrollPx == scrollPx) return
+        syncCategoryAppWidgetScroll()
+        return
+    }
+    updateCategoryAppWidgetView()
+}
+
 internal fun LightspeedCruiseOverlay.updateCategoryAppWidgetView() {
     val cat = cachedCategories.getOrNull(activeCatIndex)
     val catId = cat?.id ?: return
 
     val isVisibleLayer = (isHudEditMode || isStickyPinned || currentLayer == CruiseLayer.CATEGORY || currentLayer == CruiseLayer.GRID || currentLayer == CruiseLayer.STICKY_PIN)
 
-    if (!isVisibleLayer || !NightlyFeatures.isCategoryCruiseHudWidgetsEnabled || (widgetSettlePending && !isHudEditMode && !isStickyPinned)) {
+    if (!isVisibleLayer || !NightlyFeatures.isCategoryCruiseHudWidgetsEnabled || (widgetSettlePending && !isHudEditMode)) {
         cruiseAppWidgetHostView?.visibility = View.GONE
         cruiseAppWidgetHostView2?.visibility = View.GONE
         for ((_, view) in cruiseAppWidgetHostViews) {
@@ -234,12 +395,15 @@ internal fun LightspeedCruiseOverlay.updateCategoryAppWidgetView() {
         for ((_, container) in cruiseAppWidgetHostContainers) {
             container.visibility = View.GONE
         }
+        recordWidgetDrawSyncSignature(catId)
         return
     }
 
     ensureAppWidgetHostListening()
     val host = cruiseAppWidgetHost ?: return
     val awm = AppWidgetManager.getInstance(context)
+    val dp = resources.displayMetrics.density
+    val (hudTopLimit, hudBottomLimit) = resolveHudViewportVerticalLimits(dp)
 
     val seenWidgetIds = mutableSetOf<Int>()
     for ((index, item) in activeWidgetItems.withIndex()) {
@@ -254,14 +418,15 @@ internal fun LightspeedCruiseOverlay.updateCategoryAppWidgetView() {
             continue
         }
 
-        val providerInfo: AppWidgetProviderInfo? = try {
-            awm.getAppWidgetInfo(widgetId)
+        val providerInfo: AppWidgetProviderInfo? = widgetHostSyncState.providerInfoCache[widgetId] ?: try {
+            awm.getAppWidgetInfo(widgetId)?.also { widgetHostSyncState.providerInfoCache[widgetId] = it }
         } catch (_: Exception) {
             null
         }
 
         val pendingRestore = com.sbf.lightspeed.system.LightspeedHostedWidgetBackupHelper.getPendingRestore(context, widgetId)
         if (providerInfo == null || pendingRestore != null) {
+            widgetHostSyncState.providerInfoCache.remove(widgetId)
             cruiseAppWidgetHostContainers[widgetId]?.visibility = View.GONE
             cruiseAppWidgetHostViews[widgetId]?.visibility = View.GONE
             continue
@@ -269,7 +434,6 @@ internal fun LightspeedCruiseOverlay.updateCategoryAppWidgetView() {
 
         var container = cruiseAppWidgetHostContainers[widgetId]
         var hostView = cruiseAppWidgetHostViews[widgetId]
-        val dp = resources.displayMetrics.density
         val padL = item.padLeftDp * dp
         val padT = item.padTopDp * dp
         val padR = item.padRightDp * dp
@@ -279,26 +443,11 @@ internal fun LightspeedCruiseOverlay.updateCategoryAppWidgetView() {
         val baseT = (bounds.top + padT).toInt()
         val targetW = (bounds.width() - padL - padR).toInt().coerceAtLeast(10)
         val targetH = (bounds.height() - padT - padB).toInt().coerceAtLeast(10)
-
-        val isFarSplit = isFarHalfSplitMode()
-        val hudTopLimit = getSafeHudTopOffset() + if (isHudEditMode) 36f * dp else 0f
-        val rawHudBottomLimit = if (isFarSplit || isHudEditMode) {
-            height.toFloat() * 0.94f
-        } else if (hudMaxScroll > 0f) {
-            getTopHudStripBounds().bottom + 2f * dp
-        } else {
-            getTopHudStripBounds().bottom + 10f * dp
-        }
-        val hudBottomLimit = if (shouldShowCategoryCruiseRotatingTip()) {
-            minOf(rawHudBottomLimit, getCategoryCruiseTipReserveTopY() - 4f * dp)
-        } else {
-            rawHudBottomLimit
-        }
         val scrolledT = baseT - hudScrollOffset
 
         if ((scrolledT + targetH) <= hudTopLimit || scrolledT >= hudBottomLimit) {
-            container?.visibility = View.GONE
-            hostView?.visibility = View.GONE
+            if (container != null && container.visibility != View.GONE) container.visibility = View.GONE
+            if (hostView != null && hostView.visibility != View.GONE) hostView.visibility = View.GONE
             continue
         }
 
@@ -325,17 +474,7 @@ internal fun LightspeedCruiseOverlay.updateCategoryAppWidgetView() {
 
                     val newContainer = ScrollableAppWidgetContainer(widgetContext, isStackMode = false)
                     newContainer.alpha = itemAlpha
-                    if (cornerRadiusPx > 0f) {
-                        newContainer.outlineProvider = object : android.view.ViewOutlineProvider() {
-                            override fun getOutline(view: View, outline: android.graphics.Outline) {
-                                outline.setRoundRect(0, 0, view.width, view.height, cornerRadiusPx)
-                            }
-                        }
-                        newContainer.clipToOutline = true
-                    } else {
-                        newContainer.outlineProvider = null
-                        newContainer.clipToOutline = false
-                    }
+                    newContainer.applyRoundedCornerOutline(cornerRadiusPx)
 
                     val hostLp = FrameLayout.LayoutParams(
                         FrameLayout.LayoutParams.MATCH_PARENT,
@@ -366,18 +505,10 @@ internal fun LightspeedCruiseOverlay.updateCategoryAppWidgetView() {
                 }
             } catch (_: Exception) {}
         } else {
-            container.alpha = itemAlpha
-            if (cornerRadiusPx > 0f) {
-                container.outlineProvider = object : android.view.ViewOutlineProvider() {
-                    override fun getOutline(view: View, outline: android.graphics.Outline) {
-                        outline.setRoundRect(0, 0, view.width, view.height, cornerRadiusPx)
-                    }
-                }
-                container.clipToOutline = true
-            } else {
-                container.outlineProvider = null
-                container.clipToOutline = false
+            if (kotlin.math.abs(container.alpha - itemAlpha) > 0.005f) {
+                container.alpha = itemAlpha
             }
+            container.applyRoundedCornerOutline(cornerRadiusPx)
 
             val lp = container.layoutParams as? FrameLayout.LayoutParams
             if (lp != null && (lp.width != targetW || lp.height != targetH ||
@@ -393,23 +524,23 @@ internal fun LightspeedCruiseOverlay.updateCategoryAppWidgetView() {
                 if (lastReported == null || lastReported.first != wDp || lastReported.second != hDp) {
                     widgetReportedSizes[widgetId] = Pair(wDp, hDp)
                     try {
-                        hostView?.updateAppWidgetSize(null, wDp, hDp, wDp, hDp)
+                        hostView.updateAppWidgetSize(null, wDp, hDp, wDp, hDp)
                     } catch (_: Exception) {}
                 }
             }
         }
 
-        container?.translationY = -hudScrollOffset
+        val targetTransY = -hudScrollOffset
+        if (container != null && kotlin.math.abs(container.translationY - targetTransY) > 0.05f) {
+            container.translationY = targetTransY
+        }
 
         val clipTop = maxOf(0, (hudTopLimit - scrolledT).toInt())
         val clipBottom = minOf(targetH, (hudBottomLimit - scrolledT).toInt())
-        if (clipTop > 0 || clipBottom < targetH) {
-            container?.clipBounds = android.graphics.Rect(0, clipTop, targetW, clipBottom)
-        } else {
-            container?.clipBounds = null
-        }
+        container?.applyVerticalClipWindow(clipTop, clipBottom, targetW, targetH)
 
-        container?.visibility = View.VISIBLE
-        hostView?.visibility = View.VISIBLE
+        if (container != null && container.visibility != View.VISIBLE) container.visibility = View.VISIBLE
+        if (hostView != null && hostView.visibility != View.VISIBLE) hostView.visibility = View.VISIBLE
     }
+    recordWidgetDrawSyncSignature(catId)
 }

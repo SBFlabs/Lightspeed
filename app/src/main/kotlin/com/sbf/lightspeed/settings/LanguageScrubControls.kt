@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -77,20 +78,43 @@ fun LanguageBadge(
     val scheme = MaterialTheme.colorScheme
     val tone = language?.tone ?: BadgeTone.NEUTRAL
     val accent = when (tone) {
-        BadgeTone.NEUTRAL -> lsColors.textPrimary
+        BadgeTone.BLUE -> LightspeedTokens.StatusBlue
         BadgeTone.GREEN -> LightspeedTokens.StatusOk
+        BadgeTone.ORANGE -> LightspeedTokens.StatusCautionAmber
+        BadgeTone.RED -> LightspeedTokens.StatusCrimson
+        BadgeTone.GOLD -> LightspeedTokens.StatusGold
+        BadgeTone.NEUTRAL -> lsColors.textPrimary
     }
+    val hasLanguageTone = language != null && tone != BadgeTone.NEUTRAL
+    val shape = RoundedCornerShape(8.dp)
     val container = when {
+        hasLanguageTone && selected && onPrimaryRow -> Color.Black.copy(alpha = 0.34f)
+        hasLanguageTone && selected -> accent
+        hasLanguageTone -> accent.copy(alpha = 0.16f)
         selected && onPrimaryRow -> scheme.onPrimary.copy(alpha = 0.22f)
         selected -> scheme.primary
         else -> accent.copy(alpha = 0.14f)
     }
-    val content = if (selected) scheme.onPrimary else accent.copy(alpha = 0.9f)
+    val borderColor = when {
+        hasLanguageTone && selected && onPrimaryRow -> accent.copy(alpha = 0.90f)
+        hasLanguageTone && !selected -> accent.copy(alpha = 0.38f)
+        else -> Color.Transparent
+    }
+    val content = when {
+        hasLanguageTone && selected && onPrimaryRow -> accent
+        hasLanguageTone && selected -> if (accent.luminance() > 0.45f) Color.Black else Color.White
+        hasLanguageTone -> accent
+        selected -> scheme.onPrimary
+        else -> accent.copy(alpha = 0.9f)
+    }
     Box(
         modifier = modifier
             .size(width = 34.dp, height = 25.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(container),
+            .clip(shape)
+            .background(container)
+            .then(
+                if (borderColor.alpha > 0f) Modifier.border(0.9.dp, borderColor, shape) else Modifier
+            ),
         contentAlignment = Alignment.Center
     ) {
         if (language == null) {

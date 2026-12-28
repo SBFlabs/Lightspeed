@@ -19,12 +19,14 @@ object ActionTokenResolver {
         null, ""                                               -> "none"
         "action_enter_gearset_nav", "ACTION_ENTER_GEARSET_NAV" -> "system:gearset_nav"
         "ACTION_PREVIOUS_APP", "previous_app"                  -> "system:previous_app"
+        "ACTION_NEXT_APP", "next_app", "system:next_app"       -> "system:next_app"
         "ACTION_SPLIT_SCREEN", "split_screen"                  -> "system:split_screen"
         "popup_window", "system:popup_window", "system:freeform" -> "system:freeform"
         "ACTION_FLASHLIGHT", "flashlight", "system:torch"      -> "system:flashlight"
         "ACTION_DIRECT_CALL", "direct_call", "action:direct_call" -> "system:direct_call"
         "ACTION_SCREENSHOT", "screenshot"                      -> "system:screenshot"
         "ACTION_LOCK_SCREEN", "lock_screen"                    -> "system:lock_screen"
+        "ACTION_TOUCH_LOCK", "touch_lock", "system:touch_lock" -> "system:touch_lock"
         "ACTION_POWER_MENU", "power_menu"                      -> "system:power_menu"
         "system:battery_whitelist", "system:battery_exemption", "battery_exemption", "ACTION_BATTERY_EXEMPTION" -> "system:battery_exemption"
         "ACTION_CLOSE_APP", "close_app"                        -> "system:close_app"
@@ -70,6 +72,9 @@ object ActionTokenResolver {
             com.sbf.lightspeed.search.SearchHubTarget.canonicalizeToken(raw)
         } else when (raw) {
             "system:shields_down" -> "system:shields_down"
+            "system:temp_action_swap", "action:temp_action_swap", "temp_action_swap" -> "system:temp_action_swap"
+            "system:toggle_trackpad", "action:toggle_trackpad" -> "system:toggle_trackpad"
+            "system:trackpad_settings", "action:trackpad_settings" -> "system:trackpad_settings"
             "action:pass_through_touch", "pass_through_touch", "system:pass_through_touch" -> "system:pass_through_touch"
             "system:native_wifi_settings", "native_wifi_settings" -> "system:native_wifi_settings"
             "system:native_bluetooth_settings", "native_bluetooth_settings" -> "system:native_bluetooth_settings"
@@ -97,6 +102,7 @@ object ActionTokenResolver {
             token == "none" -> lsString(R.string.cc_common_none)
             token == "action_enter_gearset_nav" || token == "system:gearset_nav" -> lsString(R.string.act_gearset_nav)
             token == "system:previous_app" -> lsString(R.string.act_previous_app)
+            token == "system:next_app" -> lsString(R.string.act_next_app)
             token == "system:close_app" || token == "shizuku:close_app" -> lsString(R.string.act_close_app)
             token == "system:recents" -> lsString(R.string.act_recents)
             token == "system:home" -> lsString(R.string.act_home)
@@ -110,6 +116,7 @@ object ActionTokenResolver {
             token == "system:direct_call" -> lsString(R.string.act_direct_call)
             token == "system:screenshot" -> lsString(R.string.act_screenshot)
             token == "system:lock_screen" -> lsString(R.string.act_lock_screen)
+            token == "system:touch_lock" -> lsString(R.string.act_touch_lock)
             token == "system:power_menu" -> lsString(R.string.act_power_menu)
             token == "system:notifications" -> lsString(R.string.act_notifications)
             token == "system:quick_settings" -> lsString(R.string.act_quick_settings)
@@ -181,6 +188,9 @@ object ActionTokenResolver {
             token == "system:vista_deck" || token == "system:display_dock" || token == "action:vista_deck" -> LightspeedLanguageEngine.resolve(LightspeedVocabulary.Key.VISTA_DECK)
             token == "system:tactical_flyout" || token == "action:tactical_flyout" -> lsString(R.string.act_tactical_flyout)
             token == "system:shields_down" || token == "action:shields_down" || token == "action:cold_shutdown" -> lsString(R.string.act_shields_down)
+            token == "system:temp_action_swap" -> lsString(R.string.act_temp_action_swap)
+            token == "system:toggle_trackpad" -> lsString(R.string.act_toggle_trackpad)
+            token == "system:trackpad_settings" -> lsString(R.string.act_trackpad_settings)
             token == "system:pass_through_touch" || token == "action:pass_through_touch" -> lsString(R.string.act_pass_through)
             token == "system:smart_pixels_toggle" -> lsString(R.string.act_smart_pixels)
             token == "system:eye_care_toggle" -> lsString(R.string.act_eye_care)
@@ -189,7 +199,11 @@ object ActionTokenResolver {
             token == "system:volume_hud_show" -> lsString(R.string.act_volume_hud_show)
             token.startsWith("bot:macro_") -> {
                 val num = token.removePrefix("bot:macro_")
-                lsString(R.string.act_bot_macro, num)
+                val customName = context.defaultPrefs()
+                    .getString("${LightspeedPreferences.KEY_BOT_MACRO_NAME_PREFIX}$num", "")
+                    ?.trim()
+                    .orEmpty()
+                if (customName.isNotBlank()) customName else lsString(R.string.act_bot_macro, num)
             }
             token.startsWith("app:") -> {
                 val pkg = token.removePrefix("app:")

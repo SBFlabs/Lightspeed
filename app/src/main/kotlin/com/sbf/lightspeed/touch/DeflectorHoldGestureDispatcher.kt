@@ -47,61 +47,13 @@ internal fun LightspeedCruiseOverlay.resolveAndDispatchHoldGesture(zone: TouchZo
             else -> hostGesture
         }
 
-        val gestureKey = if (hostGesture == MacroGesture.NONE) "TAP_HOLD" else holdEquivalent.name
-        val zoneName = if (zone == TouchZone.TOP_EDGE) "TOP" else "BOTTOM"
         val prefs = prefs()
-        val isFlankUnified = prefs.getBoolean(LightspeedPreferences.KEY_SIDEBAR_RIGHT_LINK_FLANK_ACTIONS, true)
-        val gestMode = prefs.getString(LightspeedPreferences.KEY_SYMMETRY_GESTURE_MODE, "independent") ?: "independent"
-        val isFromLeft = when (gestMode) {
-            "left" -> true
-            "right" -> false
-            else -> isOpenedFromLeftFlank
-        }
-
-        val (actionKey, actionValue) = if (isFromLeft) {
-            val isLeftUnified = prefs.getBoolean(LightspeedPreferences.KEY_SIDEBAR_LEFT_LINK_FLANK_ACTIONS, true)
-            val leftGesture = when (gestureKey) {
-                "SWIPE_LEFT_HOLD" -> "SWIPE_RIGHT_HOLD"
-                "SWIPE_LEFT_UP_HOLD" -> "SWIPE_RIGHT_UP_HOLD"
-                "SWIPE_LEFT_DOWN_HOLD" -> "SWIPE_RIGHT_DOWN_HOLD"
-                "SWIPE_LEFT_BACK_HOLD" -> "SWIPE_RIGHT_BACK_HOLD"
-                "SWIPE_UP_LEFT_HOLD" -> "SWIPE_UP_RIGHT_HOLD"
-                "SWIPE_DOWN_LEFT_HOLD" -> "SWIPE_DOWN_RIGHT_HOLD"
-                else -> gestureKey
-            }
-            val isLeftGestureUnified = LightspeedPreferences.isGestureUnified(context, isLeft = true, leftGesture)
-            val leftZone = if (isLeftUnified && isLeftGestureUnified) "LEFT_UNIFIED" else "LEFT_$zoneName"
-            val leftKey = "pref_macro_action_${leftZone}_$leftGesture"
-            val explicitLeft = prefs.getString(leftKey, null)
-            if (!explicitLeft.isNullOrEmpty() && explicitLeft != "none") {
-                leftKey to explicitLeft
-            } else {
-                val isRightGestureUnified = LightspeedPreferences.isGestureUnified(context, isLeft = false, gestureKey)
-                val rightZone = if (isFlankUnified && isRightGestureUnified) "UNIFIED" else zoneName
-                val rightKey = "pref_macro_action_${rightZone}_$gestureKey"
-                val explicitRight = prefs.getString(rightKey, null)
-                if (!explicitRight.isNullOrEmpty() && explicitRight != "none") {
-                    rightKey to explicitRight
-                } else {
-                    leftKey to LightspeedActionRegistry.getDefaultActionForGestureKey(leftKey)
-                }
-            }
-        } else {
-            val isGestureUnified = LightspeedPreferences.isGestureUnified(context, isLeft = false, gestureKey)
-            val dynamicZone = if (isFlankUnified && isGestureUnified) "UNIFIED" else zoneName
-            val rightKey = "pref_macro_action_${dynamicZone}_$gestureKey"
-            val explicit = prefs.getString(rightKey, null)
-            val resolved = if (!explicit.isNullOrEmpty() && explicit != "none") {
-                explicit
-            } else {
-                LightspeedActionRegistry.getDefaultActionForGestureKey(rightKey)
-            }
-            rightKey to resolved
-        }
+        val (actionKey, actionValue) = resolveMacroActionWithKey(zone, holdEquivalent)
 
         // Gesture Bot Flow: Swipe & Hold on a zone bound to Bot Macro starts Bot Recording Mode
         if (actionValue.startsWith("bot:macro_")) {
             isHoldFired = true
+            LightspeedStatusBarOverlay.clearInwardSwipeProgress()
             val botId = actionValue.removePrefix("bot:macro_").toIntOrNull() ?: 1
             triggerDeflectorHaptic(isClick = true)
             dismissOverlay()
@@ -111,6 +63,7 @@ internal fun LightspeedCruiseOverlay.resolveAndDispatchHoldGesture(zone: TouchZo
         }
 
         if (actionValue == "system:volume" || actionValue == "system:brightness" || actionValue == "system:screen_timeout" || actionValue == "scrub:volume" || actionValue == "scrub:brightness" || actionValue == "system:media_scrubber" || actionValue == "system:scroll_scrub" || actionValue == "scrub:scroll" || actionValue == "system:scrub_gravity" || actionValue == "scrub:gravity") {
+            CruiseScrubEngine.resetScrubState()
             isHoldFired = true
             currentDetectedGesture = MacroGesture.SCRUBBING
             activeHoldScrubAction = actionValue
@@ -141,6 +94,7 @@ internal fun LightspeedCruiseOverlay.resolveAndDispatchHoldGesture(zone: TouchZo
                 "system:screen_timeout" -> {
                     scrubHudTitle = "SHIP GOES DARK IN"
                     val idx = LightspeedTimeoutEngine.getCurrentTimeoutIndex(context)
+                        .coerceIn(0, LightspeedTimeoutEngine.TIMEOUT_STEPS.lastIndex)
                     scrubHudValue = LightspeedTimeoutEngine.TIMEOUT_STEPS[idx].second
                     dispatchScrubHud(scrubHudTitle, scrubHudValue, idx, LightspeedTimeoutEngine.TIMEOUT_STEPS.size)
                 }
@@ -167,11 +121,13 @@ internal fun LightspeedCruiseOverlay.resolveAndDispatchHoldGesture(zone: TouchZo
         } else if (actionValue == "system:scroll_to_top" || actionValue == "system:scroll_to_bottom") {
             // Defer swipe-scroll dispatch until pointer lifts so physical touch does not cancel dispatchGesture()
             isHoldFired = true
+            LightspeedStatusBarOverlay.clearInwardSwipeProgress()
             pendingHoldReleaseScrollAction = actionValue
             com.sbf.lightspeed.system.LightspeedHapticEngine.deflectorHold(context)
             macroTrackingActive = false
         } else if (actionValue != "none") {
             isHoldFired = true
+            LightspeedStatusBarOverlay.clearInwardSwipeProgress()
             if (holdEquivalent != hostGesture) {
                 currentDetectedGesture = holdEquivalent
             }

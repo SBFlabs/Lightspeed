@@ -389,6 +389,7 @@ object LightspeedPowerKeyEngine {
                         }
 
                         shizukuProcess = proc
+                        val daemonStartedAtMs = android.os.SystemClock.elapsedRealtime()
                         val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
                         val initialInteractive = pm?.isInteractive == true
                         val initialMode = if (initialInteractive) DaemonMode.SWALLOW else DaemonMode.FORWARD
@@ -454,7 +455,9 @@ object LightspeedPowerKeyEngine {
 
                         withContext(Dispatchers.Main) { resetPowerState() }
                         delay(backoffMs)
-                        backoffMs = (backoffMs * 2).coerceAtMost(10000L)
+                        // A daemon that dies right away must not be respawned every few seconds (Shizuku shell + binary copy churn).
+                        backoffMs = if (android.os.SystemClock.elapsedRealtime() - daemonStartedAtMs > 30_000L) 1000L
+                            else (backoffMs * 2).coerceAtMost(120_000L)
                     }
                 } finally {
                     onPassthroughPress = null
@@ -497,6 +500,7 @@ object LightspeedPowerKeyEngine {
                 }
 
                 shizukuProcess = proc
+                val daemonStartedAtMs = android.os.SystemClock.elapsedRealtime()
                 try {
                     val reader = proc.inputStream.bufferedReader()
                     while (isActive && isPowerEnabled(context) && ElevatedTaskCloser.isShizukuActive) {
@@ -534,7 +538,9 @@ object LightspeedPowerKeyEngine {
 
                 withContext(Dispatchers.Main) { resetPowerState() }
                 delay(backoffMs)
-                backoffMs = (backoffMs * 2).coerceAtMost(10000L)
+                // A daemon that dies right away must not be respawned every few seconds (Shizuku shell + binary copy churn).
+                backoffMs = if (android.os.SystemClock.elapsedRealtime() - daemonStartedAtMs > 30_000L) 1000L
+                    else (backoffMs * 2).coerceAtMost(120_000L)
             }
         }
     }

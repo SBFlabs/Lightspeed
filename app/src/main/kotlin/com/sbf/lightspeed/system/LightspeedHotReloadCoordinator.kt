@@ -67,6 +67,7 @@ object LightspeedHotReloadCoordinator {
                 LightspeedBotTrackpadOverlay.reload(context)
                 LightspeedBotTrackpadOverlay.refreshMacroButtonsState()
                 LightspeedBackTapEngine.reloadPreferences()
+                LightspeedThreeFingerEngine.syncState(context)
             }
             if (includeAudioAndWidgets &&
                 (VaultSyncDomain.DEVICE_LOCAL_GEOMETRY_AND_HARDWARE in domains ||

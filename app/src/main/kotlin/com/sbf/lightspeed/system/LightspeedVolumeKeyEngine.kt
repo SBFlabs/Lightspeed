@@ -190,10 +190,11 @@ object LightspeedVolumeKeyEngine {
             val cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
             val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
             val pct = ((cur.toFloat() / max.toFloat()) * 100).roundToInt().coerceIn(0, 100)
-            val hudStyle = prefs.getString(
-                LightspeedPreferences.KEY_HUD_STYLE_DEFAULT,
-                LightspeedPreferences.DEFAULT_HUD_STYLE
-            ) ?: LightspeedPreferences.DEFAULT_HUD_STYLE
+            val hudStyle = LightspeedPreferences.resolveHudStyle(
+                prefs = prefs,
+                gestureActionKey = null,
+                actionToken = "system:volume"
+            )
             val hudColorMode = LightspeedPreferences.resolveHudColorMode(prefs, actionToken = "system:volume")
             LightspeedStatusBarOverlay.showActionHud(
                 title = "MEDIA VOLUME",

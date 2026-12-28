@@ -46,6 +46,9 @@ internal fun ScreenTimeRecommendedExclusions(prefs: SharedPreferences, onChanged
         ScreenTimeExclusions.GROUP_LS_SEARCH to lsString(R.string.st_rec_ls_search),
         ScreenTimeExclusions.GROUP_LS_COCKPIT to lsString(R.string.st_rec_ls_cockpit),
         ScreenTimeExclusions.GROUP_LS_WIDGETS to lsString(R.string.st_rec_ls_widgets),
+        ScreenTimeExclusions.GROUP_BROWSER_CUSTOM_TABS to lsString(R.string.st_rec_browser_custom_tabs),
+        ScreenTimeExclusions.GROUP_BROWSER_PWAS to lsString(R.string.st_rec_browser_pwas),
+        ScreenTimeExclusions.GROUP_CHAT_BUBBLES to lsString(R.string.st_rec_chat_bubbles),
         ScreenTimeExclusions.GROUP_LAUNCHER to lsString(R.string.st_rec_launcher),
         ScreenTimeExclusions.GROUP_SYSTEMUI to lsString(R.string.st_rec_systemui),
         ScreenTimeExclusions.GROUP_SETTINGS to lsString(R.string.st_rec_settings)

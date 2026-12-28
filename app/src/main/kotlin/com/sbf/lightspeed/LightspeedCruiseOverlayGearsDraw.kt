@@ -47,7 +47,8 @@ internal fun LightspeedCruiseOverlay.resolveLiveGearGeometry(): LiveGearGeometry
     val rawRad0 = 310f * dGimbal
     val rawRad1 = 190f * dGimbal
     val rawRadHub = 64f * dGimbal
-    val iconPad = (42f * density * 0.64f) + (14f * density)
+    val userIconScale = CockpitGimbalConfigCache.getIconSizeScale(context)
+    val iconPad = (42f * density * userIconScale * 0.64f) + (14f * density)
 
     if (!isLandscape) {
         return LiveGearGeometry(
@@ -185,7 +186,8 @@ internal fun LightspeedCruiseOverlay.drawFavoritesGearsLayer(canvas: Canvas, m3P
     )
 
     // --- ORBITAL APP FLIGHT PODS & ICONS PASS ---
-    val sizeRaw = (42f * density * geom.iconScale).toInt()
+    val userIconScale = CockpitGimbalConfigCache.getIconSizeScale(context)
+    val sizeRaw = (42f * density * geom.iconScale * userIconScale).toInt()
 
     var activeHighlightedCX = 0f
     var activeHighlightedCY = 0f

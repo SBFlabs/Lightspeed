@@ -22,6 +22,7 @@ data class ScrubResult(
 object CruiseScrubEngine {
 
     private var wasAboveCeilingZone = false
+    private var wasAboveTimeoutCeilingZone = false
     private val scrubIpcExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val pendingStreamVol = java.util.concurrent.atomic.AtomicInteger(-1)
     private val lastDispatchedStreamVol = java.util.concurrent.atomic.AtomicInteger(-1)
@@ -30,6 +31,7 @@ object CruiseScrubEngine {
 
     fun resetScrubState() {
         wasAboveCeilingZone = false
+        wasAboveTimeoutCeilingZone = false
         lastDispatchedStreamVol.set(-1)
         lastDispatchedBrightness.set(-1)
     }
@@ -375,7 +377,26 @@ object CruiseScrubEngine {
         onHaptic: (() -> Unit)? = null
     ): ScrubResult {
         val curIdx = LightspeedTimeoutEngine.getCurrentTimeoutIndex(context)
-        val targetIndex = (curIdx + steps).coerceIn(0, LightspeedTimeoutEngine.TIMEOUT_STEPS.lastIndex)
+        val rawTarget = curIdx + steps
+        // Hidden top-most scrub toggle: scrubbing past the 30m ceiling toggles
+        // "Keep screen always on while charging" (for plugged-in tablet use).
+        if (rawTarget > LightspeedTimeoutEngine.TIMEOUT_STEPS.lastIndex) {
+            if (!wasAboveTimeoutCeilingZone) {
+                wasAboveTimeoutCeilingZone = true
+                LightspeedTimeoutEngine.toggleStayOnWhileCharging(context)
+                onHaptic?.invoke()
+            }
+            val enabledNow = LightspeedTimeoutEngine.isStayOnWhileChargingEnabled(context)
+            return ScrubResult(
+                title = "STAY ON WHILE CHARGING",
+                value = if (enabledNow) "ON · PLUGGED" else "OFF",
+                currentValue = LightspeedTimeoutEngine.TIMEOUT_STEPS.lastIndex,
+                stepIndex = if (enabledNow) LightspeedTimeoutEngine.TIMEOUT_STEPS.size else LightspeedTimeoutEngine.TIMEOUT_STEPS.lastIndex,
+                totalSteps = LightspeedTimeoutEngine.TIMEOUT_STEPS.size
+            )
+        }
+        wasAboveTimeoutCeilingZone = false
+        val targetIndex = rawTarget.coerceIn(0, LightspeedTimeoutEngine.TIMEOUT_STEPS.lastIndex)
         val stepResult = LightspeedTimeoutEngine.setStepIndex(context, targetIndex)
         val label = stepResult.second
         if (targetIndex != curIdx) {

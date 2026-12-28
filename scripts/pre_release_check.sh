@@ -20,5 +20,6 @@ python3 "$SCRIPT_DIR/audit_config_vault_backup.py"
 bash "$SCRIPT_DIR/check_nightly_compliance.sh"
 python3 "$SCRIPT_DIR/audit_format_strings.py"
 python3 "$SCRIPT_DIR/audit_regressions.py"
+python3 "$SCRIPT_DIR/audit_release_guardrails.py"
 
 echo "=== All Lightspeed pre-release health checks passed! ==="

@@ -217,6 +217,9 @@ object LightspeedPermissionIntents {
         launchFirstResolvable(context, buildAllFilesAccessIntents(packageName))
 
     private fun launchFirstResolvable(context: Context, candidates: List<Intent>): Boolean {
+        if (com.sbf.lightspeed.settings.CentralCommandOverlayHost.isShowing()) {
+            com.sbf.lightspeed.settings.CentralCommandOverlayHost.dismiss()
+        }
         for (intent in candidates) {
             try {
                 context.startActivity(intent)

@@ -35,8 +35,8 @@ object LightspeedLocaleEngine {
     const val KEY_UI_SECONDARY_LANGUAGE = "pref_ui_secondary_language"
     const val KEY_UI_RTL_LAYOUT_ENABLED = "pref_ui_rtl_layout_enabled"
 
-    /** Tone of the compact language badge. New scripts (e.g. Arabic) can pick their own tone. */
-    enum class BadgeTone { NEUTRAL, GREEN }
+    /** Tone of the compact language badge. Each language carries a distinct crisp accent. */
+    enum class BadgeTone { BLUE, GOLD, ORANGE, GREEN, RED, NEUTRAL }
 
     /**
      * Supported real-world languages. To add a language:
@@ -54,10 +54,11 @@ object LightspeedLocaleEngine {
         val morphGlyphs: List<String>,
         val isRtl: Boolean = false
     ) {
-        EN("en", "EN", BadgeTone.NEUTRAL, "English", null, Locale.ENGLISH, listOf("A", "E", "W", "Z")),
-        PT("pt", "PT", BadgeTone.NEUTRAL, "Portuguese", "Português · BR", Locale("pt", "BR"), listOf("Ç", "Ã", "Õ", "Ê")),
-        ES("es", "ES", BadgeTone.NEUTRAL, "Spanish", "Español", Locale("es"), listOf("Ñ", "Á", "É", "¿")),
-        AR("ar", "ع", BadgeTone.GREEN, "Arabic", "العربية", Locale("ar"), listOf("ع", "ض", "ق", "ن"), isRtl = false);
+        EN("en", "EN", BadgeTone.BLUE, "English", null, Locale.ENGLISH, listOf("A", "E", "W", "Z")),
+        PT("pt", "PT", BadgeTone.GOLD, "Portuguese", "Português · BR", Locale("pt", "BR"), listOf("Ç", "Ã", "Õ", "Ê")),
+        ES("es", "ES", BadgeTone.ORANGE, "Spanish", "Español", Locale("es"), listOf("Ñ", "Á", "É", "¿")),
+        AR("ar", "ع", BadgeTone.GREEN, "Arabic", "العربية", Locale("ar"), listOf("ع", "ض", "ق", "ن"), isRtl = false),
+        RU("ru", "RU", BadgeTone.RED, "Russian", "Русский", Locale("ru"), listOf("Я", "Ж", "Д", "Ф"));
 
         /** `Portuguese (Português · BR)` — native script in brackets when it differs. */
         val label: String get() = if (nativeName == null) englishName else "$englishName ($nativeName)"

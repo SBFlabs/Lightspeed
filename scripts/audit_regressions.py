@@ -25,7 +25,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 KT_DIR = ROOT_DIR / "app" / "src" / "main" / "kotlin" / "com" / "sbf" / "lightspeed"
 RES_DIR = ROOT_DIR / "app" / "src" / "main" / "res"
 
-LOCALES = ["values", "values-es", "values-pt-rBR", "values-ar"]
+LOCALES = ["values", "values-es", "values-pt-rBR", "values-ar", "values-ru"]
 
 RTL_PADDING_RE = re.compile(
     r"\b(?:padding|PaddingValues)\s*\([^)]*\b(?:left|right)\s*="
@@ -340,8 +340,8 @@ def check_overlay_layout_direction() -> list[str]:
             )
         lines = cleaned.splitlines()
         for match in window_call_re.finditer(cleaned):
-            # Ignore DeckWindowDialog / DeckDialog / DeckThemedDropdownMenu implementations themselves
-            if path.name in {"DeckControls.kt", "DeckSurfaceModifier.kt"}:
+            # Ignore DeckWindowDialog / DeckDialog / DeckAdaptiveBottomSheet / DeckThemedDropdownMenu implementations themselves
+            if path.name in {"DeckControls.kt", "DeckAdaptiveBottomSheet.kt", "DeckSurfaceModifier.kt"}:
                 continue
             line_no = cleaned.count("\n", 0, match.start()) + 1
             before_ctx = "\n".join(lines[max(0, line_no - 35):line_no - 1])
@@ -482,6 +482,112 @@ def check_child_window_and_picker_layout() -> list[str]:
     return violations
 
 
+def check_overlay_bottom_sheet_and_receiver_anr() -> list[str]:
+    """Ban raw Material3 ModalBottomSheet outside DeckAdaptiveBottomSheet.kt, enforce the canonical
+    Full-Width Two-Stop (~70% -> 94%) Sliding Bottom Sheet physics inside DeckAdaptiveBottomSheet.kt
+    (so Guidebook & Attitude sheets never regress to static un-draggable boxes), and ban synchronous
+    SAF syncNow inside SearchReminderReceiver.onReceive."""
+    violations: list[str] = []
+    sheet_re = re.compile(r"\bModalBottomSheet\s*\(")
+    for path in sorted(KT_DIR.rglob("*.kt")):
+        if path.name == "DeckAdaptiveBottomSheet.kt":
+            continue
+        cleaned = strip_kotlin_comments(path.read_text(encoding="utf-8"))
+        for match in sheet_re.finditer(cleaned):
+            line_no = cleaned.count("\n", 0, match.start()) + 1
+            rel = path.relative_to(ROOT_DIR).as_posix()
+            violations.append(
+                f"[OVERLAY_SHEET] {rel}:{line_no} -> raw ModalBottomSheet crashes in CentralCommandOverlayHost; use DeckAdaptiveBottomSheet"
+            )
+
+    sheet_host = KT_DIR / "settings" / "DeckAdaptiveBottomSheet.kt"
+    if not sheet_host.exists():
+        violations.append("[OVERLAY_SHEET] Missing settings/DeckAdaptiveBottomSheet.kt")
+    else:
+        host_txt = strip_kotlin_comments(sheet_host.read_text(encoding="utf-8"))
+        for token in (
+            "PARTIAL_VISIBLE_FRACTION = 0.70f",
+            "NestedScrollConnection",
+            "detectVerticalDragGestures",
+            "Modifier.fillMaxWidth()",
+        ):
+            if token not in host_txt:
+                violations.append(
+                    f"[OVERLAY_SHEET] DeckAdaptiveBottomSheet.kt missing required sliding bottom-sheet invariant: {token}"
+                )
+
+    guidebook_path = KT_DIR / "settings" / "GuidebookBottomSheet.kt"
+    if guidebook_path.exists():
+        gb_txt = strip_kotlin_comments(guidebook_path.read_text(encoding="utf-8"))
+        if "skipPartiallyExpanded = true" not in gb_txt:
+            violations.append(
+                "[OVERLAY_SHEET] GuidebookBottomSheet.kt must pass skipPartiallyExpanded = true so pressing the Guidebook button opens expanded"
+            )
+
+    receiver_path = KT_DIR / "search" / "SearchReminderReceiver.kt"
+    if receiver_path.exists():
+        receiver_txt = strip_kotlin_comments(receiver_path.read_text(encoding="utf-8"))
+        if "goAsync()" not in receiver_txt or "LightspeedSafSyncEngine.syncNow(" in receiver_txt:
+            violations.append(
+                "[RECEIVER_ANR] search/SearchReminderReceiver.kt must use goAsync() and scheduleDebouncedSync (never blocking syncNow)"
+            )
+    return violations
+
+
+def check_central_command_window_layering() -> list[str]:
+    """Ensure Central Command stays hosted in CentralCommandActivity (TYPE_BASE_APPLICATION)
+    rather than TYPE_ACCESSIBILITY_OVERLAY so Android Toasts, Samsung's native Screenshot
+    Toolbar (long screenshots), system permission dialogs, and Deflector/Sensor previews
+    are never covered, and enforce out-of-bounds ACTION_DOWN outside-tap dismissal."""
+    violations: list[str] = []
+    disallowed_delegators = (
+        "settings/CentralCommandActivity.kt",
+        "MainActivity.kt",
+        "system/ActionDispatcher.kt",
+        "LightspeedCruiseOverlayActions.kt",
+        "LightspeedCruiseOverlaySettingsButton.kt",
+        "system/SonicDeckSections.kt",
+    )
+    for rel in disallowed_delegators:
+        path = KT_DIR / rel
+        if not path.exists():
+            continue
+        cleaned = strip_kotlin_comments(path.read_text(encoding="utf-8"))
+        if "CentralCommandOverlayHost.show(" in cleaned:
+            violations.append(
+                f"[CC_LAYERING] {rel} must launch CentralCommandActivity (not CentralCommandOverlayHost.show) so Toasts, Screenshot Toolbars, system dialogs & previews stay visible"
+            )
+    cc_path = KT_DIR / "settings" / "CentralCommandActivity.kt"
+    cc_txt = strip_kotlin_comments(cc_path.read_text(encoding="utf-8"))
+    if "TYPE_ACCESSIBILITY_OVERLAY" in cc_txt:
+        violations.append("[CC_LAYERING] CentralCommandActivity.kt must never elevate its window to TYPE_ACCESSIBILITY_OVERLAY")
+    if "isOutsideWindowTouch(" not in cc_txt:
+        violations.append("[CC_LAYERING] CentralCommandActivity.kt must handle out-of-bounds ACTION_DOWN via BackdropBlurModeManager.isOutsideWindowTouch")
+    for banned_flag in ("FLAG_LAYOUT_IN_SCREEN", "FLAG_LAYOUT_NO_LIMITS", "fitInsetsTypes = 0"):
+        if banned_flag in cc_txt:
+            violations.append(
+                f"[CC_LAYERING] CentralCommandActivity.kt must not set {banned_flag} on floating Activity window (causes solid black system bars on OEM Android 15 ROMs)"
+            )
+
+    surface_mod = KT_DIR / "settings" / "DeckSurfaceModifier.kt"
+    if surface_mod.exists():
+        sm_txt = strip_kotlin_comments(surface_mod.read_text(encoding="utf-8"))
+        dropdown_idx = sm_txt.find("fun DeckThemedDropdownMenu(")
+        if dropdown_idx != -1 and "isBlurAvailable = true" in sm_txt[dropdown_idx:dropdown_idx + 4500]:
+            violations.append(
+                "[WINDOW_BLUR] DeckThemedDropdownMenu must never hardcode isBlurAvailable = true (breaks Glass Lava legibility on PopupWindow)"
+            )
+
+    main_screen = KT_DIR / "settings" / "MainSettingsScreen.kt"
+    if main_screen.exists():
+        ms_txt = strip_kotlin_comments(main_screen.read_text(encoding="utf-8"))
+        if ms_txt.count(".blockScrimPassthrough()") < 3:
+            violations.append(
+                "[MORPH_TOUCH] MainSettingsScreen.kt must apply .blockScrimPassthrough() on morphed Flight Control Deck & Guidebook overlays so taps never leak to Central Command underneath"
+            )
+    return violations
+
+
 def main() -> int:
     violations: list[str] = []
     violations.extend(check_rtl_padding())
@@ -501,6 +607,8 @@ def main() -> int:
     violations.extend(check_credits_link_neutrality())
     violations.extend(check_overlay_surface_registry())
     violations.extend(check_child_window_and_picker_layout())
+    violations.extend(check_overlay_bottom_sheet_and_receiver_anr())
+    violations.extend(check_central_command_window_layering())
 
     print("=== Lightspeed Regression Audit ===")
     if violations:

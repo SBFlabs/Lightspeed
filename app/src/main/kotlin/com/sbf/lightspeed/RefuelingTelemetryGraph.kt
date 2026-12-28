@@ -43,37 +43,16 @@ import java.io.File
 import java.util.Locale
 import kotlin.math.abs
 
-internal data class RefuelingTelemetrySample(
-    val timestampMs: Long,
-    val wattage: Float,
-    val tempC: Float
-)
-
-internal data class RefuelingHistorySnapshot(
-    val samples: List<RefuelingTelemetrySample> = emptyList(),
-    val activeChargeStartMs: Long = 0L,
-    val lastChargeStartMs: Long = 0L,
-    val lastChargeEndMs: Long = 0L
-)
-
-internal data class RefuelingGraphSliceResult(
-    val samples: List<RefuelingTelemetrySample>,
-    val spanBadge: String
-)
-
 private data class DiskHistoryLoadResult(
     val samples: List<RefuelingTelemetrySample>,
-    val activeChargeStartMs: Long,
-    val lastChargeStartMs: Long,
-    val lastChargeEndMs: Long
+    val session: RefuelingChargeSessionState
 )
 
 internal object RefuelingTelemetryHistoryBuffer {
     private const val FILE_NAME = "refueling_graph_history.log"
-    private const val SESSION_PREFIX = "#session|"
     private const val MAX_SAMPLES = 2400
     private const val MAX_AGE_MS = 6L * 3_600_000L
-    private const val MAX_CHARGE_RETAIN_MS = 12L * 3_600_000L
+    private const val MAX_CHARGE_RETAIN_MS = 24L * 3_600_000L
     private const val FLUSH_INTERVAL_MS = 15_000L
     private const val COMPACT_RECENT_WINDOW_MS = 15L * 60_000L
     private const val COMPACT_MID_WINDOW_MS = 3_600_000L
@@ -82,9 +61,7 @@ internal object RefuelingTelemetryHistoryBuffer {
 
     private val lock = Any()
     private val backingSamples = ArrayList<RefuelingTelemetrySample>()
-    private var activeChargeStartMs: Long = 0L
-    private var lastChargeStartMs: Long = 0L
-    private var lastChargeEndMs: Long = 0L
+    private var sessionState = RefuelingChargeSessionState()
     private var samplesSinceCompaction: Int = 0
 
     private val _historyFlow = MutableStateFlow(RefuelingHistorySnapshot())
@@ -103,19 +80,16 @@ internal object RefuelingTelemetryHistoryBuffer {
 
     private fun readDiskHistory(appCtx: Context, nowMs: Long): DiskHistoryLoadResult {
         val file = File(appCtx.filesDir, FILE_NAME)
-        var parsedActive = 0L
-        var parsedLastStart = 0L
-        var parsedLastEnd = 0L
+        var parsedSession = RefuelingChargeSessionState()
+        var hasHeader = false
         val rawSamples = ArrayList<RefuelingTelemetrySample>()
         if (file.exists()) {
             try {
                 file.forEachLine { line ->
-                    if (line.startsWith(SESSION_PREFIX)) {
-                        val parts = line.removePrefix(SESSION_PREFIX).split('|')
-                        if (parts.size >= 3) {
-                            parsedActive = parts[0].toLongOrNull()?.takeIf { it in 1L..nowMs + 60_000L } ?: 0L
-                            parsedLastStart = parts[1].toLongOrNull()?.takeIf { it in 1L..nowMs + 60_000L } ?: 0L
-                            parsedLastEnd = parts[2].toLongOrNull()?.takeIf { it in 1L..nowMs + 60_000L } ?: 0L
+                    if (line.startsWith(RefuelingSessionLogic.SESSION_PREFIX)) {
+                        RefuelingSessionLogic.parseSessionHeader(line, nowMs)?.let {
+                            parsedSession = it
+                            hasHeader = true
                         }
                         return@forEachLine
                     }
@@ -140,37 +114,21 @@ internal object RefuelingTelemetryHistoryBuffer {
                 .map { RefuelingTelemetrySample(it.timestampMs, 0f, it.tempC.toFloat()) }
         }
 
-        if (parsedActive == 0L && parsedLastStart == 0L && samples.isNotEmpty()) {
-            val recovered = recoverLastChargeRun(samples)
+        if (!hasHeader && parsedSession.activeChargeStartMs == 0L && parsedSession.lastChargeStartMs == 0L && samples.isNotEmpty()) {
+            val recovered = RefuelingSessionLogic.recoverLastChargeRun(samples)
             if (recovered != null) {
-                if (nowMs - recovered.second <= 120_000L && samples.last().wattage > 0.2f) {
-                    parsedActive = recovered.first
+                parsedSession = if (nowMs - recovered.second <= 120_000L && samples.last().wattage > 0.2f) {
+                    RefuelingChargeSessionState(activeChargeStartMs = recovered.first)
                 } else {
-                    parsedLastStart = recovered.first
-                    parsedLastEnd = recovered.second
+                    RefuelingChargeSessionState(
+                        lastChargeStartMs = recovered.first,
+                        lastChargeEndMs = recovered.second
+                    )
                 }
             }
         }
 
-        return DiskHistoryLoadResult(
-            samples = samples,
-            activeChargeStartMs = parsedActive,
-            lastChargeStartMs = parsedLastStart,
-            lastChargeEndMs = parsedLastEnd
-        )
-    }
-
-    private fun recoverLastChargeRun(samples: List<RefuelingTelemetrySample>): Pair<Long, Long>? {
-        var idx = samples.lastIndex
-        while (idx >= 0 && samples[idx].wattage <= 0.25f) idx--
-        if (idx < 0) return null
-        val endTs = samples[idx].timestampMs
-        var startIdx = idx
-        while (startIdx > 0 && (samples[startIdx - 1].wattage > 0.2f || samples[startIdx].timestampMs - samples[startIdx - 1].timestampMs <= 35_000L && startIdx > 1 && samples[startIdx - 2].wattage > 0.2f)) {
-            startIdx--
-        }
-        val startTs = samples[startIdx].timestampMs
-        return if (endTs >= startTs) startTs to endTs else null
+        return DiskHistoryLoadResult(samples = samples, session = parsedSession)
     }
 
     private fun mergeLoadedData(diskResult: DiskHistoryLoadResult) {
@@ -185,21 +143,8 @@ internal object RefuelingTelemetryHistoryBuffer {
                 backingSamples.clear()
                 backingSamples.addAll(combined)
             }
-            if (activeChargeStartMs == 0L && lastChargeStartMs == 0L) {
-                if (diskResult.activeChargeStartMs > 0L) {
-                    val firstUnpluggedAfterLoad = backingSamples.firstOrNull {
-                        it.timestampMs >= earliestMemoryTs && it.wattage <= 0.05f
-                    }
-                    if (firstUnpluggedAfterLoad != null && earliestMemoryTs < Long.MAX_VALUE) {
-                        lastChargeStartMs = diskResult.activeChargeStartMs
-                        lastChargeEndMs = firstUnpluggedAfterLoad.timestampMs
-                    } else {
-                        activeChargeStartMs = diskResult.activeChargeStartMs
-                    }
-                } else {
-                    lastChargeStartMs = diskResult.lastChargeStartMs
-                    lastChargeEndMs = diskResult.lastChargeEndMs
-                }
+            if (sessionState.activeChargeStartMs == 0L && sessionState.lastChargeStartMs == 0L) {
+                sessionState = diskResult.session
             }
             compactAndPruneLocked(System.currentTimeMillis())
             loaded = true
@@ -213,24 +158,6 @@ internal object RefuelingTelemetryHistoryBuffer {
         mergeLoadedData(diskResult)
     }
 
-    private fun updateSessionLocked(isCharging: Boolean, nowMs: Long): Boolean {
-        if (isCharging) {
-            if (activeChargeStartMs == 0L) {
-                activeChargeStartMs = nowMs
-                return true
-            }
-            return false
-        } else {
-            if (activeChargeStartMs > 0L) {
-                lastChargeStartMs = activeChargeStartMs
-                lastChargeEndMs = maxOf(activeChargeStartMs, nowMs)
-                activeChargeStartMs = 0L
-                return true
-            }
-            return false
-        }
-    }
-
     private fun compactAndPruneLocked(nowMs: Long) {
         if (backingSamples.isEmpty()) return
         val retainedFloorMs = resolveRetainedFloorMsLocked(nowMs)
@@ -242,9 +169,11 @@ internal object RefuelingTelemetryHistoryBuffer {
         for (i in backingSamples.indices) {
             val s = backingSamples[i]
             if (s.timestampMs < retainedFloorMs) continue
-            val isBoundary = s.timestampMs == activeChargeStartMs ||
-                s.timestampMs == lastChargeStartMs ||
-                s.timestampMs == lastChargeEndMs ||
+            val isBoundary = s.timestampMs == sessionState.activeChargeStartMs ||
+                s.timestampMs == sessionState.lastChargeStartMs ||
+                s.timestampMs == sessionState.lastChargeEndMs ||
+                s.timestampMs == sessionState.prevChargeStartMs ||
+                s.timestampMs == sessionState.prevChargeEndMs ||
                 i == backingSamples.lastIndex
             if (isBoundary || s.timestampMs >= recentStartMs) {
                 compacted.add(s)
@@ -268,20 +197,20 @@ internal object RefuelingTelemetryHistoryBuffer {
     private fun resolveRetainedFloorMsLocked(nowMs: Long): Long {
         val defaultFloor = nowMs - MAX_AGE_MS
         val maxRetainFloor = nowMs - MAX_CHARGE_RETAIN_MS
-        val protectedAnchor = when {
-            activeChargeStartMs > 0L -> activeChargeStartMs - 5_000L
-            lastChargeStartMs > 0L -> lastChargeStartMs - 5_000L
-            else -> defaultFloor
-        }
+        val anchors = listOf(
+            sessionState.prevChargeStartMs,
+            sessionState.activeChargeStartMs,
+            sessionState.lastChargeStartMs
+        ).filter { it > 0L }
+        val earliestSessionAnchor = anchors.minOrNull()
+        val protectedAnchor = if (earliestSessionAnchor != null) earliestSessionAnchor - 5_000L else defaultFloor
         return maxOf(maxRetainFloor, minOf(defaultFloor, protectedAnchor))
     }
 
     private fun publishSnapshotLocked(): RefuelingHistorySnapshot {
         val snapshot = RefuelingHistorySnapshot(
             samples = backingSamples.toList(),
-            activeChargeStartMs = activeChargeStartMs,
-            lastChargeStartMs = lastChargeStartMs,
-            lastChargeEndMs = lastChargeEndMs
+            session = sessionState
         )
         _historyFlow.value = snapshot
         return snapshot
@@ -307,7 +236,12 @@ internal object RefuelingTelemetryHistoryBuffer {
         var shouldFlush = false
         val snapshotToWrite: RefuelingHistorySnapshot?
         synchronized(lock) {
-            val sessionChanged = updateSessionLocked(isCharging = isCharging, nowMs = nowMs)
+            val (nextSession, sessionChanged) = RefuelingSessionLogic.advanceSession(
+                current = sessionState,
+                isCharging = isCharging,
+                nowMs = nowMs
+            )
+            sessionState = nextSession
             val last = backingSamples.lastOrNull()
             val withinInterval = last != null && nowMs - last.timestampMs < minIntervalMs
             if (withinInterval && !sessionChanged && !forceFlush) return
@@ -373,11 +307,13 @@ internal object RefuelingTelemetryHistoryBuffer {
             try {
                 ensureLoadedBlockingOnIo(appCtx)
                 val batIntent = appCtx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return@launch
+                val plugged = batIntent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
                 val status = batIntent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
-                val detectedCharging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+                val detectedCharging = RefuelingPowerLogic.isPluggedOrCharging(plugged, status)
                 val isCharging = forceChargingState ?: detectedCharging
+                val isCapHold = plugged != 0 && status == BatteryManager.BATTERY_STATUS_NOT_CHARGING
                 val tempC = (batIntent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 300) / 10f)
-                val watts = if (isCharging) {
+                val watts = if (isCharging && !isCapHold) {
                     val voltageMv = batIntent.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0)
                     val bm = appCtx.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
                     val rawCur = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: 0
@@ -404,22 +340,18 @@ internal object RefuelingTelemetryHistoryBuffer {
             try {
                 val file = File(appCtx.filesDir, FILE_NAME)
                 val nowMs = System.currentTimeMillis()
+                val anchors = listOf(
+                    snapshot.prevChargeStartMs,
+                    snapshot.activeChargeStartMs,
+                    snapshot.lastChargeStartMs
+                ).filter { it > 0L }
+                val earliestAnchor = anchors.minOrNull()
                 val floorMs = maxOf(
                     nowMs - MAX_CHARGE_RETAIN_MS,
-                    minOf(
-                        nowMs - MAX_AGE_MS,
-                        when {
-                            snapshot.activeChargeStartMs > 0L -> snapshot.activeChargeStartMs - 5_000L
-                            snapshot.lastChargeStartMs > 0L -> snapshot.lastChargeStartMs - 5_000L
-                            else -> nowMs - MAX_AGE_MS
-                        }
-                    )
+                    minOf(nowMs - MAX_AGE_MS, if (earliestAnchor != null) earliestAnchor - 5_000L else nowMs - MAX_AGE_MS)
                 )
                 val text = buildString {
-                    append(SESSION_PREFIX)
-                        .append(snapshot.activeChargeStartMs).append('|')
-                        .append(snapshot.lastChargeStartMs).append('|')
-                        .append(snapshot.lastChargeEndMs).append('\n')
+                    append(RefuelingSessionLogic.formatSessionHeader(snapshot.session)).append('\n')
                     for (s in snapshot.samples) {
                         if (s.timestampMs >= floorMs) {
                             append(s.timestampMs).append('|')
@@ -439,89 +371,8 @@ internal object RefuelingTelemetryHistoryBuffer {
         isCharging: Boolean,
         unpluggedMode: String,
         nowMs: Long = System.currentTimeMillis()
-    ): RefuelingGraphSliceResult {
-        val allSamples = snapshot.samples
-        if (allSamples.isEmpty()) {
-            return RefuelingGraphSliceResult(emptyList(), fallbackBadge(spanKey, isCharging, unpluggedMode))
-        }
-
-        if (spanKey == "charge") {
-            if (isCharging) {
-                val startMs = when {
-                    snapshot.activeChargeStartMs > 0L -> snapshot.activeChargeStartMs
-                    else -> recoverLastChargeRun(allSamples)?.first ?: (nowMs - 900_000L)
-                }
-                val firstIdx = allSamples.indexOfFirst { it.timestampMs >= startMs - 5_000L }
-                val slice = if (firstIdx <= 0) allSamples else allSamples.subList(firstIdx, allSamples.size)
-                return RefuelingGraphSliceResult(resampleTimeProportional(slice), "CHARGE")
-            }
-            if (unpluggedMode == "last_charge" &&
-                snapshot.lastChargeStartMs > 0L &&
-                snapshot.lastChargeEndMs > snapshot.lastChargeStartMs
-            ) {
-                val lastSlice = allSamples.filter {
-                    it.timestampMs in (snapshot.lastChargeStartMs - 5_000L)..(snapshot.lastChargeEndMs + 5_000L)
-                }
-                if (lastSlice.size >= 2 || lastSlice.any { it.wattage > 0.2f }) {
-                    return RefuelingGraphSliceResult(resampleTimeProportional(lastSlice), "LAST CHG")
-                }
-            }
-            val live15mSlice = sliceWindow(allSamples, nowMs - 900_000L)
-            return RefuelingGraphSliceResult(resampleTimeProportional(live15mSlice), "15M")
-        }
-
-        val windowMs = when (spanKey) {
-            "1m" -> 60_000L
-            "5m" -> 300_000L
-            "15m" -> 900_000L
-            "1h" -> 3_600_000L
-            "3h" -> 10_800_000L
-            else -> 900_000L
-        }
-        val badge = REFUELING_GRAPH_SPAN_OPTIONS.firstOrNull { it.first == spanKey }?.second ?: "CHARGE"
-        val slice = sliceWindow(allSamples, nowMs - windowMs)
-        return RefuelingGraphSliceResult(resampleTimeProportional(slice), badge)
-    }
-
-    private fun fallbackBadge(spanKey: String, isCharging: Boolean, unpluggedMode: String): String {
-        if (spanKey != "charge") {
-            return REFUELING_GRAPH_SPAN_OPTIONS.firstOrNull { it.first == spanKey }?.second ?: "CHARGE"
-        }
-        return when {
-            isCharging -> "CHARGE"
-            unpluggedMode == "last_charge" -> "LAST CHG"
-            else -> "15M"
-        }
-    }
-
-    private fun sliceWindow(
-        allSamples: List<RefuelingTelemetrySample>,
-        cutoffMs: Long
-    ): List<RefuelingTelemetrySample> {
-        val firstIdx = allSamples.indexOfFirst { it.timestampMs >= cutoffMs }
-        return if (firstIdx <= 0) allSamples else allSamples.subList(firstIdx, allSamples.size)
-    }
-
-    private fun resampleTimeProportional(slice: List<RefuelingTelemetrySample>): List<RefuelingTelemetrySample> {
-        if (slice.size <= 2) return slice
-        val startMs = slice.first().timestampMs
-        val endMs = slice.last().timestampMs
-        val totalMs = endMs - startMs
-        if (totalMs <= 0L) return slice.takeLast(64)
-        if (slice.size <= 48 && totalMs < 120_000L) return slice
-
-        val targetCount = 60
-        var ptr = 0
-        return List(targetCount) { idx ->
-            val targetTs = startMs + ((totalMs.toDouble() * idx) / (targetCount - 1)).toLong()
-            while (ptr + 1 < slice.size &&
-                abs(slice[ptr + 1].timestampMs - targetTs) <= abs(slice[ptr].timestampMs - targetTs)
-            ) {
-                ptr++
-            }
-            slice[ptr]
-        }
-    }
+    ): RefuelingGraphSliceResult =
+        RefuelingSessionLogic.sliceForSpan(snapshot, spanKey, isCharging, unpluggedMode, nowMs)
 }
 
 internal fun refuelingGraphModeOptions(): List<Pair<String, String>> = listOf(
@@ -571,11 +422,6 @@ internal fun nextRefuelingGraphSpan(current: String): String {
     return if (idx < 0) "charge" else keys[(idx + 1) % keys.size]
 }
 
-/**
- * Draws the shared charging power (W) & thermal (°C/°F) live curve surface inside Refueling Bay.
- * Follows the active 12-Theme tokens while separating Power (solid filled curve) from
- * Temperature (dashed unshaded curve in upper-middle lane), with optional bottom subtext & Clean Mode.
- */
 @Composable
 fun RefuelingTelemetryGraphSurface(
     wattage: Float,
@@ -588,6 +434,8 @@ fun RefuelingTelemetryGraphSurface(
     thermalBadgeColor: Color,
     onCycleSpan: () -> Unit,
     modifier: Modifier = Modifier,
+    showPrevCharge: Boolean = true,
+    onTogglePrevCharge: (() -> Unit)? = null,
     insideGaugeOnly: Boolean = false,
     enableSamplerLoop: Boolean = false
 ) {
@@ -596,6 +444,7 @@ fun RefuelingTelemetryGraphSurface(
     val wattFillPath = remember { Path() }
     val wattStrokePath = remember { Path() }
     val tempStrokePath = remember { Path() }
+    val prevWattPath = remember { Path() }
     val latestWattage by rememberUpdatedState(wattage)
     val latestTempC by rememberUpdatedState(batteryTempC)
     val latestIsCharging by rememberUpdatedState(isCharging)
@@ -631,6 +480,8 @@ fun RefuelingTelemetryGraphSurface(
         )
     }
     val visibleSamples = sliceResult.samples
+    val prevSamples = if (showPrevCharge) sliceResult.previousSamples else emptyList()
+    val hasPrevAvailable = sliceResult.previousSamples.size >= 2
 
     Column(modifier = modifier) {
         Box(
@@ -641,6 +492,8 @@ fun RefuelingTelemetryGraphSurface(
             Canvas(modifier = Modifier.fillMaxSize()) {
                 drawTelemetryBackgroundGraph(
                     samples = visibleSamples,
+                    previousSamples = prevSamples,
+                    unplugGapFractions = sliceResult.unplugGapFractions,
                     canvasWidth = size.width,
                     canvasHeight = size.height,
                     dynamicArcColor = dynamicArcColor,
@@ -649,6 +502,7 @@ fun RefuelingTelemetryGraphSurface(
                     wattFillPath = wattFillPath,
                     wattStrokePath = wattStrokePath,
                     tempStrokePath = tempStrokePath,
+                    prevWattPath = prevWattPath,
                     compactMode = insideGaugeOnly
                 )
             }
@@ -658,11 +512,14 @@ fun RefuelingTelemetryGraphSurface(
             RefuelingGraphBottomLegend(
                 context = context,
                 samples = visibleSamples,
+                hasPrevAvailable = hasPrevAvailable,
+                showPrevCharge = showPrevCharge,
                 currentWattage = wattage,
                 currentTempC = batteryTempC,
                 spanBadge = sliceResult.spanBadge,
                 dynamicArcColor = dynamicArcColor,
                 thermalBadgeColor = thermalBadgeColor,
+                onTogglePrevCharge = onTogglePrevCharge,
                 onCycleSpan = onCycleSpan
             )
         }
@@ -673,11 +530,14 @@ fun RefuelingTelemetryGraphSurface(
 private fun RefuelingGraphBottomLegend(
     context: Context,
     samples: List<RefuelingTelemetrySample>,
+    hasPrevAvailable: Boolean,
+    showPrevCharge: Boolean,
     currentWattage: Float,
     currentTempC: Float,
     spanBadge: String,
     dynamicArcColor: Color,
     thermalBadgeColor: Color,
+    onTogglePrevCharge: (() -> Unit)?,
     onCycleSpan: () -> Unit
 ) {
     val lsColors = LightspeedStyle.colors
@@ -736,7 +596,6 @@ private fun RefuelingGraphBottomLegend(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                // Solid bar matching Solid Power curve
                 Box(
                     modifier = Modifier
                         .size(width = 12.dp, height = 2.8.dp)
@@ -757,7 +616,6 @@ private fun RefuelingGraphBottomLegend(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                // Dashed swatch matching Dashed Temperature curve
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     Box(
                         modifier = Modifier
@@ -784,27 +642,59 @@ private fun RefuelingGraphBottomLegend(
             }
         }
 
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(6.dp))
-                .background(dynamicArcColor.copy(alpha = 0.14f))
-                .border(0.6.dp, dynamicArcColor.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
-                .clickable(onClick = onCycleSpan)
-                .padding(horizontal = 6.dp, vertical = 2.dp)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            Text(
-                text = resolveRefuelingSpanBadge(spanBadge),
-                fontSize = 9.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                color = dynamicArcColor
-            )
+            if (hasPrevAvailable && onTogglePrevCharge != null) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(
+                            if (showPrevCharge) lsColors.textPrimary.copy(alpha = 0.16f)
+                            else lsColors.textPrimary.copy(alpha = 0.06f)
+                        )
+                        .border(
+                            0.6.dp,
+                            lsColors.textPrimary.copy(alpha = if (showPrevCharge) 0.42f else 0.18f),
+                            RoundedCornerShape(6.dp)
+                        )
+                        .clickable(onClick = onTogglePrevCharge)
+                        .padding(horizontal = 5.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = lsString(R.string.ref_graph_prev_badge),
+                        fontSize = 8.5.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        color = lsColors.textPrimary.copy(alpha = if (showPrevCharge) 0.88f else 0.48f)
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(dynamicArcColor.copy(alpha = 0.14f))
+                    .border(0.6.dp, dynamicArcColor.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
+                    .clickable(onClick = onCycleSpan)
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = resolveRefuelingSpanBadge(spanBadge),
+                    fontSize = 9.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    color = dynamicArcColor
+                )
+            }
         }
     }
 }
 
 internal fun DrawScope.drawTelemetryBackgroundGraph(
     samples: List<RefuelingTelemetrySample>,
+    previousSamples: List<RefuelingTelemetrySample> = emptyList(),
+    unplugGapFractions: List<Float> = emptyList(),
     canvasWidth: Float,
     canvasHeight: Float,
     dynamicArcColor: Color,
@@ -813,6 +703,7 @@ internal fun DrawScope.drawTelemetryBackgroundGraph(
     wattFillPath: Path,
     wattStrokePath: Path,
     tempStrokePath: Path,
+    prevWattPath: Path = Path(),
     compactMode: Boolean = false
 ) {
     if (samples.isEmpty() || canvasWidth <= 2f || canvasHeight <= 2f) return
@@ -844,9 +735,9 @@ internal fun DrawScope.drawTelemetryBackgroundGraph(
     val effectiveSamples = if (samples.size == 1) listOf(samples[0], samples[0]) else samples
     val hasChargingPower = effectiveSamples.any { it.wattage > 0.2f }
     val peakSampleW = effectiveSamples.maxOfOrNull { it.wattage } ?: 0f
-    val maxWattage = (peakSampleW * 1.15f).coerceAtLeast(10f)
+    val prevPeakW = previousSamples.maxOfOrNull { it.wattage } ?: 0f
+    val maxWattage = (maxOf(peakSampleW, prevPeakW) * 1.15f).coerceAtLeast(10f)
 
-    // Give Temperature its own upper-middle lane (38%..88%) so it stays visually separated from low power or floor
     val minSampleTemp = effectiveSamples.minOfOrNull { it.tempC } ?: 28f
     val maxSampleTemp = effectiveSamples.maxOfOrNull { it.tempC } ?: 32f
     val tempDelta = (maxSampleTemp - minSampleTemp).coerceAtLeast(0f)
@@ -863,6 +754,57 @@ internal fun DrawScope.drawTelemetryBackgroundGraph(
     fun mapWattY(wattage: Float): Float {
         val norm = (wattage / maxWattage).coerceIn(0f, 1f)
         return bottomY - graphHeight * (norm * 0.90f)
+    }
+
+    val strokeBoost = if (compactMode) 0.78f else 1f
+
+    // 0. Coalesced Power-Bank Unplug-Gap Vertical Markers
+    if (!compactMode && unplugGapFractions.isNotEmpty()) {
+        val gapDash = PathEffect.dashPathEffect(
+            intervals = floatArrayOf(3.dp.toPx(), 3.dp.toPx()),
+            phase = 0f
+        )
+        for (frac in unplugGapFractions) {
+            val gx = (frac * canvasWidth).coerceIn(1f, canvasWidth - 1f)
+            drawLine(
+                color = guideColor.copy(alpha = 0.24f),
+                start = Offset(gx, topY),
+                end = Offset(gx, bottomY),
+                strokeWidth = 1.dp.toPx(),
+                pathEffect = gapDash
+            )
+        }
+    }
+
+    // 0b. Previous Charge Ghost Curve (normalized [0..1] horizontal comparison behind active curve)
+    if (previousSamples.size >= 2) {
+        val prevStepX = canvasWidth / (previousSamples.size - 1).coerceAtLeast(1)
+        prevWattPath.reset()
+        var pPrevX = 0f
+        var pPrevY = mapWattY(previousSamples[0].wattage)
+        prevWattPath.moveTo(pPrevX, pPrevY)
+        for (i in 1 until previousSamples.size) {
+            val x = i * prevStepX
+            val y = mapWattY(previousSamples[i].wattage)
+            val midX = (pPrevX + x) * 0.5f
+            prevWattPath.cubicTo(midX, pPrevY, midX, y, x, y)
+            pPrevX = x
+            pPrevY = y
+        }
+        val ghostDots = PathEffect.dashPathEffect(
+            intervals = floatArrayOf(2.2.dp.toPx() * strokeBoost, 4.8.dp.toPx() * strokeBoost),
+            phase = 0f
+        )
+        drawPath(
+            path = prevWattPath,
+            color = guideColor.copy(alpha = 0.42f),
+            style = Stroke(
+                width = 1.9.dp.toPx() * strokeBoost,
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round,
+                pathEffect = ghostDots
+            )
+        )
     }
 
     val count = effectiveSamples.size
@@ -901,13 +843,12 @@ internal fun DrawScope.drawTelemetryBackgroundGraph(
     wattFillPath.lineTo(prevWX, bottomY)
     wattFillPath.close()
 
-    val strokeBoost = if (compactMode) 0.78f else 1f
     val dashEffect = PathEffect.dashPathEffect(
         intervals = floatArrayOf(6.dp.toPx() * strokeBoost, 4.dp.toPx() * strokeBoost),
         phase = 0f
     )
 
-    // 1. Dashed Temperature curve (no bottom fill so it never muddies solid Power wave)
+    // 1. Dashed Temperature curve
     drawPath(
         path = tempStrokePath,
         brush = Brush.horizontalGradient(
@@ -931,7 +872,7 @@ internal fun DrawScope.drawTelemetryBackgroundGraph(
         style = Stroke(width = 1.5.dp.toPx() * strokeBoost)
     )
 
-    // 2. Solid Power curve + gradient fill (or subtle 0W idle baseline when unplugged)
+    // 2. Solid Power curve + gradient fill
     if (hasChargingPower) {
         drawPath(
             path = wattFillPath,

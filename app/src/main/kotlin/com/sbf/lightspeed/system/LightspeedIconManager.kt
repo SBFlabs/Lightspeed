@@ -472,14 +472,21 @@ object LightspeedIconManager {
                 "system:direct_call" -> com.sbf.lightspeed.R.drawable.ic_direct_call
                 "system:screenshot" -> com.sbf.lightspeed.R.drawable.ic_screenshot
                 "system:lock_screen" -> com.sbf.lightspeed.R.drawable.ic_lock
+                "system:touch_lock" -> com.sbf.lightspeed.R.drawable.ic_lock
                 "system:power_menu" -> com.sbf.lightspeed.R.drawable.ic_lock
                 "system:media_play_pause" -> com.sbf.lightspeed.R.drawable.ic_play_arrow
                 "system:media_next" -> com.sbf.lightspeed.R.drawable.ic_skip_next
                 "system:media_prev" -> com.sbf.lightspeed.R.drawable.ic_skip_previous
                 "system:core_cooling" -> com.sbf.lightspeed.R.drawable.ic_power
-                "system:refueling_bay" -> com.sbf.lightspeed.R.drawable.ic_beacon_sparkle
-                "system:battery_exemption" -> com.sbf.lightspeed.R.drawable.ic_power
-                "system:culprit_hunter" -> com.sbf.lightspeed.R.drawable.ic_power
+                "system:refueling_bay" -> com.sbf.lightspeed.R.drawable.ic_refueling_bay
+                "system:battery_exemption" -> com.sbf.lightspeed.R.drawable.ic_native_battery
+                "system:culprit_hunter" -> com.sbf.lightspeed.R.drawable.ic_culprit_hunter
+                "system:sonic_deck", "system:audio_dock", "system:omniscient_audio",
+                "system:vocal_isolation_toggle", "system:volume_hud_show" -> com.sbf.lightspeed.R.drawable.ic_sonic_deck
+                "system:vista_deck", "system:display_dock", "system:smart_pixels_toggle",
+                "system:eye_care_toggle", "system:extra_dim_toggle" -> com.sbf.lightspeed.R.drawable.ic_vista_deck
+                "system:tactical_flyout" -> com.sbf.lightspeed.R.drawable.ic_widgets
+                "system:notifications", "system:quick_settings" -> com.sbf.lightspeed.R.drawable.ic_arrow_downward
                 "system:native_wifi_settings" -> com.sbf.lightspeed.R.drawable.ic_native_wifi
                 "system:native_bluetooth_settings" -> com.sbf.lightspeed.R.drawable.ic_native_bluetooth
                 "system:native_battery_settings" -> com.sbf.lightspeed.R.drawable.ic_native_battery

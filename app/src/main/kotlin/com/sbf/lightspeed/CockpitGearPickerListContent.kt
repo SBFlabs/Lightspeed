@@ -52,6 +52,16 @@ internal fun CockpitGearPickerItemList(
     onSelectActionMethod: (Pair<String, String>) -> Unit,
     onStateMutated: () -> Unit,
     singleSelectPrefKey: String?,
+    addingToListId: String? = null,
+    onCreateMyList: () -> Unit = {},
+    onRenameMyList: (com.sbf.lightspeed.system.ActionCustomList) -> Unit = {},
+    onDeleteMyList: (com.sbf.lightspeed.system.ActionCustomList) -> Unit = {},
+    onMoveMyList: (String, Int) -> Unit = { _, _ -> },
+    onToggleAddItemsMode: (String) -> Unit = {},
+    onMoveMyListItem: (String, String, Int) -> Unit = { _, _, _ -> },
+    onRemoveMyListItem: (String, String) -> Unit = { _, _ -> },
+    onOpenTrackpadLiveEdit: () -> Unit = {},
+    onOpenBotMacroLiveEdit: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -66,6 +76,71 @@ internal fun CockpitGearPickerItemList(
             contentType = { it::class.simpleName }
         ) { item ->
             when (item) {
+                is PickerRowItem.MyListsHeader -> PickerMyListsHeaderRow(
+                    item = item,
+                    dynamicPrimary = dynamicPrimary,
+                    dynamicSecondary = dynamicSecondary,
+                    onClick = {
+                        val key = "category:my_lists"
+                        onExpandedSubsectionsChanged(
+                            if (item.isExpanded) expandedSubsections - key else expandedSubsections + key
+                        )
+                    },
+                    onCreateList = onCreateMyList
+                )
+                is PickerRowItem.MyListsEmptyRow -> PickerMyListsEmptyRow(
+                    dynamicPrimary = dynamicPrimary,
+                    onCreateList = onCreateMyList
+                )
+                is PickerRowItem.MyListSubHeader -> PickerMyListSubHeaderRow(
+                    item = item,
+                    isEditingItemsTarget = addingToListId == item.list.id,
+                    dynamicPrimary = dynamicPrimary,
+                    dynamicSecondary = dynamicSecondary,
+                    onToggleExpand = {
+                        val key = "my_list:${item.list.id}"
+                        onExpandedSubsectionsChanged(
+                            if (item.isExpanded) expandedSubsections - key else expandedSubsections + key
+                        )
+                    },
+                    onToggleAddItemsMode = { onToggleAddItemsMode(item.list.id) },
+                    onRename = { onRenameMyList(item.list) },
+                    onMoveUp = { onMoveMyList(item.list.id, -1) },
+                    onMoveDown = { onMoveMyList(item.list.id, +1) },
+                    onDelete = { onDeleteMyList(item.list) }
+                )
+                is PickerRowItem.MyListEmptyItemsRow -> PickerMyListEmptyItemsRow(
+                    dynamicPrimary = dynamicPrimary,
+                    onStartAddItems = { onToggleAddItemsMode(item.listId) }
+                )
+                is PickerRowItem.MyListItemRow -> PickerMyListItemRow(
+                    item = item,
+                    isChecked = selectedTokens.contains(item.token),
+                    context = context,
+                    dynamicPrimary = dynamicPrimary,
+                    onSelect = {
+                        if (item.token.contains("type=app_shortcut")) {
+                            onLaunchWizard(item.token)
+                        } else {
+                            onTokenSelected(item.token)
+                        }
+                    },
+                    onLongClick = {
+                        if (item.token.contains("type=app_shortcut")) {
+                            LightspeedHapticEngine.tick(context)
+                            Toast.makeText(context, lsString(R.string.picker_shortcut_wizard_sub), Toast.LENGTH_SHORT).show()
+                        } else if (item.token == "system:core_cooling") {
+                            LightspeedHapticEngine.tick(context)
+                            Toast.makeText(context, lsString(R.string.picker_preview_reboot_blocked), Toast.LENGTH_SHORT).show()
+                        } else {
+                            LightspeedHapticEngine.click(context)
+                            ActionDispatcher.execute(context, item.token)
+                        }
+                    },
+                    onMoveUp = { onMoveMyListItem(item.listId, item.token, -1) },
+                    onMoveDown = { onMoveMyListItem(item.listId, item.token, +1) },
+                    onRemove = { onRemoveMyListItem(item.listId, item.token) }
+                )
                 is PickerRowItem.SystemHeader -> PickerSystemHeaderRow(
                     item = item,
                     dynamicSecondary = dynamicSecondary,
@@ -151,6 +226,15 @@ internal fun CockpitGearPickerItemList(
                                 prefs.edit()
                                     .putInt(LightspeedPreferences.KEY_VOLUME_SCRUB_STEP, volVal)
                                     .apply()
+                                safeReloadPreferences()
+                                onStateMutated()
+                            }
+                            LightspeedPreferences.KEY_ACTION_SWAP_DURATION_SEC -> {
+                                val sec = round(newVal).toInt().coerceIn(3, 60)
+                                prefs.edit()
+                                    .putInt(LightspeedPreferences.KEY_ACTION_SWAP_DURATION_SEC, sec)
+                                    .apply()
+                                com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(context)
                                 safeReloadPreferences()
                                 onStateMutated()
                             }
@@ -268,6 +352,20 @@ internal fun CockpitGearPickerItemList(
                                         LightspeedPreferences.saveHudStyle(prefs, singleSelectPrefKey, item.parentToken, style)
                                         safeReloadPreferences()
                                         onStateMutated()
+                                    }
+                                    item.optionKey.startsWith("action_swap_scope:") -> {
+                                        val nextScope = item.optionKey.removePrefix("action_swap_scope:")
+                                        prefs.edit().putString(LightspeedPreferences.KEY_ACTION_SWAP_SCOPE, nextScope).apply()
+                                        com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(context)
+                                        safeReloadPreferences()
+                                        onStateMutated()
+                                    }
+                                    item.optionKey == "trackpad_live_edit" -> {
+                                        onOpenTrackpadLiveEdit()
+                                    }
+                                    item.optionKey.startsWith("bot_macro_edit:") -> {
+                                        val botId = item.optionKey.removePrefix("bot_macro_edit:").toIntOrNull() ?: 1
+                                        onOpenBotMacroLiveEdit(botId)
                                     }
                                     else -> {
                                         val style = item.optionKey

@@ -241,6 +241,29 @@ class BotMacroEditorDialog : ComponentActivity() {
                                         }
                                     }
 
+                                    // Optional custom Macro label (shown live in Action Selection Menu & Trackpad)
+                                    val macroNameKey = "${com.sbf.lightspeed.system.LightspeedPreferences.KEY_BOT_MACRO_NAME_PREFIX}$botId"
+                                    var customMacroName by remember(botId) {
+                                        mutableStateOf(prefs.getString(macroNameKey, "") ?: "")
+                                    }
+                                    androidx.compose.material3.OutlinedTextField(
+                                        value = customMacroName,
+                                        onValueChange = { next ->
+                                            customMacroName = next.take(36)
+                                            val clean = customMacroName.trim()
+                                            prefs.edit().apply {
+                                                if (clean.isEmpty()) remove(macroNameKey) else putString(macroNameKey, clean)
+                                            }.apply()
+                                            com.sbf.lightspeed.settings.LightspeedActionRegistry.labelCache["bot:macro_$botId"] =
+                                                com.sbf.lightspeed.settings.resolveDynamicTokenLabel(this@BotMacroEditorDialog, "bot:macro_$botId")
+                                            com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(this@BotMacroEditorDialog)
+                                        },
+                                        singleLine = true,
+                                        label = { Text(lsString(R.string.bot_macro_custom_name_label), fontSize = 10.sp) },
+                                        placeholder = { Text(lsString(R.string.act_bot_macro, botId.toString()), fontSize = 11.sp) },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+
                                     // Scope Selector Chips: [ This App (Default) | This Window | Global ]
                                     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text("MACRO SCOPE", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = lsColors.accentInfo)

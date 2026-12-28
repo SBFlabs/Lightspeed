@@ -126,7 +126,8 @@ fun ConsciousAirlockAppPickerContent(
     val lsColors = LightspeedStyle.colors
     val config = androidx.compose.ui.platform.LocalConfiguration.current
     val effectiveListHeight = listHeight ?: (config.screenHeightDp * 0.50f).dp.coerceIn(220.dp, 460.dp)
-    val isLandscapeCompactRail = config.screenHeightDp < 540
+    var measuredListBoxHeightDp by remember { mutableFloatStateOf(effectiveListHeight.value) }
+    val needsTwoColumnRail = measuredListBoxHeightDp < (FULL_ALPHABET_INDEX.size * 12.8f)
     val view = LocalView.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusRequester = remember { FocusRequester() }
@@ -367,12 +368,18 @@ fun ConsciousAirlockAppPickerContent(
                 // Main A-Z Application List + Lightspeed A-Z Index Fast-Scroll Bar
                 val showFastScroller = searchQuery.isBlank() && filteredApps.size > 6
                 val headerItemOffset = if (aboveListContent != null) 1 else 0
-                val railWidthDp = if (isLandscapeCompactRail) 34.dp else 20.dp
+                val localDensity = LocalDensity.current
+                val railWidthDp = if (needsTwoColumnRail) 36.dp else 20.dp
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f, fill = false)
                         .heightIn(max = effectiveListHeight)
+                        .onSizeChanged { sz ->
+                            if (sz.height > 0) {
+                                measuredListBoxHeightDp = with(localDensity) { sz.height.toDp().value }
+                            }
+                        }
                 ) {
                     LazyColumn(
                         state = listState,
@@ -471,7 +478,7 @@ private fun AirlockAlphabetFastScroller(
     var barWidthPx by remember { mutableFloatStateOf(1f) }
     var isDragging by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
-    val twoColThresholdPx = with(density) { 250.dp.toPx() }
+    val twoColThresholdPx = with(density) { (FULL_ALPHABET_INDEX.size * 12.8f).dp.toPx() }
     val useTwoColumns = barHeightPx > 1f && barHeightPx < twoColThresholdPx
     val leftAlphabet = remember { FULL_ALPHABET_INDEX.subList(0, 14) }
     val rightAlphabet = remember { FULL_ALPHABET_INDEX.subList(14, FULL_ALPHABET_INDEX.size) }

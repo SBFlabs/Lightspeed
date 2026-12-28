@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,16 +51,19 @@ import com.sbf.lightspeed.system.logSwallowed
 import com.sbf.lightspeed.system.lsString
 import com.sbf.lightspeed.ui.theme.LightspeedStyle
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 @Stable
 class DeflectorUnifiedUiState(
     initialScrubLinked: Boolean,
     initialGestureTied: Map<String, Boolean>,
+    initialGroupExpanded: Map<String, Boolean>,
     initialSubOrderStr: String,
     initialPinnedSection: String?
 ) {
     var isScrubLinked by mutableStateOf(initialScrubLinked)
     var gestureTiedState by mutableStateOf(initialGestureTied)
+    var groupExpandedState by mutableStateOf(initialGroupExpanded)
     var pendingRevealRowKey by mutableStateOf<String?>(null)
     var unifiedSubOrderStr by mutableStateOf(initialSubOrderStr)
     var localPinnedSection by mutableStateOf(initialPinnedSection)
@@ -74,6 +78,7 @@ fun rememberDeflectorUnifiedUiState(
 ): DeflectorUnifiedUiState {
     val subOrderKey = if (isLeft) LightspeedPreferences.KEY_SUB_ORDER_LEFT_UNIFIED else LightspeedPreferences.KEY_SUB_ORDER_UNIFIED
     val subPinnedKey = if (isLeft) LightspeedPreferences.KEY_SUB_PINNED_LEFT_UNIFIED else LightspeedPreferences.KEY_SUB_PINNED_UNIFIED
+    val secKey = if (isLeft) "left_unified" else "unified"
     return remember(isLeft, subOrderKey, subPinnedKey) {
         DeflectorUnifiedUiState(
             initialScrubLinked = LightspeedPreferences.isScrubRegionsLinked(context, isLeft = isLeft),
@@ -83,6 +88,9 @@ fun rememberDeflectorUnifiedUiState(
                     "${it.first}_HOLD" to LightspeedPreferences.isGestureUnified(context, isLeft = isLeft, "${it.first}_HOLD")
                 )
             }.toMap(),
+            initialGroupExpanded = DeflectorGestureGroup.entries.associate { grp ->
+                grp.id to prefs.getBoolean("pref_sub_def_grp_${secKey}_${grp.id}", grp.defaultExpanded)
+            },
             initialSubOrderStr = prefs.getString(subOrderKey, "geo,scrub,gestures") ?: "geo,scrub,gestures",
             initialPinnedSection = prefs.getString(subPinnedKey, "gestures")
         )
@@ -125,6 +133,59 @@ fun LazyListScope.renderDeflectorUnifiedSection(
     val macroPrefix = if (isLeft) "LEFT_" else ""
     val sidebarPrefix = if (isLeft) "pref_sidebar_left_" else "pref_sidebar_"
     val secUnifiedKey = if (isLeft) "left_unified" else "unified"
+        CentralCommandTabNavigator.deflectorRevealRequest.value?.let { (reqTab, reqKey, _) ->
+            val myTab = if (isLeft) 0 else 2
+            if (reqTab == myTab) {
+                CentralCommandTabNavigator.deflectorRevealRequest.value = null
+                if (reqKey == "scrub") {
+                    coroutineScope.launch {
+                        kotlinx.coroutines.delay(140L)
+                        val total = listState.layoutInfo.totalItemsCount
+                        val scrubIdx = listState.layoutInfo.visibleItemsInfo
+                            .firstOrNull { it.key == "${unifiedSecId}_scrub" }?.index
+                            ?: (if (isExpanded) 1 else 0)
+                        if (total > 0) {
+                            listState.animateScrollToItem(scrubIdx.coerceIn(0, total - 1))
+                        }
+                    }
+                } else {
+                    val rowKey = reqKey.removePrefix("unified:").removePrefix("split:")
+                    val isSplit = reqKey.startsWith("split:")
+                    if (!isSplit) {
+                        val grp = groupForDeflectorVector(rowKey)
+                        uiState.groupExpandedState = uiState.groupExpandedState + (grp.id to true)
+                    }
+                    uiState.pendingRevealRowKey = reqKey
+                    coroutineScope.launch {
+                        kotlinx.coroutines.delay(160L)
+                        val total = listState.layoutInfo.totalItemsCount
+                        if (total > 0) {
+                            val baseTarget = rowKey.removeSuffix("_HOLD")
+                            val targetKey = if (isSplit) {
+                                "${unifiedSecId}_scrub"
+                            } else {
+                                "${unifiedSecId}_gest_card_$baseTarget"
+                            }
+                            val vis = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == targetKey }?.index
+                            if (vis != null) {
+                                listState.animateScrollToItem(vis.coerceIn(0, total - 1))
+                            } else {
+                                val gestHdr = listState.layoutInfo.visibleItemsInfo
+                                    .firstOrNull { it.key == "${unifiedSecId}_gest_hdr" }?.index ?: 2
+                                val off = computeUnifiedGestureRowOffset(
+                                    rowKey = rowKey,
+                                    isScrubLinked = uiState.isScrubLinked,
+                                    gestureTiedState = uiState.gestureTiedState,
+                                    groupExpandedState = uiState.groupExpandedState,
+                                    customVectors = customVectors
+                                )
+                                listState.animateScrollToItem((gestHdr + 1 + off).coerceIn(0, total - 1))
+                            }
+                        }
+                    }
+                }
+            }
+        }
     val subOrderKey = if (isLeft) LightspeedPreferences.KEY_SUB_ORDER_LEFT_UNIFIED else LightspeedPreferences.KEY_SUB_ORDER_UNIFIED
     val subPinnedKey = if (isLeft) LightspeedPreferences.KEY_SUB_PINNED_LEFT_UNIFIED else LightspeedPreferences.KEY_SUB_PINNED_UNIFIED
     val defaultUnifiedSubOrder = listOf("geo", "scrub", "gestures")
@@ -283,7 +344,60 @@ fun LazyListScope.renderDeflectorUnifiedSection(
                             onScrubToggle = onScrubToggle,
                             isGesturesExpanded = isGesturesExpanded,
                             onGesturesToggle = onGesturesToggle,
-                            onMooringConfirm = onMooringConfirm
+                            onMooringConfirm = onMooringConfirm,
+                            onScrollToUnifiedRow = { rowKey ->
+                                if (rowKey != "SCRUBBING") {
+                                    val targetGrp = groupForDeflectorVector(rowKey)
+                                    if (uiState.groupExpandedState[targetGrp.id] != true) {
+                                        uiState.groupExpandedState = uiState.groupExpandedState + (targetGrp.id to true)
+                                        prefs.edit().putBoolean("pref_sub_def_grp_${secUnifiedKey}_${targetGrp.id}", true).apply()
+                                    }
+                                }
+                                coroutineScope.launch {
+                                    // Allow the collapsing Separate Controls sub-accordion and expanding
+                                    // Unified Gesture Matrix items to finish recomposing before scrolling.
+                                    withFrameNanos { }
+                                    withFrameNanos { }
+                                    kotlinx.coroutines.delay(45L)
+                                    val total = listState.layoutInfo.totalItemsCount
+                                    if (total <= 0) return@launch
+                                    val baseRowKey = rowKey.removeSuffix("_HOLD")
+                                    val targetKey = if (rowKey == "SCRUBBING") {
+                                        "${unifiedSecId}_gest_SCRUBBING"
+                                    } else {
+                                        "${unifiedSecId}_gest_card_$baseRowKey"
+                                    }
+                                    val visible = listState.layoutInfo.visibleItemsInfo
+                                    val exactVis = visible.firstOrNull { it.key == targetKey }
+                                    val targetIdx = if (exactVis != null) {
+                                        exactVis.index
+                                    } else {
+                                        val hdrIdx = visible.firstOrNull { it.key == "${unifiedSecId}_gest_hdr" }?.index
+                                            ?: visible.firstOrNull { it.key == "${unifiedSecId}_scrub" }?.let { scrubItem ->
+                                                val delta = currentUnifiedSubOrder.indexOf("gestures") - currentUnifiedSubOrder.indexOf("scrub")
+                                                (scrubItem.index + delta).coerceAtLeast(0)
+                                            }
+                                            ?: visible.firstOrNull { it.key == "${unifiedSecId}_hdr" }?.let { hdrItem ->
+                                                hdrItem.index + 1 + currentUnifiedSubOrder.indexOf("gestures").coerceAtLeast(0)
+                                            }
+                                        if (hdrIdx != null) {
+                                            val rowOffset = computeUnifiedGestureRowOffset(
+                                                rowKey = rowKey,
+                                                isScrubLinked = uiState.isScrubLinked,
+                                                gestureTiedState = uiState.gestureTiedState,
+                                                groupExpandedState = uiState.groupExpandedState,
+                                                customVectors = customVectors
+                                            )
+                                            (hdrIdx + 1 + rowOffset).coerceIn(0, total - 1)
+                                        } else {
+                                            (total - 1).coerceAtLeast(0)
+                                        }
+                                    }
+                                    listState.animateScrollToItem(targetIdx.coerceIn(0, total - 1))
+                                    withFrameNanos { }
+                                    uiState.pendingRevealRowKey = "unified:$rowKey"
+                                }
+                            }
                         )
                     }
                 }
@@ -347,6 +461,12 @@ fun LazyListScope.renderDeflectorUnifiedSection(
                 }
 
                 if (isGesturesExpanded) {
+                    item(key = "${unifiedSecId}_gest_guides_toggle", contentType = "deflector_guides_toggle") {
+                        UnifiedGestureRowSlice(isLastRow = false, isLastSub = isLastSub) {
+                            GestureFingerProgressToggleRow(context = context, prefs = prefs)
+                        }
+                    }
+
                     if (unifiedCount == 0) {
                         item(key = "${unifiedSecId}_gest_empty", contentType = "deflector_unified_gest_empty") {
                             val lsColors = LightspeedStyle.colors
@@ -366,18 +486,15 @@ fun LazyListScope.renderDeflectorUnifiedSection(
                             }
                         }
                     } else {
-                        val tiedRows = buildList<Pair<String, Pair<Pair<String, ArrowDirection>, Boolean>>> {
-                            customVectors.forEach { (vectorKey, pairInfo) ->
-                                if (uiState.gestureTiedState[vectorKey] ?: true) {
-                                    add(vectorKey to (pairInfo to false))
-                                }
-                                if (uiState.gestureTiedState["${vectorKey}_HOLD"] ?: true) {
-                                    add("${vectorKey}_HOLD" to (pairInfo to true))
-                                }
+                        val activeGroups = DeflectorGestureGroup.entries.mapNotNull { grp ->
+                            val grpVectors = customVectors.filter { (vk, _) ->
+                                groupForDeflectorVector(vk) == grp &&
+                                    ((uiState.gestureTiedState[vk] ?: true) || (uiState.gestureTiedState["${vk}_HOLD"] ?: true))
                             }
+                            if (grpVectors.isNotEmpty()) grp to grpVectors else null
                         }
                         if (uiState.isScrubLinked) {
-                            val scrubIsLast = tiedRows.isEmpty()
+                            val scrubIsLast = activeGroups.isEmpty()
                             item(key = "${unifiedSecId}_gest_SCRUBBING", contentType = "gesture_scrub_row") {
                                 UnifiedGestureRowSlice(isLastRow = scrubIsLast, isLastSub = isLastSub) {
                                     val onSeverScrubber = {
@@ -398,8 +515,16 @@ fun LazyListScope.renderDeflectorUnifiedSection(
                                                         onScrubToggle()
                                                         prefs.edit().putBoolean("pref_sub_scrub_${secUnifiedKey}", true).apply()
                                                     }
-                                                    try { LightspeedAccessibilityService.instance?.reloadPreferences() } catch (e: Exception) { logSwallowed("DeflectorUnifiedLazySection.kt", "onSeverScrubber", e) }
-                                                    uiState.pendingRevealRowKey = "split:SCRUBBING"
+                                                    coroutineScope.launch {
+                                                        scrollToSplitScrubRow(
+                                                            listState = listState,
+                                                            unifiedSecId = unifiedSecId,
+                                                            currentUnifiedSubOrder = currentUnifiedSubOrder,
+                                                            uiState = uiState,
+                                                            splitRowKey = "split:SCRUBBING"
+                                                        )
+                                                        try { LightspeedAccessibilityService.instance?.reloadPreferences() } catch (e: Exception) { logSwallowed("DeflectorUnifiedLazySection.kt", "onSeverScrubber", e) }
+                                                    }
                                                 }
                                             )
                                         )
@@ -434,62 +559,112 @@ fun LazyListScope.renderDeflectorUnifiedSection(
                             }
                         }
 
-                        tiedRows.forEachIndexed { rowIdx, (rowKey, infoPair) ->
-                            val (pairInfo, isHold) = infoPair
-                            val (vectorTitle, arrowEnum) = pairInfo
-                            val baseVectorKey = if (isHold) rowKey.removeSuffix("_HOLD") else rowKey
-                            val isLastRow = rowIdx == tiedRows.lastIndex
-                            item(key = "${unifiedSecId}_gest_$rowKey", contentType = "gesture_row") {
-                                UnifiedGestureRowSlice(isLastRow = isLastRow, isLastSub = isLastSub) {
-                                    val onSeverVector = {
-                                        val displayLabel = if (isHold) lsString(R.string.gest_hold_short, vectorTitle) else vectorTitle
-                                        onMooringConfirm(
-                                            MooringConfirmData(
-                                                title = lsString(R.string.def_split_vec_title),
-                                                message = lsString(R.string.def_split_vec_msg, displayLabel),
-                                                confirmLabel = lsString(R.string.cc_common_split),
-                                                isSever = true,
-                                                onConfirm = {
-                                                    uiState.gestureTiedState = uiState.gestureTiedState + (rowKey to false)
-                                                    LightspeedPreferences.setGestureUnified(context, isLeft = isLeft, rowKey, false)
-                                                    val currentVal = prefs.getString("pref_macro_action_${macroPrefix}UNIFIED_${rowKey}", "none") ?: "none"
-                                                    val editor = prefs.edit()
-                                                    val topKey = if (isHold) "pref_macro_action_${macroPrefix}TOP_${baseVectorKey}_HOLD" else "pref_macro_action_${macroPrefix}TOP_${baseVectorKey}"
-                                                    val btmKey = if (isHold) "pref_macro_action_${macroPrefix}BOTTOM_${baseVectorKey}_HOLD" else "pref_macro_action_${macroPrefix}BOTTOM_${baseVectorKey}"
-                                                    if (!prefs.contains(topKey)) editor.putString(topKey, currentVal)
-                                                    if (!prefs.contains(btmKey)) editor.putString(btmKey, currentVal)
-                                                    editor.apply()
-                                                    if (!isScrubExpanded) {
-                                                        onScrubToggle()
-                                                        prefs.edit().putBoolean("pref_sub_scrub_${secUnifiedKey}", true).apply()
-                                                    }
-                                                    try { LightspeedAccessibilityService.instance?.reloadPreferences() } catch (e: Exception) { logSwallowed("DeflectorUnifiedLazySection.kt", "onSeverVector:$rowKey", e) }
-                                                    uiState.pendingRevealRowKey = "split:$rowKey"
-                                                }
-                                            )
-                                        )
-                                    }
-                                    RopeRevealTarget(
-                                        rowKey = "unified:$rowKey",
-                                        pendingKey = uiState.pendingRevealRowKey,
-                                        onRevealed = { uiState.pendingRevealRowKey = null }
-                                    ) {
-                                        GestureMappingRow(
-                                            context = context,
-                                            prefs = prefs,
-                                            direction = arrowEnum,
-                                            isHold = isHold,
-                                            keyResName = "pref_macro_action_${macroPrefix}UNIFIED_${rowKey}",
-                                            defaultTitle = if (isHold) lsString(R.string.gest_hold_modifier, vectorTitle) else vectorTitle,
-                                            options = dynamicActionTokens,
-                                            labelCache = tokenLabelCache,
-                                            showMooringRope = true,
-                                            isMooringTied = true,
-                                            onToggleMooring = { onSeverVector() },
-                                            onMirrorMooring = {
-                                                mirrorGestureToOppositeFlank(context, prefs, isLeft, baseVectorKey, isHold = isHold, isCurrentlyTied = true)
+                        activeGroups.forEachIndexed { grpIdx, (grp, grpVectors) ->
+                            val isGrpExpanded = uiState.groupExpandedState[grp.id] ?: grp.defaultExpanded
+                            val isLastGroup = grpIdx == activeGroups.lastIndex
+                            val hdrIsLastRow = isLastGroup && !isGrpExpanded
+
+                            item(key = "${unifiedSecId}_gest_grp_${grp.id}", contentType = "gesture_group_hdr") {
+                                val activeCount = grpVectors.sumOf { (vk, _) ->
+                                    val bTied = uiState.gestureTiedState[vk] ?: true
+                                    val hTied = uiState.gestureTiedState["${vk}_HOLD"] ?: true
+                                    val bKey = "pref_macro_action_${macroPrefix}UNIFIED_${vk}"
+                                    val hKey = "pref_macro_action_${macroPrefix}UNIFIED_${vk}_HOLD"
+                                    (if (bTied && isDeflectorActionBound(prefs, bKey)) 1 else 0) +
+                                        (if (hTied && isDeflectorActionBound(prefs, hKey)) 1 else 0)
+                                }
+                                UnifiedGestureRowSlice(isLastRow = hdrIsLastRow, isLastSub = isLastSub) {
+                                    DeflectorGestureGroupHeader(
+                                        context = context,
+                                        group = grp,
+                                        activeCount = activeCount,
+                                        isExpanded = isGrpExpanded,
+                                        onToggle = {
+                                            val next = !isGrpExpanded
+                                            uiState.groupExpandedState = uiState.groupExpandedState + (grp.id to next)
+                                            prefs.edit().putBoolean("pref_sub_def_grp_${secUnifiedKey}_${grp.id}", next).apply()
+                                        }
+                                    )
+                                }
+                            }
+
+                            if (isGrpExpanded) {
+                                grpVectors.forEachIndexed { vIdx, (vectorKey, pairInfo) ->
+                                    val (vectorTitle, arrowEnum) = pairInfo
+                                    val holdRowKey = "${vectorKey}_HOLD"
+                                    val baseTied = uiState.gestureTiedState[vectorKey] ?: true
+                                    val holdTied = uiState.gestureTiedState[holdRowKey] ?: true
+                                    val isLastRow = isLastGroup && vIdx == grpVectors.lastIndex
+
+                                    item(key = "${unifiedSecId}_gest_card_$vectorKey", contentType = "gesture_row") {
+                                        UnifiedGestureRowSlice(isLastRow = isLastRow, isLastSub = isLastSub) {
+                                            fun buildSeverCallback(targetRowKey: String, isHoldMode: Boolean): () -> Unit = {
+                                                val displayLabel = if (isHoldMode) lsString(R.string.gest_hold_short, vectorTitle) else vectorTitle
+                                                onMooringConfirm(
+                                                    MooringConfirmData(
+                                                        title = lsString(R.string.def_split_vec_title),
+                                                        message = lsString(R.string.def_split_vec_msg, displayLabel),
+                                                        confirmLabel = lsString(R.string.cc_common_split),
+                                                        isSever = true,
+                                                        onConfirm = {
+                                                            uiState.gestureTiedState = uiState.gestureTiedState + (targetRowKey to false)
+                                                            LightspeedPreferences.setGestureUnified(context, isLeft = isLeft, targetRowKey, false)
+                                                            val currentVal = prefs.getString("pref_macro_action_${macroPrefix}UNIFIED_${targetRowKey}", "none") ?: "none"
+                                                            val editor = prefs.edit()
+                                                            val topKey = if (isHoldMode) "pref_macro_action_${macroPrefix}TOP_${vectorKey}_HOLD" else "pref_macro_action_${macroPrefix}TOP_${vectorKey}"
+                                                            val btmKey = if (isHoldMode) "pref_macro_action_${macroPrefix}BOTTOM_${vectorKey}_HOLD" else "pref_macro_action_${macroPrefix}BOTTOM_${vectorKey}"
+                                                            if (!prefs.contains(topKey)) editor.putString(topKey, currentVal)
+                                                            if (!prefs.contains(btmKey)) editor.putString(btmKey, currentVal)
+                                                            editor.apply()
+                                                            if (!isScrubExpanded) {
+                                                                onScrubToggle()
+                                                                prefs.edit().putBoolean("pref_sub_scrub_${secUnifiedKey}", true).apply()
+                                                            }
+                                                            coroutineScope.launch {
+                                                                scrollToSplitScrubRow(
+                                                                    listState = listState,
+                                                                    unifiedSecId = unifiedSecId,
+                                                                    currentUnifiedSubOrder = currentUnifiedSubOrder,
+                                                                    uiState = uiState,
+                                                                    splitRowKey = "split:$targetRowKey"
+                                                                )
+                                                                try { LightspeedAccessibilityService.instance?.reloadPreferences() } catch (e: Exception) { logSwallowed("DeflectorUnifiedLazySection.kt", "onSeverVector:$targetRowKey", e) }
+                                                            }
+                                                        }
+                                                    )
+                                                )
                                             }
-                                        )
+
+                                            val pendingIsHold = uiState.pendingRevealRowKey == "unified:$holdRowKey"
+                                            val revealKey = if (pendingIsHold) "unified:$holdRowKey" else "unified:$vectorKey"
+                                            RopeRevealTarget(
+                                                rowKey = revealKey,
+                                                pendingKey = uiState.pendingRevealRowKey,
+                                                onRevealed = { uiState.pendingRevealRowKey = null }
+                                            ) {
+                                                PairedDeflectorGestureCard(
+                                                    context = context,
+                                                    prefs = prefs,
+                                                    cardKey = "${secUnifiedKey}_${vectorKey}",
+                                                    vectorTitle = vectorTitle,
+                                                    arrowDirection = arrowEnum,
+                                                    basePrefKey = if (baseTied) "pref_macro_action_${macroPrefix}UNIFIED_${vectorKey}" else null,
+                                                    holdPrefKey = if (holdTied) "pref_macro_action_${macroPrefix}UNIFIED_${holdRowKey}" else null,
+                                                    dynamicActionTokens = dynamicActionTokens,
+                                                    tokenLabelCache = tokenLabelCache,
+                                                    forceHoldSignal = pendingIsHold,
+                                                    showMooringRope = true,
+                                                    onSeverBase = buildSeverCallback(vectorKey, isHoldMode = false),
+                                                    onMirrorBase = {
+                                                        mirrorGestureToOppositeFlank(context, prefs, isLeft, vectorKey, isHold = false, isCurrentlyTied = true)
+                                                    },
+                                                    onSeverHold = buildSeverCallback(holdRowKey, isHoldMode = true),
+                                                    onMirrorHold = {
+                                                        mirrorGestureToOppositeFlank(context, prefs, isLeft, vectorKey, isHold = true, isCurrentlyTied = true)
+                                                    }
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -566,4 +741,68 @@ private fun UnifiedGestureRowSlice(
             content()
         }
     }
+}
+
+private fun computeUnifiedGestureRowOffset(
+    rowKey: String,
+    isScrubLinked: Boolean,
+    gestureTiedState: Map<String, Boolean>,
+    groupExpandedState: Map<String, Boolean>,
+    customVectors: List<Pair<String, Pair<String, ArrowDirection>>>
+): Int {
+    // +1 for GestureFingerProgressToggleRow item right under gest_hdr
+    var offset = 1
+    if (rowKey == "SCRUBBING") return offset
+    if (isScrubLinked) offset++
+
+    val baseTarget = rowKey.removeSuffix("_HOLD")
+    for (grp in DeflectorGestureGroup.entries) {
+        val grpVectors = customVectors.filter { (vk, _) ->
+            groupForDeflectorVector(vk) == grp &&
+                ((gestureTiedState[vk] ?: true) || (gestureTiedState["${vk}_HOLD"] ?: true))
+        }
+        if (grpVectors.isEmpty()) continue
+        offset++ // group header item
+        val expanded = groupExpandedState[grp.id] ?: grp.defaultExpanded
+        if (expanded) {
+            for ((vk, _) in grpVectors) {
+                if (vk == baseTarget) return offset
+                offset++
+            }
+        }
+    }
+    return offset
+}
+
+private suspend fun scrollToSplitScrubRow(
+    listState: LazyListState,
+    unifiedSecId: String,
+    currentUnifiedSubOrder: List<String>,
+    uiState: DeflectorUnifiedUiState,
+    splitRowKey: String
+) {
+    // Wait a single frame for the expanding Separate Controls sub-accordion to land in layoutInfo.
+    withFrameNanos { }
+    val total = listState.layoutInfo.totalItemsCount
+    if (total <= 0) return
+
+    val scrubKey = "${unifiedSecId}_scrub"
+    val scrubPos = currentUnifiedSubOrder.indexOf("scrub").coerceAtLeast(0)
+    val visible = listState.layoutInfo.visibleItemsInfo
+    val targetIdx = visible.firstOrNull { it.key == scrubKey }?.index
+        ?: visible.firstOrNull { it.key == "${unifiedSecId}_hdr" }?.let { it.index + 1 + scrubPos }
+        ?: visible.firstOrNull { it.key == "${unifiedSecId}_geo" }?.let { geo ->
+            val delta = scrubPos - currentUnifiedSubOrder.indexOf("geo").coerceAtLeast(0)
+            (geo.index + delta).coerceAtLeast(0)
+        }
+        ?: visible.firstOrNull { it.key == "${unifiedSecId}_gest_hdr" }?.let { gest ->
+            val delta = scrubPos - currentUnifiedSubOrder.indexOf("gestures").coerceAtLeast(0)
+            (gest.index + delta).coerceAtLeast(0)
+        }
+
+    if (targetIdx != null) {
+        listState.scrollToItem(targetIdx.coerceIn(0, total - 1))
+        withFrameNanos { }
+    }
+    uiState.pendingRevealRowKey = splitRowKey
 }

@@ -342,7 +342,7 @@ object LightspeedPreferences :
     const val KEY_VOLUME_SCRUB_STEP = "pref_volume_scrub_step"
     const val KEY_VOLUME_SCRUB_RESOLUTION = "pref_volume_scrub_resolution"
     const val KEY_HUD_STYLE_DEFAULT = "pref_macro_hud_style_default"
-    const val DEFAULT_HUD_STYLE = "canopy_droppod"
+    const val DEFAULT_HUD_STYLE = "signature_auto"
 
     // Power Button Safety & Experimental Labs Keys
     const val KEY_POWER_SINGLE_PRESS_UNLOCKED = "pref_power_single_press_unlocked"
@@ -437,6 +437,7 @@ object LightspeedPreferences :
     // Display, Eye Care, Smart Pixels & Mindful Airlock
     const val KEY_EXTRA_DIM_ENABLED = "pref_extra_dim_enabled"
     const val KEY_EXTRA_DIM_LEVEL = "pref_extra_dim_level"
+    const val KEY_STAY_ON_WHILE_CHARGING = "pref_stay_on_while_charging"
     const val KEY_EYE_CARE_ENABLED = "pref_eye_care_enabled"
     const val KEY_EYE_CARE_TEMP = "pref_eye_care_temp"
     const val KEY_EYE_CARE_MODE = "pref_eye_care_mode"
@@ -459,12 +460,48 @@ object LightspeedPreferences :
     const val KEY_CONSCIOUS_AIRLOCK_WINDOW_MODE = "pref_conscious_airlock_window_mode"
     const val KEY_CONSCIOUS_AIRLOCK_GRACE_ENABLED = "pref_conscious_airlock_grace_enabled"
     const val KEY_CONSCIOUS_AIRLOCK_GRACE_MINUTES = "pref_conscious_airlock_grace_minutes"
+    const val KEY_CONSCIOUS_AIRLOCK_BYPASS_CUSTOM_TABS = "pref_conscious_airlock_bypass_custom_tabs"
+    const val KEY_CONSCIOUS_AIRLOCK_BYPASS_PWAS = "pref_conscious_airlock_bypass_pwas"
+    const val KEY_CONSCIOUS_AIRLOCK_BYPASS_CHAT_BUBBLES = "pref_conscious_airlock_bypass_chat_bubbles"
+    const val KEY_CONSCIOUS_AIRLOCK_STYLE = "pref_conscious_airlock_style"
+    const val KEY_CONSCIOUS_AIRLOCK_DURATION_SECONDS = "pref_conscious_airlock_duration_seconds"
+    const val AIRLOCK_STYLE_STANDARD = "standard"
+    const val AIRLOCK_STYLE_MEDITATIVE = "meditative"
+    const val DEFAULT_AIRLOCK_STYLE = AIRLOCK_STYLE_MEDITATIVE
+    const val DEFAULT_AIRLOCK_DURATION_SECONDS = 5
+    const val MIN_AIRLOCK_DURATION_SECONDS = 3
+    const val MAX_AIRLOCK_DURATION_SECONDS = 30
     const val DEFAULT_AIRLOCK_GRACE_MINUTES = 10
     val AIRLOCK_GRACE_PRESET_MINUTES = intArrayOf(2, 5, 10, 15, 30)
     const val AIRLOCK_ABORT_MODE_CLOSE_APP = "close_app"
     const val AIRLOCK_ABORT_MODE_GO_HOME = "go_home"
     const val AIRLOCK_WINDOW_MODE_FIXED_TODAY = "fixed_today"
     const val AIRLOCK_WINDOW_MODE_ROLLING_24H = "rolling_24h"
+
+    data class AirlockStyleSpec(
+        val id: String,
+        val labelRes: Int,
+        val freeTier: Boolean
+    )
+
+    val AIRLOCK_STYLE_SPECS: List<AirlockStyleSpec> = listOf(
+        AirlockStyleSpec(AIRLOCK_STYLE_MEDITATIVE, com.sbf.lightspeed.R.string.airlock_style_meditative, freeTier = true),
+        AirlockStyleSpec(AIRLOCK_STYLE_STANDARD, com.sbf.lightspeed.R.string.airlock_style_standard, freeTier = true)
+    )
+
+    fun getAirlockStyle(
+        prefs: android.content.SharedPreferences,
+        isInfinityUnlocked: Boolean = true
+    ): String {
+        val raw = prefs.getString(KEY_CONSCIOUS_AIRLOCK_STYLE, DEFAULT_AIRLOCK_STYLE)
+            ?: DEFAULT_AIRLOCK_STYLE
+        val spec = AIRLOCK_STYLE_SPECS.firstOrNull { it.id == raw } ?: return DEFAULT_AIRLOCK_STYLE
+        return if (spec.freeTier || isInfinityUnlocked) spec.id else DEFAULT_AIRLOCK_STYLE
+    }
+
+    fun getAirlockDurationSeconds(prefs: android.content.SharedPreferences): Int =
+        prefs.getInt(KEY_CONSCIOUS_AIRLOCK_DURATION_SECONDS, DEFAULT_AIRLOCK_DURATION_SECONDS)
+            .coerceIn(MIN_AIRLOCK_DURATION_SECONDS, MAX_AIRLOCK_DURATION_SECONDS)
 
     fun isAirlockGraceEnabled(prefs: android.content.SharedPreferences): Boolean =
         prefs.getBoolean(KEY_CONSCIOUS_AIRLOCK_GRACE_ENABLED, true)
@@ -474,6 +511,15 @@ object LightspeedPreferences :
 
     fun getAirlockGracePeriodMs(prefs: android.content.SharedPreferences): Long =
         if (isAirlockGraceEnabled(prefs)) getAirlockGraceMinutes(prefs).toLong() * 60_000L else 0L
+
+    fun isAirlockCustomTabsBypassed(prefs: android.content.SharedPreferences): Boolean =
+        prefs.getBoolean(KEY_CONSCIOUS_AIRLOCK_BYPASS_CUSTOM_TABS, true)
+
+    fun isAirlockPwasBypassed(prefs: android.content.SharedPreferences): Boolean =
+        prefs.getBoolean(KEY_CONSCIOUS_AIRLOCK_BYPASS_PWAS, true)
+
+    fun isAirlockChatBubblesBypassed(prefs: android.content.SharedPreferences): Boolean =
+        prefs.getBoolean(KEY_CONSCIOUS_AIRLOCK_BYPASS_CHAT_BUBBLES, true)
 
     // Haptics Customization & Profiles
     const val KEY_HAPTIC_PROFILE = "pref_haptic_profile"
@@ -559,7 +605,7 @@ object LightspeedPreferences :
     const val GRAVITY_HUD_STYLE_CANOPY = "canopy_droppod"
     const val GRAVITY_HUD_STYLE_SIGNATURE = "signature_gravity_gyro"
     const val GRAVITY_HUD_STYLE_ALPHA_SHADE = "signature_gravity_shade"
-    const val DEFAULT_GRAVITY_HUD_STYLE = GRAVITY_HUD_STYLE_SIGNATURE
+    const val DEFAULT_GRAVITY_HUD_STYLE = GRAVITY_HUD_STYLE_ALPHA_SHADE
 
     // Vista Deck Overdrive Refresh Rate & Per-App Tactical Telemetry HUD Keys
     const val KEY_VISTA_SUB_TELEMETRY_EXPANDED = "pref_vista_sub_telemetry_expanded"
@@ -660,10 +706,36 @@ object LightspeedPreferences :
     const val KEY_CATEGORY_HUD_TIME_DEVICE_PREFIX = "pref_category_hud_time_device_"
     const val KEY_CATEGORY_HUD_SLOT2_TIME_DEVICE_PREFIX = "pref_category_hud_slot2_time_device_"
     const val KEY_SCREEN_TIME_WEEK_CYCLE_MODE = "pref_screen_time_week_cycle_mode"
+    const val WEEK_CYCLE_FOLLOW_DEVICE = "follow_device"
     const val WEEK_CYCLE_SATURDAY = "saturday"
     const val WEEK_CYCLE_SUNDAY = "sunday"
     const val WEEK_CYCLE_MONDAY = "monday"
     const val WEEK_CYCLE_MONTHLY_7DAY = "monthly_7day"
+
+    // Action Selection Menu: My Lists
+    const val KEY_ACTION_CUSTOM_LISTS = "pref_action_custom_lists"
+
+    // Deflector Swipe-Inward Rebound, Finger-Progress Bar & Temporary Action-Swap
+    const val KEY_GESTURE_GUIDE_GLOBAL_ENABLED = "pref_gesture_guide_global_enabled"
+    const val KEY_ACTION_SWAP_DURATION_SEC = "pref_action_swap_duration_sec"
+    const val KEY_ACTION_SWAP_SCOPE = "pref_action_swap_scope"
+    const val ACTION_SWAP_SCOPE_DEFLECTORS = "deflectors"
+    const val ACTION_SWAP_SCOPE_SENSORS = "sensors"
+    const val ACTION_SWAP_SCOPE_BOTH = "both"
+
+    // Habits <-> Rituals & Circadian Wake Anchor
+    const val KEY_SEARCH_HABITS_RITUALS_MODE = "pref_search_habits_rituals_mode"
+    const val KEY_SEARCH_RITUAL_WAKE_MINUTES = "pref_search_ritual_wake_minutes"
+    const val KEY_SEARCH_RITUAL_STATE_UPDATED_AT = "pref_search_ritual_state_updated_at"
+
+    // Central Command 3-Tab Swipe-Inward Quick-Hop & Bot Macro Labels
+    const val KEY_CC_QHOP_LEFT_ACCORDION = "pref_central_qhop_left_accordion"
+    const val KEY_CC_QHOP_HUD_ACCORDION = "pref_central_qhop_hud_accordion"
+    const val KEY_CC_QHOP_RIGHT_ACCORDION = "pref_central_qhop_right_accordion"
+    const val KEY_BOT_MACRO_NAME_PREFIX = "pref_bot_macro_name_"
+
+    // Cockpit Gear Sets Icon Size Scale
+    const val KEY_GEAR_ICON_SIZE_SCALE = "pref_gear_icon_size_scale"
     const val KEY_VITALS_TEMP_UNIT_FAHRENHEIT = "pref_vitals_temp_unit_fahrenheit"
     const val KEY_VITALS_PEAK_CHARGE_WATTS = "pref_vitals_peak_charge_watts"
     const val KEY_VITALS_MIN_CHARGE_WATTS = "pref_vitals_min_charge_watts"
@@ -764,11 +836,41 @@ object LightspeedPreferences :
     const val KEY_LIVE_SYNC_CARD_COLLAPSED = "pref_live_sync_card_collapsed"
     const val KEY_LIVE_SYNC_CARD_AT_BOTTOM = "pref_live_sync_card_at_bottom"
 
+    // Fleet-Synced Live Sync Trigger Toggles (synced via sync_triggers.json & backed up in Config Vault)
+    const val KEY_SYNC_TRIGGER_APP_OPEN = "pref_sync_trigger_app_open"
+    const val KEY_SYNC_TRIGGER_SCREEN_UNLOCK = "pref_sync_trigger_screen_unlock"
+    const val KEY_SYNC_TRIGGER_ON_EDIT = "pref_sync_trigger_on_edit"
+    const val KEY_SYNC_TRIGGER_FOLDER_WATCHER = "pref_sync_trigger_folder_watcher"
+    const val KEY_SYNC_TRIGGERS_UPDATED_AT = "pref_sync_triggers_updated_at"
+
     // Shizuku Wi-Fi Band Lock (System Override)
     const val KEY_WIFI_BAND_LOCK_MODE = "pref_wifi_band_lock_mode"
     const val WIFI_BAND_MODE_AUTO = "auto"
     const val WIFI_BAND_MODE_5GHZ = "5ghz"
     const val WIFI_BAND_MODE_24GHZ = "24ghz"
+
+    // Experimental Labs: GMD-Style 3-Finger Gestures (Opt-In, Shizuku multi-touch stream)
+    const val KEY_THREE_FINGER_GESTURES_ENABLED = "pref_gesture_three_finger_enabled"
+    const val KEY_SUB_THREE_FINGER_LABS = "pref_sub_three_finger_labs"
+    const val KEY_THREE_FINGER_SWIPE_DOWN = "pref_macro_action_THREE_FINGER_SWIPE_DOWN"
+    const val KEY_THREE_FINGER_SWIPE_LEFT = "pref_macro_action_THREE_FINGER_SWIPE_LEFT"
+    const val KEY_THREE_FINGER_SWIPE_RIGHT = "pref_macro_action_THREE_FINGER_SWIPE_RIGHT"
+    const val KEY_THREE_FINGER_SWIPE_UP = "pref_macro_action_THREE_FINGER_SWIPE_UP"
+    const val DEFAULT_THREE_FINGER_SWIPE_DOWN = "system:notifications"
+    const val DEFAULT_THREE_FINGER_SWIPE_LEFT = "system:previous_app"
+    const val DEFAULT_THREE_FINGER_SWIPE_RIGHT = "system:next_app"
+    const val DEFAULT_THREE_FINGER_SWIPE_UP = "system:recents"
+
+    fun isFramelessShadeStyle(style: String?): Boolean = when (style) {
+        "signature_auto",
+        "signature_sonic_shade",
+        "signature_solar_shade",
+        "signature_chrono_shade",
+        "signature_thruster_shade",
+        "signature_media_shade",
+        "signature_gravity_shade" -> true
+        else -> false
+    }
 
     // Defaults Initialization Delegate
     fun initializeDefaults(context: Context) = LightspeedPreferencesDefaults.initializeDefaults(context)

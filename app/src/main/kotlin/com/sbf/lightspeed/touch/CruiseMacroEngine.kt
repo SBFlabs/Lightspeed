@@ -1,33 +1,33 @@
 package com.sbf.lightspeed
 
 import com.sbf.lightspeed.system.ActionDispatcher
+import com.sbf.lightspeed.system.DeflectorActionResolver
 import com.sbf.lightspeed.system.LightspeedPreferences
 import com.sbf.lightspeed.system.LightspeedPreferencesDefaults
 
 private fun getDefaultMacroAction(gestureName: String, isLeft: Boolean): String {
     val prefix = if (isLeft) "pref_macro_action_LEFT_UNIFIED_" else "pref_macro_action_UNIFIED_"
-    val defaultVal = LightspeedPreferencesDefaults.getDefaultActionForGestureKey(prefix + gestureName)
-    if (defaultVal != "none") return defaultVal
-    return when (gestureName) {
-        "SWIPE_LEFT_BACK", "SWIPE_RIGHT_BACK" -> "system:previous_app"
-        else -> "none"
-    }
+    return LightspeedPreferencesDefaults.getDefaultActionForGestureKey(prefix + gestureName)
 }
 
-internal fun LightspeedCruiseOverlay.executeMacroAction(zone: TouchZone, gesture: MacroGesture) {
+internal fun LightspeedCruiseOverlay.resolveMacroActionWithKey(
+    zone: TouchZone,
+    gesture: MacroGesture
+): Pair<String, String> {
     val zoneName = if (zone == TouchZone.TOP_EDGE) "TOP" else "BOTTOM"
     val prefs = prefs()
     val isFlankUnified = prefs.getBoolean(LightspeedPreferences.KEY_SIDEBAR_RIGHT_LINK_FLANK_ACTIONS, true)
     val gestMode = prefs.getString("pref_symmetry_gesture_mode", "independent") ?: "independent"
-    val isFromLeft = when (gestMode) {
+    val baseFromLeft = when (gestMode) {
         "left" -> true
         "right" -> false
         else -> isOpenedFromLeftFlank
     }
+    val isFromLeft = if (DeflectorActionResolver.isDeflectorSwapActive()) !baseFromLeft else baseFromLeft
 
     val gestureKey = if (gesture == MacroGesture.NONE) "TAP_HOLD" else gesture.name
 
-    val actionValue = if (isFromLeft) {
+    val (resolvedKey, normalAction) = if (isFromLeft) {
         val isLeftUnified = prefs.getBoolean(LightspeedPreferences.KEY_SIDEBAR_LEFT_LINK_FLANK_ACTIONS, true)
         val leftGesture = when (gestureKey) {
             "SWIPE_LEFT" -> "SWIPE_RIGHT"
@@ -46,18 +46,19 @@ internal fun LightspeedCruiseOverlay.executeMacroAction(zone: TouchZone, gesture
         }
         val isLeftGestureUnified = LightspeedPreferences.isGestureUnified(context, isLeft = true, leftGesture)
         val leftZone = if (isLeftUnified && isLeftGestureUnified) "LEFT_UNIFIED" else "LEFT_$zoneName"
-        val explicitAction = prefs.getString("pref_macro_action_${leftZone}_$leftGesture", null)
+        val leftKey = "pref_macro_action_${leftZone}_$leftGesture"
+        val explicitAction = prefs.getString(leftKey, null)
         if (!explicitAction.isNullOrEmpty() && explicitAction != "none") {
-            explicitAction
+            leftKey to explicitAction
         } else {
-            // Mirror right deflector or fallback to intuitive defaults
             val isRightGestureUnified = LightspeedPreferences.isGestureUnified(context, isLeft = false, gestureKey)
             val rightZone = if (isFlankUnified && isRightGestureUnified) "UNIFIED" else zoneName
-            val rightAction = prefs.getString("pref_macro_action_${rightZone}_$gestureKey", null)
+            val rightKey = "pref_macro_action_${rightZone}_$gestureKey"
+            val rightAction = prefs.getString(rightKey, null)
             if (!rightAction.isNullOrEmpty() && rightAction != "none") {
-                rightAction
+                rightKey to rightAction
             } else {
-                getDefaultMacroAction(leftGesture, isLeft = true)
+                leftKey to getDefaultMacroAction(leftGesture, isLeft = true)
             }
         }
     } else {
@@ -65,17 +66,24 @@ internal fun LightspeedCruiseOverlay.executeMacroAction(zone: TouchZone, gesture
         val dynamicZone = if (isFlankUnified && isGestureUnified) "UNIFIED" else zoneName
         val actionKey = "pref_macro_action_${dynamicZone}_$gestureKey"
         val explicit = prefs.getString(actionKey, null)
-        if (!explicit.isNullOrEmpty() && explicit != "none") {
+        val act = if (!explicit.isNullOrEmpty() && explicit != "none") {
             explicit
         } else {
             getDefaultMacroAction(gestureKey, isLeft = false)
         }
+        actionKey to act
     }
 
-    triggerDeflectorHaptic(isClick = true)
+    return resolvedKey to normalAction
+}
 
-    // Disengage overlay window so incoming system window (Recents/Home/App) gets immediate focus
-    
+internal fun LightspeedCruiseOverlay.executeMacroAction(zone: TouchZone, gesture: MacroGesture) {
+    val (_, actionValue) = resolveMacroActionWithKey(zone, gesture)
+    if (actionValue == "none" || actionValue.isBlank()) {
+        uiHandler.postDelayed({ dismissOverlay() }, 40L)
+        return
+    }
+    triggerDeflectorHaptic(isClick = true)
     ActionDispatcher.execute(service ?: context, actionValue)
     uiHandler.postDelayed({ dismissOverlay() }, 60L)
 }

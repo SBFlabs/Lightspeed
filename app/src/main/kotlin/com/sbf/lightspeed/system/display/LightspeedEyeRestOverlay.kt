@@ -1,5 +1,7 @@
 package com.sbf.lightspeed.system.display
 
+import android.annotation.TargetApi
+import android.app.KeyguardManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
@@ -47,14 +49,22 @@ object LightspeedEyeRestOverlay {
     private var composeView: ComposeView? = null
     private var windowManager: WindowManager? = null
     private var lifecycleOwner: OverlayLifecycleOwner? = null
+    private var keyguardManager: KeyguardManager? = null
+    private var keyguardListener: Any? = null
 
     fun isShowing(): Boolean = composeView != null
+
+    private fun isKeyguardLocked(context: Context): Boolean {
+        val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        return km?.isKeyguardLocked == true
+    }
 
     fun showFullscreen(context: Context, onDismiss: () -> Unit, onSnooze: () -> Unit) {
         mainHandler.post {
             dismiss()
             val service = (context as? LightspeedAccessibilityService)
                 ?: LightspeedAccessibilityService.instance ?: return@post
+            if (isKeyguardLocked(service)) return@post
             val wm = service.getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return@post
             windowManager = wm
 
@@ -103,8 +113,13 @@ object LightspeedEyeRestOverlay {
             try {
                 wm.addView(view, params)
                 composeView = view
+                registerKeyguardListener(service)
+                if (isKeyguardLocked(service)) {
+                    dismissInternal()
+                    return@post
+                }
             } catch (_: Exception) {
-                dismiss()
+                dismissInternal()
             }
         }
     }
@@ -114,6 +129,7 @@ object LightspeedEyeRestOverlay {
             dismiss()
             val service = (context as? LightspeedAccessibilityService)
                 ?: LightspeedAccessibilityService.instance ?: return@post
+            if (isKeyguardLocked(service)) return@post
             val wm = service.getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return@post
             windowManager = wm
 
@@ -151,8 +167,13 @@ object LightspeedEyeRestOverlay {
             try {
                 wm.addView(view, params)
                 composeView = view
+                registerKeyguardListener(service)
+                if (isKeyguardLocked(service)) {
+                    dismissInternal()
+                    return@post
+                }
             } catch (_: Exception) {
-                dismiss()
+                dismissInternal()
             }
         }
     }
@@ -189,17 +210,81 @@ object LightspeedEyeRestOverlay {
     }
 
     fun dismiss() {
-        mainHandler.post {
-            val v = composeView
-            if (v != null) {
-                val wm = (v.context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager) ?: windowManager
-                try { wm?.removeView(v) } catch (_: Exception) {}
-                composeView = null
-            }
-            lifecycleOwner?.onDestroy()
-            lifecycleOwner = null
-            windowManager = null
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            dismissInternal()
+        } else {
+            mainHandler.post { dismissInternal() }
         }
+    }
+
+    private fun dismissInternal() {
+        unregisterKeyguardListener()
+        val v = composeView
+        if (v != null) {
+            val wm = (v.context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager) ?: windowManager
+            try { wm?.removeView(v) } catch (_: Exception) {}
+            composeView = null
+        }
+        lifecycleOwner?.onDestroy()
+        lifecycleOwner = null
+        windowManager = null
+    }
+
+    private fun registerKeyguardListener(context: Context) {
+        unregisterKeyguardListener()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager ?: return
+        keyguardManager = km
+        try {
+            val listener = createKeyguardListener(context)
+            addKeyguardListenerApi33(km, context.mainExecutor, listener)
+            keyguardListener = listener
+        } catch (_: Exception) {
+            keyguardListener = null
+            keyguardManager = null
+        }
+    }
+
+    private fun unregisterKeyguardListener() {
+        val km = keyguardManager
+        val listener = keyguardListener
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && km != null && listener != null) {
+            try {
+                removeKeyguardListenerApi33(km, listener)
+            } catch (_: Exception) {}
+        }
+        keyguardListener = null
+        keyguardManager = null
+    }
+
+    @TargetApi(Build.VERSION_CODES.TIRAMISU)
+    private fun createKeyguardListener(context: Context): Any =
+        KeyguardManager.KeyguardLockedStateListener { locked ->
+            if (locked) {
+                mainHandler.post {
+                    LightspeedEyeRestMonitor.onKeyguardLocked(context.applicationContext ?: context)
+                    dismissInternal()
+                }
+            }
+        }
+
+    @TargetApi(Build.VERSION_CODES.TIRAMISU)
+    private fun addKeyguardListenerApi33(
+        km: KeyguardManager,
+        executor: java.util.concurrent.Executor,
+        listener: Any
+    ) {
+        km.addKeyguardLockedStateListener(
+            executor,
+            listener as KeyguardManager.KeyguardLockedStateListener
+        )
+    }
+
+    @TargetApi(Build.VERSION_CODES.TIRAMISU)
+    private fun removeKeyguardListenerApi33(km: KeyguardManager, listener: Any) {
+        km.removeKeyguardLockedStateListener(
+            listener as KeyguardManager.KeyguardLockedStateListener
+        )
     }
 
     @Composable
@@ -217,6 +302,7 @@ object LightspeedEyeRestOverlay {
                 kotlinx.coroutines.delay(1000L)
                 secondsLeft -= 1
             }
+            onDismiss()
         }
 
         val themeSnapshot = remember { DeckThemeManager.getSnapshot(context) }

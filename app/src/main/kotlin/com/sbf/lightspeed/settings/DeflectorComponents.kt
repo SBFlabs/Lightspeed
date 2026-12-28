@@ -241,6 +241,18 @@ fun DeflectorMasterCard(
                 var landscapeMode by remember {
                     mutableStateOf(prefs.getString(LightspeedPreferences.KEY_DEFLECTOR_LANDSCAPE_MODE, LightspeedPreferences.DEFLECTOR_LANDSCAPE_MODE_CUSTOM) ?: LightspeedPreferences.DEFLECTOR_LANDSCAPE_MODE_CUSTOM)
                 }
+                DisposableEffect(prefs) {
+                    val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, changedKey ->
+                        if (changedKey == null || changedKey == LightspeedPreferences.KEY_DEFLECTOR_LANDSCAPE_MODE) {
+                            landscapeMode = prefs.getString(
+                                LightspeedPreferences.KEY_DEFLECTOR_LANDSCAPE_MODE,
+                                LightspeedPreferences.DEFLECTOR_LANDSCAPE_MODE_CUSTOM
+                            ) ?: LightspeedPreferences.DEFLECTOR_LANDSCAPE_MODE_CUSTOM
+                        }
+                    }
+                    prefs.registerOnSharedPreferenceChangeListener(listener)
+                    onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -385,6 +397,18 @@ fun DeflectorLandscapeGeometryCard(
     val lsColors = LightspeedStyle.colors
     var landscapeMode by remember {
         mutableStateOf(prefs.getString(LightspeedPreferences.KEY_DEFLECTOR_LANDSCAPE_MODE, LightspeedPreferences.DEFLECTOR_LANDSCAPE_MODE_CUSTOM) ?: LightspeedPreferences.DEFLECTOR_LANDSCAPE_MODE_CUSTOM)
+    }
+    DisposableEffect(prefs) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, changedKey ->
+            if (changedKey == null || changedKey == LightspeedPreferences.KEY_DEFLECTOR_LANDSCAPE_MODE) {
+                landscapeMode = prefs.getString(
+                    LightspeedPreferences.KEY_DEFLECTOR_LANDSCAPE_MODE,
+                    LightspeedPreferences.DEFLECTOR_LANDSCAPE_MODE_CUSTOM
+                ) ?: LightspeedPreferences.DEFLECTOR_LANDSCAPE_MODE_CUSTOM
+            }
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
 
     DeckCard(

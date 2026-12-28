@@ -35,14 +35,28 @@ import kotlinx.coroutines.flow.receiveAsFlow
 
 object CentralCommandTabNavigator {
     val jumpChannel = Channel<Int>(Channel.CONFLATED)
+    val sectionJumpChannel = Channel<Pair<Int, String?>>(Channel.CONFLATED)
     val pendingJumpTab = kotlinx.coroutines.flow.MutableStateFlow<Int?>(null)
     val flightDeckChannel = Channel<Unit>(Channel.CONFLATED)
     val trackpadShowcaseChannel = Channel<Unit>(Channel.CONFLATED)
+    val openGuidebookChannel = Channel<Unit>(Channel.CONFLATED)
     val expandLabsTrackpadTick = kotlinx.coroutines.flow.MutableStateFlow(0)
+    val expandAboutTick = kotlinx.coroutines.flow.MutableStateFlow(0)
+    val deflectorRevealRequest = kotlinx.coroutines.flow.MutableStateFlow<Triple<Int, String, Int>?>(null)
+    private var revealNonce = 0
+
+    fun requestDeflectorReveal(tabIndex: Int, rowKey: String) {
+        revealNonce++
+        deflectorRevealRequest.value = Triple(tabIndex, rowKey, revealNonce)
+    }
 
     fun triggerJump(targetTab: Int) {
         jumpChannel.trySend(targetTab)
         pendingJumpTab.value = targetTab
+    }
+
+    fun triggerSectionJump(targetTab: Int, targetSection: String?) {
+        sectionJumpChannel.trySend(targetTab to targetSection)
     }
 
     fun triggerFlightDeck() {
@@ -52,6 +66,46 @@ object CentralCommandTabNavigator {
     fun triggerTrackpadShowcase() {
         trackpadShowcaseChannel.trySend(Unit)
     }
+
+    fun triggerOpenGuidebook() {
+        openGuidebookChannel.trySend(Unit)
+    }
+}
+
+private data class CloseAppBindingTarget(
+    val tabIndex: Int,
+    val isUnified: Boolean,
+    val rowKey: String
+)
+
+private fun findCloseAppBindingTarget(
+    prefs: SharedPreferences,
+    rightUnified: Boolean,
+    leftUnified: Boolean
+): CloseAppBindingTarget {
+    val candidates = listOf(
+        Triple(2, true, "pref_macro_action_UNIFIED_SWIPE_LEFT_HOLD" to "SWIPE_LEFT_HOLD"),
+        Triple(0, true, "pref_macro_action_LEFT_UNIFIED_SWIPE_RIGHT_HOLD" to "SWIPE_RIGHT_HOLD"),
+        Triple(2, false, "pref_macro_action_TOP_SWIPE_LEFT_HOLD" to "SWIPE_LEFT_HOLD"),
+        Triple(2, false, "pref_macro_action_BOTTOM_SWIPE_LEFT_HOLD" to "SWIPE_LEFT_HOLD"),
+        Triple(0, false, "pref_macro_action_LEFT_TOP_SWIPE_RIGHT_HOLD" to "SWIPE_RIGHT_HOLD"),
+        Triple(0, false, "pref_macro_action_LEFT_BOTTOM_SWIPE_RIGHT_HOLD" to "SWIPE_RIGHT_HOLD")
+    )
+    for ((k, v) in prefs.all) {
+        if (v == "system:close_app" && k.startsWith("pref_macro_action_")) {
+            val isLeft = k.startsWith("pref_macro_action_LEFT_")
+            val tab = if (isLeft) 0 else 2
+            val isUni = k.contains("UNIFIED_")
+            val row = k.substringAfter("UNIFIED_")
+                .substringAfter("TOP_")
+                .substringAfter("BOTTOM_")
+            return CloseAppBindingTarget(tab, isUni, row)
+        }
+    }
+    val preferred = candidates.firstOrNull { (tab, uni, _) ->
+        (tab == 2 && uni == rightUnified) || (tab == 0 && uni == leftUnified)
+    } ?: candidates.first()
+    return CloseAppBindingTarget(preferred.first, preferred.second, preferred.third.second)
 }
 
 @Composable
@@ -62,6 +116,7 @@ fun CentralCommandMatrixFields(
     toggleAllTrigger: Int = 0,
     jumpTargetTab: Int = -1,
     jumpTargetSection: String? = null,
+    jumpTrigger: Int = 0,
     onRefreshNeeded: () -> Unit = {},
     onWindowStateChanged: (activeTab: Int, isBlueprintActive: Boolean) -> Unit = { _, _ -> }
 ) {
@@ -174,42 +229,209 @@ fun CentralCommandMatrixFields(
         }
     }
 
-    LaunchedEffect(jumpTargetTab, jumpTargetSection) {
+    LaunchedEffect(jumpTargetTab, jumpTargetSection, jumpTrigger) {
         if (jumpTargetTab in 0..2) {
             state.pagerState.animateScrollToPage(jumpTargetTab)
         }
+        var hudScrollItemKey: String? = null
         when (jumpTargetSection) {
-            "statusbar", "sensor_deck" -> state.isSensorDeckExpandedState.value = true
-            "gravity", "synthetic_gravity", "orientation", "attitude" -> state.isSyntheticGravityExpandedState.value = true
-            "telemetry", "telemetry_indicators", "beacons", "notch_beacon" -> state.isTelemetryExpandedState.value = true
+            "statusbar", "sensor_deck", "sensor_top" -> {
+                state.isSensorDeckExpandedState.value = true
+                hudScrollItemKey = "sensor_deck"
+            }
+            "sensor_bottom" -> {
+                state.isSensorDeckExpandedState.value = true
+                prefs.edit().putBoolean(LightspeedPreferences.KEY_SUB_BOTTOM_STATUSBAR_EXPANDED, true).apply()
+                hudScrollItemKey = "sensor_deck"
+            }
+            "gravity", "synthetic_gravity", "orientation", "attitude" -> {
+                state.isSyntheticGravityExpandedState.value = true
+                hudScrollItemKey = "synthetic_gravity"
+            }
+            "telemetry", "telemetry_indicators", "beacons", "notch_beacon" -> {
+                state.isTelemetryExpandedState.value = true
+                hudScrollItemKey = "telemetry_indicators"
+            }
             "volumekeys", "tactical_hardware" -> {
                 state.isTacticalHardwareExpandedState.value = true
                 state.isSubVolumeExpandedState.value = true
+                hudScrollItemKey = "tactical_hardware"
             }
             "backtap" -> {
                 state.isTacticalHardwareExpandedState.value = true
                 state.isSubHullTapExpandedState.value = true
+                hudScrollItemKey = "tactical_hardware"
             }
             "refueling", "refueling_bay" -> {
                 state.isRefuelingExpandedState.value = true
+                hudScrollItemKey = "refueling_bay"
             }
-            "backup", "config_vault", "vault" -> state.isConfigVaultExpandedState.value = true
-            "airlock", "astrogation_airlock" -> state.isAstrogationAirlockExpandedState.value = true
-            "sonic_deck" -> state.isSonicDeckExpandedState.value = true
-            "vista_deck", "display_wellness", "wellness", "smart_pixels", "eye_care", "telemetry_hud", "overdrive" -> state.isVistaDeckExpandedState.value = true
-            "system_overrides", "scrubbers", "space_pods", "pods" -> state.isSystemOverridesExpandedState.value = true
-            "experimental_labs", "labs", "experimental", "core_cooling" -> state.isExperimentalLabsExpandedState.value = true
+            "backup", "config_vault", "vault" -> {
+                state.isConfigVaultExpandedState.value = true
+                hudScrollItemKey = "config_vault"
+            }
+            "airlock", "astrogation_airlock" -> {
+                state.isAstrogationAirlockExpandedState.value = true
+                hudScrollItemKey = "astrogation_airlock"
+            }
+            "sonic_deck" -> {
+                state.isSonicDeckExpandedState.value = true
+                hudScrollItemKey = "sonic_deck"
+            }
+            "vista_deck", "display_wellness", "wellness", "smart_pixels", "eye_care", "telemetry_hud", "overdrive" -> {
+                state.isVistaDeckExpandedState.value = true
+                hudScrollItemKey = "vista_deck"
+            }
+            "system_overrides", "scrubbers", "space_pods", "pods" -> {
+                state.isSystemOverridesExpandedState.value = true
+                hudScrollItemKey = "system_overrides"
+            }
+            "experimental_labs", "labs", "experimental", "core_cooling" -> {
+                state.isExperimentalLabsExpandedState.value = true
+                hudScrollItemKey = "experimental_labs"
+            }
             "power", "power_button" -> {
                 state.isExperimentalLabsExpandedState.value = true
                 state.isSubPowerExpandedState.value = true
+                hudScrollItemKey = "experimental_labs"
             }
             "orbital", "orbital_capsule", "notch" -> {
                 state.isExperimentalLabsExpandedState.value = true
                 state.isNotchCalibExpandedState.value = true
+                hudScrollItemKey = "experimental_labs"
+            }
+            "about", "about_feedback" -> {
+                CentralCommandTabNavigator.expandAboutTick.value =
+                    CentralCommandTabNavigator.expandAboutTick.value + 1
+                hudScrollItemKey = "about_feedback"
             }
             "wings" -> {
                 if (jumpTargetTab == 0) state.isLeftCenterExpandedState.value = true
                 else state.isCenterExpandedState.value = true
+            }
+            "cybernetic_trackpad" -> {
+                if (jumpTargetTab == 0) {
+                    state.isLeftTrackpadExpandedState.value = true
+                } else {
+                    state.isTrackpadExpandedState.value = true
+                }
+            }
+            "deflector_gestures", "deflector_unified_gestures" -> {
+                if (jumpTargetTab == 0) {
+                    state.isLeftUnifiedExpandedState.value = true
+                    state.isLeftUnifiedGesturesExpandedState.value = true
+                } else {
+                    state.isRightUnifiedExpandedState.value = true
+                    state.isRightUnifiedGesturesExpandedState.value = true
+                }
+            }
+            "deflector_ropes" -> {
+                val targetTab = if (jumpTargetTab == 0) 0 else 2
+                if (targetTab == 0) {
+                    state.isLeftUnifiedExpandedState.value = true
+                    state.isLeftUnifiedGesturesExpandedState.value = true
+                    prefs.edit().putBoolean("pref_sub_def_grp_left_unified_simple", true).apply()
+                } else {
+                    state.isRightUnifiedExpandedState.value = true
+                    state.isRightUnifiedGesturesExpandedState.value = true
+                    prefs.edit().putBoolean("pref_sub_def_grp_unified_simple", true).apply()
+                }
+                CentralCommandTabNavigator.requestDeflectorReveal(targetTab, "unified:SWIPE_LEFT")
+            }
+            "deflector_scrubbers" -> {
+                val targetTab = if (jumpTargetTab == 0) 0 else 2
+                if (targetTab == 0) {
+                    if (state.isLeftFlankUnifiedState.value) {
+                        state.isLeftUnifiedExpandedState.value = true
+                        state.isLeftUnifiedScrubExpandedState.value = true
+                    } else {
+                        state.isLeftTopExpandedState.value = true
+                        state.isLeftTopScrubExpandedState.value = true
+                        state.isLeftBottomExpandedState.value = true
+                        state.isLeftBottomScrubExpandedState.value = true
+                    }
+                } else {
+                    if (state.isRightFlankUnifiedState.value) {
+                        state.isRightUnifiedExpandedState.value = true
+                        state.isRightUnifiedScrubExpandedState.value = true
+                    } else {
+                        state.isTopExpandedState.value = true
+                        state.isTopScrubExpandedState.value = true
+                        state.isBottomExpandedState.value = true
+                        state.isBottomScrubExpandedState.value = true
+                    }
+                }
+                CentralCommandTabNavigator.requestDeflectorReveal(targetTab, "scrub")
+            }
+            "close_app_binding" -> {
+                val resolved = findCloseAppBindingTarget(
+                    prefs = prefs,
+                    rightUnified = state.isRightFlankUnifiedState.value,
+                    leftUnified = state.isLeftFlankUnifiedState.value
+                )
+                if (state.pagerState.currentPage != resolved.tabIndex) {
+                    state.pagerState.animateScrollToPage(resolved.tabIndex)
+                }
+                val isLeftTarget = resolved.tabIndex == 0
+                if (resolved.isUnified) {
+                    if (isLeftTarget) {
+                        state.isLeftUnifiedExpandedState.value = true
+                        state.isLeftUnifiedGesturesExpandedState.value = true
+                    } else {
+                        state.isRightUnifiedExpandedState.value = true
+                        state.isRightUnifiedGesturesExpandedState.value = true
+                    }
+                    val grpKey = if (isLeftTarget) "left_unified" else "unified"
+                    val grp = groupForDeflectorVector(resolved.rowKey)
+                    prefs.edit().putBoolean("pref_sub_def_grp_${grpKey}_${grp.id}", true).apply()
+                    CentralCommandTabNavigator.requestDeflectorReveal(resolved.tabIndex, "unified:${resolved.rowKey}")
+                } else {
+                    if (isLeftTarget) {
+                        state.isLeftTopExpandedState.value = true
+                        state.isLeftTopGesturesExpandedState.value = true
+                        state.isLeftBottomExpandedState.value = true
+                        state.isLeftBottomGesturesExpandedState.value = true
+                    } else {
+                        state.isTopExpandedState.value = true
+                        state.isTopGesturesExpandedState.value = true
+                        state.isBottomExpandedState.value = true
+                        state.isBottomGesturesExpandedState.value = true
+                    }
+                    CentralCommandTabNavigator.requestDeflectorReveal(resolved.tabIndex, "split:${resolved.rowKey}")
+                }
+            }
+            "deflector_separate_gestures" -> {
+                if (jumpTargetTab == 0) {
+                    state.isLeftTopExpandedState.value = true
+                    state.isLeftTopGesturesExpandedState.value = true
+                    state.isLeftBottomExpandedState.value = true
+                    state.isLeftBottomGesturesExpandedState.value = true
+                } else {
+                    state.isTopExpandedState.value = true
+                    state.isTopGesturesExpandedState.value = true
+                    state.isBottomExpandedState.value = true
+                    state.isBottomGesturesExpandedState.value = true
+                }
+            }
+            "flight_deck" -> {
+                CentralCommandTabNavigator.triggerFlightDeck()
+            }
+        }
+
+        val targetHudKey = hudScrollItemKey
+        if (targetHudKey != null && (jumpTargetTab == 1 || jumpTargetTab == -1)) {
+            kotlinx.coroutines.delay(140L)
+            val visibleIdx = state.listState1.layoutInfo.visibleItemsInfo.firstOrNull { it.key == targetHudKey }?.index
+            val order = HudStripTabOrderHelper.resolveOrder(state.sectionOrder1StrState.value, prefs)
+            val fallbackIdx = if (targetHudKey == "about_feedback") {
+                order.size
+            } else {
+                order.indexOf(targetHudKey)
+            }
+            val total = state.listState1.layoutInfo.totalItemsCount
+            val resolvedIdx = visibleIdx ?: fallbackIdx.takeIf { it >= 0 }
+            if (resolvedIdx != null && total > 0) {
+                state.listState1.animateScrollToItem(resolvedIdx.coerceIn(0, total - 1))
             }
         }
     }
@@ -551,13 +773,6 @@ fun CentralCommandMatrixFields(
             }
         }
 
-        var beyondTabCount by remember { mutableIntStateOf(0) }
-        LaunchedEffect(Unit) {
-            // Defer offscreen Left/Right Deflector tab composition until the 180ms GPU entry
-            // slide-up settles, then lock beyondViewportPageCount = 2 for zero-jank horizontal drags.
-            kotlinx.coroutines.delay(210L)
-            beyondTabCount = 2
-        }
         val onApplyCustomPinned0 = remember(state) {
             { if (state.tabMode0State.value == "custom_pinned") state.applyTabMode(0, "custom_pinned") }
         }
@@ -576,7 +791,7 @@ fun CentralCommandMatrixFields(
             state = state.pagerState,
             modifier = Modifier.weight(1f).fillMaxWidth(),
             pageSpacing = 12.dp,
-            beyondViewportPageCount = beyondTabCount,
+            beyondViewportPageCount = 0,
             key = { it }
         ) { pageIndex ->
             CompositionLocalProvider(

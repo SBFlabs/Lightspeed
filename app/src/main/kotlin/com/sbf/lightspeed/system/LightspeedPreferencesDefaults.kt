@@ -8,6 +8,14 @@ import android.content.Context
  */
 object LightspeedPreferencesDefaults {
 
+    /**
+     * Brand-new install overscroll slot defaults (written once in [initializeDefaults]).
+     * Existing users without stored overscroll keys preserve the legacy fallback in
+     * [com.sbf.lightspeed.search.SearchSlotConfig] (Top = Search Hub, Bottom = Central Command).
+     */
+    const val FRESH_INSTALL_OVERSCROLL_TOP_SLOT = com.sbf.lightspeed.search.SearchSlotConfig.VALUE_CENTRAL_COMMAND
+    const val FRESH_INSTALL_OVERSCROLL_BOTTOM_SLOT = com.sbf.lightspeed.search.SearchSlotConfig.VALUE_SEARCH_HUB
+
     fun initializeDefaults(context: Context) {
         val prefs = context.defaultPrefs()
         if (prefs.getBoolean(LightspeedPreferences.KEY_DEFAULTS_INITIALIZED, false)) return
@@ -145,7 +153,8 @@ object LightspeedPreferencesDefaults {
 
         // Status Bar Actions (Infinix Profile)
         editor.putString("pref_macro_action_STATUSBAR_TAP", "system:scroll_to_top")
-        editor.putString("pref_macro_action_STATUSBAR_TAP_HOLD", "system:gravity_override_360")
+        editor.putString("pref_macro_action_STATUSBAR_TAP_HOLD", "system:scroll_to_bottom")
+        editor.putString("pref_macro_action_STATUSBAR_DOUBLE_TAP_HOLD", "system:screen_timeout")
         editor.putString("pref_macro_action_STATUSBAR_SWIPE_DOWN", "system:notifications")
         editor.putString("pref_macro_action_STATUSBAR_SWIPE_RIGHT", "none") // Day-1: Swipe R/L unbound
         editor.putString("pref_macro_action_STATUSBAR_SWIPE_LEFT", "none")
@@ -163,57 +172,64 @@ object LightspeedPreferencesDefaults {
         editor.putInt(LightspeedPreferences.KEY_BOTTOM_STATUSBAR_SPAN_LANDSCAPE, 320)
         editor.putInt(LightspeedPreferences.KEY_BOTTOM_STATUSBAR_THICKNESS_LANDSCAPE, 35)
         editor.putInt(LightspeedPreferences.KEY_BOTTOM_STATUSBAR_OFFSET_X_LANDSCAPE, 0)
-        editor.putString("pref_macro_action_BOTTOM_STATUSBAR_TAP", "system:scroll_to_bottom")
-        editor.putString("pref_macro_action_BOTTOM_STATUSBAR_TAP_HOLD", "system:home")
+        editor.putString("pref_macro_action_BOTTOM_STATUSBAR_TAP", "none")
+        editor.putString("pref_macro_action_BOTTOM_STATUSBAR_DOUBLE_TAP", "none")
+        editor.putString("pref_macro_action_BOTTOM_STATUSBAR_TAP_HOLD", "system:assistant")
+        editor.putString("pref_macro_action_BOTTOM_STATUSBAR_DOUBLE_TAP_HOLD", "system:circle_to_search")
         editor.putString("pref_macro_action_BOTTOM_STATUSBAR_SWIPE_UP", "system:recents")
-        editor.putString("pref_macro_action_BOTTOM_STATUSBAR_SWIPE_RIGHT", "system:core_watchdog")
-        editor.putString("pref_macro_action_BOTTOM_STATUSBAR_SWIPE_LEFT", "system:perimeter_watchdog")
-        editor.putString("pref_macro_action_BOTTOM_STATUSBAR_SWIPE_RIGHT_HOLD", "system:popup_window")
-        editor.putString("pref_macro_action_BOTTOM_STATUSBAR_SWIPE_LEFT_HOLD", "system:split_screen")
+        editor.putString("pref_macro_action_BOTTOM_STATUSBAR_SWIPE_RIGHT", "system:previous_app")
+        editor.putString("pref_macro_action_BOTTOM_STATUSBAR_SWIPE_LEFT", "system:next_app")
+        editor.putString("pref_macro_action_BOTTOM_STATUSBAR_SWIPE_RIGHT_HOLD", "none")
+        editor.putString("pref_macro_action_BOTTOM_STATUSBAR_SWIPE_LEFT_HOLD", "none")
 
         // HUD, Scrubber, Blur & Color Engine Defaults (Fresh Installs Only)
         editor.putBoolean(LightspeedPreferences.KEY_HUD_BRIGHTNESS_ENABLED, true)
         editor.putBoolean(LightspeedPreferences.KEY_HUD_VOLUME_ENABLED, true)
         editor.putBoolean(LightspeedPreferences.KEY_VOLUME_SHOW_NATIVE_SLIDER, false)
-        // Signature HUDs out of the box for every scrubber (Volume, Brightness, Screen Timeout, Media, Scroll, Gravity)
+        // Frameless alpha-shader Signature HUDs out of the box for every scrubber (Volume, Brightness, Extra Dim/Tint, Screen Timeout, Media, Scroll, Gravity)
         editor.putString(LightspeedPreferences.KEY_HUD_STYLE_DEFAULT, "signature_auto")
         editor.putString(LightspeedPreferences.KEY_GRAVITY_HUD_STYLE, LightspeedPreferences.DEFAULT_GRAVITY_HUD_STYLE)
-        editor.putString("pref_macro_hud_style_UNIFIED_TAP_HOLD", "signature_solar_lux")
-        editor.putString("pref_macro_hud_style_UNIFIED_TAP_HOLD_system_brightness", "signature_solar_lux")
-        editor.putString("pref_macro_hud_style_UNIFIED_SCRUBBING", "signature_solar_lux")
-        editor.putString("pref_macro_hud_style_UNIFIED_SCRUBBING_system_brightness", "signature_solar_lux")
-        editor.putString("pref_macro_hud_style_TOP_TAP_HOLD", "signature_solar_lux")
-        editor.putString("pref_macro_hud_style_TOP_TAP_HOLD_system_brightness", "signature_solar_lux")
-        editor.putString("pref_macro_hud_style_TOP_SCRUBBING", "signature_solar_lux")
-        editor.putString("pref_macro_hud_style_TOP_SCRUBBING_system_brightness", "signature_solar_lux")
-        editor.putString("pref_macro_hud_style_BOTTOM_TAP_HOLD", "signature_sonic_eq")
-        editor.putString("pref_macro_hud_style_BOTTOM_TAP_HOLD_system_volume", "signature_sonic_eq")
-        editor.putString("pref_macro_hud_style_BOTTOM_SCRUBBING", "signature_sonic_eq")
-        editor.putString("pref_macro_hud_style_BOTTOM_SCRUBBING_system_volume", "signature_sonic_eq")
-        editor.putString("pref_macro_hud_style_LEFT_UNIFIED_TAP_HOLD", "signature_sonic_eq")
-        editor.putString("pref_macro_hud_style_LEFT_UNIFIED_TAP_HOLD_system_volume", "signature_sonic_eq")
-        editor.putString("pref_macro_hud_style_LEFT_UNIFIED_SCRUBBING", "signature_sonic_eq")
-        editor.putString("pref_macro_hud_style_LEFT_UNIFIED_SCRUBBING_system_volume", "signature_sonic_eq")
-        editor.putString("pref_macro_hud_style_LEFT_TOP_TAP_HOLD", "signature_sonic_eq")
-        editor.putString("pref_macro_hud_style_LEFT_TOP_TAP_HOLD_system_volume", "signature_sonic_eq")
-        editor.putString("pref_macro_hud_style_LEFT_TOP_SCRUBBING", "signature_sonic_eq")
-        editor.putString("pref_macro_hud_style_LEFT_TOP_SCRUBBING_system_volume", "signature_sonic_eq")
-        editor.putString("pref_macro_hud_style_LEFT_BOTTOM_TAP_HOLD", "signature_solar_lux")
-        editor.putString("pref_macro_hud_style_LEFT_BOTTOM_TAP_HOLD_system_brightness", "signature_solar_lux")
-        editor.putString("pref_macro_hud_style_LEFT_BOTTOM_SCRUBBING", "signature_solar_lux")
-        editor.putString("pref_macro_hud_style_LEFT_BOTTOM_SCRUBBING_system_brightness", "signature_solar_lux")
-        editor.putString("pref_macro_hud_style_STATUSBAR_DOUBLE_TAP_HOLD", "signature_chrono_dial")
-        editor.putString("pref_macro_hud_style_STATUSBAR_DOUBLE_TAP_HOLD_system_screen_timeout", "signature_chrono_dial")
-        editor.putString("pref_macro_hud_style_BOTTOM_STATUSBAR_DOUBLE_TAP_HOLD", "signature_chrono_dial")
-        editor.putString("pref_macro_hud_style_BOTTOM_STATUSBAR_DOUBLE_TAP_HOLD_system_screen_timeout", "signature_chrono_dial")
+        editor.putString("pref_macro_hud_style_UNIFIED_TAP_HOLD", "signature_solar_shade")
+        editor.putString("pref_macro_hud_style_UNIFIED_TAP_HOLD_system_brightness", "signature_solar_shade")
+        editor.putString("pref_macro_hud_style_UNIFIED_SCRUBBING", "signature_solar_shade")
+        editor.putString("pref_macro_hud_style_UNIFIED_SCRUBBING_system_brightness", "signature_solar_shade")
+        editor.putString("pref_macro_hud_style_TOP_TAP_HOLD", "signature_solar_shade")
+        editor.putString("pref_macro_hud_style_TOP_TAP_HOLD_system_brightness", "signature_solar_shade")
+        editor.putString("pref_macro_hud_style_TOP_SCRUBBING", "signature_solar_shade")
+        editor.putString("pref_macro_hud_style_TOP_SCRUBBING_system_brightness", "signature_solar_shade")
+        editor.putString("pref_macro_hud_style_BOTTOM_TAP_HOLD", "signature_sonic_shade")
+        editor.putString("pref_macro_hud_style_BOTTOM_TAP_HOLD_system_volume", "signature_sonic_shade")
+        editor.putString("pref_macro_hud_style_BOTTOM_SCRUBBING", "signature_sonic_shade")
+        editor.putString("pref_macro_hud_style_BOTTOM_SCRUBBING_system_volume", "signature_sonic_shade")
+        editor.putString("pref_macro_hud_style_LEFT_UNIFIED_TAP_HOLD", "signature_sonic_shade")
+        editor.putString("pref_macro_hud_style_LEFT_UNIFIED_TAP_HOLD_system_volume", "signature_sonic_shade")
+        editor.putString("pref_macro_hud_style_LEFT_UNIFIED_SCRUBBING", "signature_sonic_shade")
+        editor.putString("pref_macro_hud_style_LEFT_UNIFIED_SCRUBBING_system_volume", "signature_sonic_shade")
+        editor.putString("pref_macro_hud_style_LEFT_TOP_TAP_HOLD", "signature_sonic_shade")
+        editor.putString("pref_macro_hud_style_LEFT_TOP_TAP_HOLD_system_volume", "signature_sonic_shade")
+        editor.putString("pref_macro_hud_style_LEFT_TOP_SCRUBBING", "signature_sonic_shade")
+        editor.putString("pref_macro_hud_style_LEFT_TOP_SCRUBBING_system_volume", "signature_sonic_shade")
+        editor.putString("pref_macro_hud_style_LEFT_BOTTOM_TAP_HOLD", "signature_solar_shade")
+        editor.putString("pref_macro_hud_style_LEFT_BOTTOM_TAP_HOLD_system_brightness", "signature_solar_shade")
+        editor.putString("pref_macro_hud_style_LEFT_BOTTOM_SCRUBBING", "signature_solar_shade")
+        editor.putString("pref_macro_hud_style_LEFT_BOTTOM_SCRUBBING_system_brightness", "signature_solar_shade")
+        editor.putString("pref_macro_hud_style_STATUSBAR_DOUBLE_TAP_HOLD", "signature_chrono_shade")
+        editor.putString("pref_macro_hud_style_STATUSBAR_DOUBLE_TAP_HOLD_system_screen_timeout", "signature_chrono_shade")
+        editor.putString("pref_macro_hud_style_BOTTOM_STATUSBAR_DOUBLE_TAP_HOLD", "signature_chrono_shade")
+        editor.putString("pref_macro_hud_style_BOTTOM_STATUSBAR_DOUBLE_TAP_HOLD_system_screen_timeout", "signature_chrono_shade")
         // Hybrid Blur Workaround & Color Engine Defaults (Category Cruise = Material 3 Dynamic; HUDs/Cockpit = Hybrid Fusion)
         editor.putString(LightspeedPreferences.KEY_BACKDROP_BLUR_MODE, LightspeedPreferences.BLUR_MODE_AUTOMATIC)
         editor.putString(LightspeedPreferences.KEY_HUD_COLOR_MODE, LightspeedPreferences.COCKPIT_COLOR_MODE_HYBRID_FUSION)
         editor.putString(LightspeedPreferences.KEY_COCKPIT_COLOR_MODE, LightspeedPreferences.COCKPIT_COLOR_MODE_HYBRID_FUSION)
         editor.putString(LightspeedPreferences.KEY_CATEGORY_CRUISE_COLOR_MODE, LightspeedPreferences.COCKPIT_COLOR_MODE_M3_DYNAMIC)
         editor.putString(LightspeedPreferences.KEY_CONSCIOUS_AIRLOCK_COLOR_MODE, LightspeedPreferences.COCKPIT_COLOR_MODE_THEME_12)
+        editor.putString(LightspeedPreferences.KEY_CONSCIOUS_AIRLOCK_STYLE, LightspeedPreferences.DEFAULT_AIRLOCK_STYLE)
+        editor.putInt(LightspeedPreferences.KEY_CONSCIOUS_AIRLOCK_DURATION_SECONDS, LightspeedPreferences.DEFAULT_AIRLOCK_DURATION_SECONDS)
         editor.putBoolean(LightspeedPreferences.KEY_CONSCIOUS_AIRLOCK_GRACE_ENABLED, true)
         editor.putInt(LightspeedPreferences.KEY_CONSCIOUS_AIRLOCK_GRACE_MINUTES, LightspeedPreferences.DEFAULT_AIRLOCK_GRACE_MINUTES)
+        editor.putBoolean(LightspeedPreferences.KEY_CONSCIOUS_AIRLOCK_BYPASS_CUSTOM_TABS, true)
+        editor.putBoolean(LightspeedPreferences.KEY_CONSCIOUS_AIRLOCK_BYPASS_PWAS, true)
+        editor.putBoolean(LightspeedPreferences.KEY_CONSCIOUS_AIRLOCK_BYPASS_CHAT_BUBBLES, true)
         editor.putString(LightspeedPreferences.KEY_POPUP_STYLE, LightspeedPreferences.POPUP_STYLE_NATIVE)
 
         // 5. Pre-assigned Default Actions (Unified Right)
@@ -321,6 +337,13 @@ object LightspeedPreferencesDefaults {
         editor.putString(LightspeedPreferences.KEY_TELEMETRY_HUD_FONT, LightspeedPreferences.DEFAULT_TELEMETRY_HUD_FONT)
         editor.putInt(LightspeedPreferences.KEY_TELEMETRY_HUD_SCALE, LightspeedPreferences.DEFAULT_TELEMETRY_HUD_SCALE)
 
+        // 7. Brand-new install overscroll slot placement:
+        // New users get Search Hub at the bottom and Central Command at the top.
+        // Existing users (KEY_DEFAULTS_INITIALIZED == true, keys absent) keep Central Command at the bottom
+        // and Search Hub at the top via SearchSlotConfig's fallback defaults.
+        editor.putString(LightspeedPreferences.KEY_OVERSCROLL_TOP_SLOT, FRESH_INSTALL_OVERSCROLL_TOP_SLOT)
+        editor.putString(LightspeedPreferences.KEY_OVERSCROLL_BOTTOM_SLOT, FRESH_INSTALL_OVERSCROLL_BOTTOM_SLOT)
+
         editor.apply()
     }
 
@@ -335,7 +358,7 @@ object LightspeedPreferencesDefaults {
             cleanKey == "pref_macro_action_STATUSBAR_DOUBLE_TAP" -> "system:gravity_reset"
             cleanKey == "pref_macro_action_STATUSBAR_DOUBLE_TAP_HOLD" -> "system:screen_timeout"
             cleanKey == "pref_macro_action_STATUSBAR_TAP" -> "system:scroll_to_top"
-            cleanKey == "pref_macro_action_STATUSBAR_TAP_HOLD" -> "system:gravity_override_360"
+            cleanKey == "pref_macro_action_STATUSBAR_TAP_HOLD" -> "system:scroll_to_bottom"
             cleanKey == "pref_macro_action_STATUSBAR_SWIPE_RIGHT" -> "none"
             cleanKey == "pref_macro_action_STATUSBAR_SWIPE_LEFT" -> "none"
             cleanKey == "pref_macro_action_STATUSBAR_SWIPE_RIGHT_HOLD" -> "system:popup_window"
@@ -343,14 +366,14 @@ object LightspeedPreferencesDefaults {
             cleanKey == "pref_macro_action_STATUSBAR_SWIPE_DOWN" -> "system:notifications"
 
             // BOTTOM SENSOR DECK DEFAULTS
-            cleanKey == "pref_macro_action_BOTTOM_STATUSBAR_DOUBLE_TAP" -> "system:gravity_reset"
-            cleanKey == "pref_macro_action_BOTTOM_STATUSBAR_DOUBLE_TAP_HOLD" -> "system:screen_timeout"
-            cleanKey == "pref_macro_action_BOTTOM_STATUSBAR_TAP" -> "system:scroll_to_bottom"
-            cleanKey == "pref_macro_action_BOTTOM_STATUSBAR_TAP_HOLD" -> "system:home"
-            cleanKey == "pref_macro_action_BOTTOM_STATUSBAR_SWIPE_RIGHT" -> "system:core_watchdog"
-            cleanKey == "pref_macro_action_BOTTOM_STATUSBAR_SWIPE_LEFT" -> "system:perimeter_watchdog"
-            cleanKey == "pref_macro_action_BOTTOM_STATUSBAR_SWIPE_RIGHT_HOLD" -> "system:popup_window"
-            cleanKey == "pref_macro_action_BOTTOM_STATUSBAR_SWIPE_LEFT_HOLD" -> "system:split_screen"
+            cleanKey == "pref_macro_action_BOTTOM_STATUSBAR_DOUBLE_TAP" -> "none"
+            cleanKey == "pref_macro_action_BOTTOM_STATUSBAR_DOUBLE_TAP_HOLD" -> "system:circle_to_search"
+            cleanKey == "pref_macro_action_BOTTOM_STATUSBAR_TAP" -> "none"
+            cleanKey == "pref_macro_action_BOTTOM_STATUSBAR_TAP_HOLD" -> "system:assistant"
+            cleanKey == "pref_macro_action_BOTTOM_STATUSBAR_SWIPE_RIGHT" -> "system:previous_app"
+            cleanKey == "pref_macro_action_BOTTOM_STATUSBAR_SWIPE_LEFT" -> "system:next_app"
+            cleanKey == "pref_macro_action_BOTTOM_STATUSBAR_SWIPE_RIGHT_HOLD" -> "none"
+            cleanKey == "pref_macro_action_BOTTOM_STATUSBAR_SWIPE_LEFT_HOLD" -> "none"
             cleanKey == "pref_macro_action_BOTTOM_STATUSBAR_SWIPE_UP" -> "system:recents"
 
             // LEFT FLANK DEFAULTS (LEFT_UNIFIED, LEFT_TOP, LEFT_BOTTOM)

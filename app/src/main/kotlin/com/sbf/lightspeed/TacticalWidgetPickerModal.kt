@@ -40,6 +40,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -234,28 +235,44 @@ sealed class WidgetPickerRowItem {
 
 object TacticalWidgetPreviewCache {
     private val memoryCache = androidx.collection.LruCache<String, Bitmap>(24)
+    private val cacheEpoch = java.util.concurrent.atomic.AtomicLong(0L)
+    @Volatile
     private var cachedGroups: List<TacticalAppWidgetGroup>? = null
+
+    fun currentEpoch(): Long = cacheEpoch.get()
 
     fun get(key: String): Bitmap? = synchronized(memoryCache) { memoryCache.get(key) }
 
-    fun put(key: String, bitmap: Bitmap) {
-        synchronized(memoryCache) { memoryCache.put(key, bitmap) }
+    fun put(key: String, bitmap: Bitmap, expectedEpoch: Long = cacheEpoch.get()) {
+        synchronized(memoryCache) {
+            if (cacheEpoch.get() == expectedEpoch) {
+                memoryCache.put(key, bitmap)
+            }
+        }
     }
 
     fun clear() {
-        synchronized(memoryCache) { memoryCache.evictAll() }
-        cachedGroups = null
+        synchronized(memoryCache) {
+            cacheEpoch.incrementAndGet()
+            memoryCache.evictAll()
+            cachedGroups = null
+        }
     }
 
     fun getCachedGroups(): List<TacticalAppWidgetGroup>? = cachedGroups
 
-    fun setCachedGroups(groups: List<TacticalAppWidgetGroup>) {
-        cachedGroups = groups
+    fun setCachedGroups(groups: List<TacticalAppWidgetGroup>, expectedEpoch: Long = cacheEpoch.get()) {
+        synchronized(memoryCache) {
+            if (cacheEpoch.get() == expectedEpoch) {
+                cachedGroups = groups
+            }
+        }
     }
 
     fun loadPreview(context: Context, info: AppWidgetProviderInfo): Bitmap? {
         val key = info.provider.flattenToShortString()
         get(key)?.let { return it }
+        val epoch = cacheEpoch.get()
         val bmp = try {
             val drawable = info.loadPreviewImage(context, 0)
             drawable?.let { d ->
@@ -273,7 +290,7 @@ object TacticalWidgetPreviewCache {
         } catch (_: Exception) {
             null
         }
-        if (bmp != null) put(key, bmp)
+        if (bmp != null) put(key, bmp, epoch)
         return bmp
     }
 }
@@ -329,6 +346,7 @@ fun TacticalWidgetAccordionPicker(
 
     // Instant indexing: loads strings & dimensions asynchronously, caching for 0ms subsequent opens
     LaunchedEffect(Unit) {
+        val loadEpoch = TacticalWidgetPreviewCache.currentEpoch()
         withContext(Dispatchers.Default) {
             val manager = AppWidgetManager.getInstance(context)
             val pm = context.packageManager
@@ -397,7 +415,7 @@ fun TacticalWidgetAccordionPicker(
                 }
             }.sortedBy { it.appName.lowercase() }
 
-            TacticalWidgetPreviewCache.setCachedGroups(list)
+            TacticalWidgetPreviewCache.setCachedGroups(list, loadEpoch)
 
             withContext(Dispatchers.Main) {
                 rawGroups.clear()
@@ -520,17 +538,18 @@ fun TacticalWidgetAccordionPicker(
                 )
             }
 
-            IconButton(
-                onClick = onDismiss,
+            Box(
                 modifier = Modifier
-                    .size(32.dp)
-                    .background(lsColors.textPrimary.copy(alpha = 0.08f), CircleShape)
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { onDismiss() },
+                contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Default.Close,
+                    imageVector = Icons.Rounded.Close,
                     contentDescription = "Close",
-                    tint = lsColors.textPrimary,
-                    modifier = Modifier.size(18.dp)
+                    tint = lsColors.textPrimary.copy(alpha = 0.78f),
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }
@@ -710,7 +729,12 @@ fun TacticalWidgetPickerModal(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val activeSnapshot = LocalDeckTheme.current
-    val backdropDim = activeSnapshot.dimAmount.coerceIn(0.32f, 0.72f)
+    val hasInAppBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && activeSnapshot.windowBlurRadiusPx > 0
+    val backdropDim = if (hasInAppBlur) {
+        activeSnapshot.dimAmount.coerceIn(0.24f, 0.56f)
+    } else {
+        activeSnapshot.dimAmount.coerceIn(0.42f, 0.72f)
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -730,6 +754,8 @@ fun TacticalWidgetPickerModal(
                 )
         )
         DeckGlassCardSurface(
+            isFlyout = true,
+            inAppBlurBehind = hasInAppBlur,
             modifier = modifier
                 .fillMaxWidth(0.95f)
                 .fillMaxHeight(0.90f)

@@ -396,35 +396,48 @@ internal fun TacticalWidgetAlphabetScroller(
     modifier: Modifier = Modifier
 ) {
     val lsColors = LightspeedStyle.colors
+    val density = LocalDensity.current
     var sideBarHeight by remember { mutableFloatStateOf(1f) }
+    var sideBarWidth by remember { mutableFloatStateOf(1f) }
     var isDragging by remember { mutableStateOf(false) }
     var currentDragY by remember { mutableFloatStateOf(0f) }
-    val alphabet = "#ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    val alphabet = remember { "#ABCDEFGHIJKLMNOPQRSTUVWXYZ".toList() }
+    val availableHeightDp = if (sideBarHeight > 1f) with(density) { sideBarHeight.toDp().value } else 500f
+    val useTwoColumns = sideBarHeight > 1f && availableHeightDp < (alphabet.size * 12.8f)
+    val leftCol = remember { alphabet.subList(0, 14) }
+    val rightCol = remember { alphabet.subList(14, alphabet.size) }
 
     Box(
         modifier = modifier
             .fillMaxHeight()
-            .width(32.dp)
+            .width(if (useTwoColumns) 42.dp else 30.dp)
             .padding(start = 6.dp)
-            .onGloballyPositioned { sideBarHeight = it.size.height.toFloat().coerceAtLeast(1f) }
-            .pointerInput(flatItemsList, letterIndices) {
+            .onGloballyPositioned {
+                sideBarHeight = it.size.height.toFloat().coerceAtLeast(1f)
+                sideBarWidth = it.size.width.toFloat().coerceAtLeast(1f)
+            }
+            .pointerInput(flatItemsList, letterIndices, useTwoColumns) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     var hasDragged = false
                     val initialY = down.position.y.coerceIn(0f, sideBarHeight)
 
-                    fun calculateInterpolatedIndex(yPos: Float) {
+                    fun calculateInterpolatedIndex(xPos: Float, yPos: Float) {
                         if (flatItemsList.isEmpty()) return
+                        val activeCol = if (useTwoColumns) {
+                            if (xPos < sideBarWidth * 0.5f) leftCol else rightCol
+                        } else alphabet
+                        val colOffset = if (useTwoColumns && activeCol === rightCol) 14 else 0
                         val ratio = (yPos / sideBarHeight).coerceIn(0f, 0.999f)
-                        val letterArray = alphabet.toCharArray()
-                        val fractionalIndex = ratio * letterArray.size
-                        val letterIdx = fractionalIndex.toInt()
-                        val fractionWithinLetter = fractionalIndex - letterIdx
+                        val fractionalInCol = ratio * activeCol.size
+                        val colIdx = fractionalInCol.toInt().coerceIn(0, activeCol.lastIndex)
+                        val fractionWithinLetter = fractionalInCol - colIdx
+                        val letterIdx = (colOffset + colIdx).coerceIn(0, alphabet.lastIndex)
 
                         var startListIdx = -1
                         var searchStart = letterIdx
                         while (searchStart >= 0) {
-                            val l = letterArray[searchStart]
+                            val l = alphabet[searchStart]
                             if (letterIndices.containsKey(l)) {
                                 startListIdx = letterIndices[l]!!
                                 break
@@ -435,8 +448,8 @@ internal fun TacticalWidgetAlphabetScroller(
 
                         var endListIdx = -1
                         var searchEnd = letterIdx + 1
-                        while (searchEnd < letterArray.size) {
-                            val l = letterArray[searchEnd]
+                        while (searchEnd < alphabet.size) {
+                            val l = alphabet[searchEnd]
                             if (letterIndices.containsKey(l)) {
                                 endListIdx = letterIndices[l]!!
                                 break
@@ -460,7 +473,7 @@ internal fun TacticalWidgetAlphabetScroller(
                     }
 
                     // Immediate tap feedback
-                    calculateInterpolatedIndex(initialY)
+                    calculateInterpolatedIndex(down.position.x, initialY)
                     down.consume()
 
                     while (true) {
@@ -468,14 +481,15 @@ internal fun TacticalWidgetAlphabetScroller(
                         val dragChange = event.changes.firstOrNull()
                         if (dragChange != null && dragChange.pressed) {
                             val dragY = dragChange.position.y.coerceIn(0f, sideBarHeight)
-                            if (!hasDragged && kotlin.math.abs(dragY - initialY) > 8f) {
+                            val dragX = dragChange.position.x
+                            if (!hasDragged && (kotlin.math.abs(dragY - initialY) > 6f || kotlin.math.abs(dragX - down.position.x) > 6f)) {
                                 hasDragged = true
                                 isDragging = true
                             }
 
                             if (hasDragged) {
                                 currentDragY = dragY
-                                calculateInterpolatedIndex(dragY)
+                                calculateInterpolatedIndex(dragX, dragY)
                             }
                             dragChange.consume()
                         } else {
@@ -512,33 +526,32 @@ internal fun TacticalWidgetAlphabetScroller(
                     .align(Alignment.TopCenter)
             )
         } else {
-            val availableHeightDp = with(LocalDensity.current) { sideBarHeight.toDp() }
-            val isCompactVertical = availableHeightDp < 380.dp
-            val displayLetters = remember(isCompactVertical, letterIndices) {
-                if (!isCompactVertical) {
-                    alphabet.toList()
-                } else {
-                    val populated = letterIndices.keys
-                    val sampleAlphabet = "#ADGJMPSVYZ".toList()
-                    (populated + sampleAlphabet).distinct().sorted()
-                }
-            }
-            val fontSizeSp = if (isCompactVertical) 7.5.sp else 9.sp
+            val fontSizeSp = if (useTwoColumns) 8.sp else 9.sp
+            val columns = if (useTwoColumns) listOf(leftCol, rightCol) else listOf(alphabet)
 
-            Column(
+            Row(
                 modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.SpaceEvenly,
-                horizontalAlignment = Alignment.CenterHorizontally
+                horizontalArrangement = Arrangement.SpaceEvenly
             ) {
-                displayLetters.forEach { letter ->
-                    val hasApps = letterIndices.containsKey(letter)
-                    Box(modifier = Modifier.weight(1f, fill = false), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = letter.toString(),
-                            fontSize = fontSizeSp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (hasApps) dynamicSecondary else lsColors.textPrimary.copy(alpha = 0.2f)
-                        )
+                columns.forEach { colLetters ->
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        verticalArrangement = Arrangement.SpaceEvenly,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        colLetters.forEach { letter ->
+                            val hasApps = letter == '#' || letterIndices.containsKey(letter)
+                            Box(modifier = Modifier.weight(1f, fill = false), contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = letter.toString(),
+                                    fontSize = fontSizeSp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (hasApps) dynamicSecondary else lsColors.textPrimary.copy(alpha = 0.2f)
+                                )
+                            }
+                        }
                     }
                 }
             }

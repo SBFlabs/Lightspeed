@@ -5,6 +5,20 @@ import android.content.SharedPreferences
 import com.sbf.lightspeed.LightspeedDataBridge
 import org.json.JSONArray
 
+private fun hudStyleActionType(actionToken: String?): String {
+    val token = actionToken.orEmpty().trim().lowercase()
+    return when {
+        token.isBlank() -> ""
+        token.contains("media") -> "media"
+        token.contains("brightness") -> "brightness"
+        token.contains("timeout") -> "timeout"
+        token.contains("scroll") -> "scroll"
+        token.contains("gravity") || token.contains("rotate") || token.contains("orientation") -> "gravity"
+        token.contains("volume") -> "volume"
+        else -> token
+    }
+}
+
 /**
  * Typed getter and setter functions for Lightspeed avionics, gestures,
  * and hardware volume/power triggers.
@@ -148,12 +162,13 @@ object LightspeedPreferencesAccessors : LightspeedPreferencesAccessorsContract {
             ?: LightspeedPreferences.DEFAULT_HUD_STYLE
         if (globalDefault == "signature_auto") {
             return when {
-                tokenLower.contains("media") -> "prism_timeline"
-                tokenLower.contains("brightness") -> "signature_solar_lux"
-                tokenLower.contains("timeout") -> "signature_chrono_dial"
-                tokenLower.contains("scroll") -> "signature_kinetic_thruster"
-                tokenLower.contains("volume") -> "signature_sonic_eq"
-                else -> LightspeedPreferences.DEFAULT_HUD_STYLE
+                tokenLower.contains("media") -> "signature_media_shade"
+                tokenLower.contains("brightness") || tokenLower.contains("dim") || tokenLower.contains("tint") || tokenLower.contains("eye_care") -> "signature_solar_shade"
+                tokenLower.contains("timeout") -> "signature_chrono_shade"
+                tokenLower.contains("scroll") -> "signature_thruster_shade"
+                tokenLower.contains("gravity") || tokenLower.contains("rotate") || tokenLower.contains("orientation") -> LightspeedPreferences.GRAVITY_HUD_STYLE_ALPHA_SHADE
+                tokenLower.contains("volume") || tokenLower.contains("sonic") -> "signature_sonic_shade"
+                else -> "signature_thruster_shade"
             }
         }
         return globalDefault
@@ -180,10 +195,45 @@ object LightspeedPreferencesAccessors : LightspeedPreferencesAccessorsContract {
             if (!actionToken.isNullOrBlank()) {
                 val cleanToken = actionToken.replace(":", "_")
                 editor.putString("${baseHudKey}_$cleanToken", style)
-                editor.putString("pref_action_hud_style_$cleanToken", style)
             }
         } else {
             editor.putString(LightspeedPreferences.KEY_HUD_STYLE_DEFAULT, style)
+        }
+        editor.apply()
+    }
+
+    override fun applyHudStyleToSameActionType(
+        prefs: SharedPreferences,
+        gestureActionKey: String?,
+        actionToken: String?,
+        style: String
+    ) {
+        if (gestureActionKey.isNullOrBlank() || actionToken.isNullOrBlank()) {
+            saveHudStyle(prefs, gestureActionKey, actionToken, style)
+            return
+        }
+        val targetType = hudStyleActionType(actionToken)
+        val matchedGestureKeys = linkedSetOf(gestureActionKey)
+        val matchedTokens = linkedSetOf(actionToken)
+        for ((key, value) in prefs.all) {
+            if (!key.startsWith("pref_macro_action_") || value !is String) continue
+            if (hudStyleActionType(value) == targetType) {
+                matchedGestureKeys.add(key)
+                matchedTokens.add(value)
+            }
+        }
+        val editor = prefs.edit()
+        for (gestureKey in matchedGestureKeys) {
+            val baseHudKey = gestureKey.replace("pref_macro_action_", "pref_macro_hud_style_")
+            editor.putString(baseHudKey, style)
+            val tokenForKey = prefs.getString(gestureKey, null)?.takeIf { it.isNotBlank() }
+                ?: if (gestureKey == gestureActionKey) actionToken else null
+            if (!tokenForKey.isNullOrBlank()) {
+                editor.putString("${baseHudKey}_${tokenForKey.replace(":", "_")}", style)
+            }
+        }
+        for (token in matchedTokens) {
+            editor.putString("pref_action_hud_style_${token.replace(":", "_")}", style)
         }
         editor.apply()
     }
@@ -305,6 +355,20 @@ object LightspeedPreferencesAccessors : LightspeedPreferencesAccessorsContract {
 
     override fun setRefuelingStackMemoryEnabled(context: Context, enabled: Boolean) {
         context.defaultPrefs().edit().putBoolean(LightspeedPreferences.KEY_REFUELING_STACK_REMEMBER_PAGE, enabled).apply()
+    }
+
+    override fun isRefuelingStackLoopEnabled(context: Context): Boolean =
+        context.defaultPrefs().getBoolean(LightspeedPreferences.KEY_REFUELING_STACK_LOOP, false)
+
+    override fun setRefuelingStackLoopEnabled(context: Context, enabled: Boolean) {
+        context.defaultPrefs().edit().putBoolean(LightspeedPreferences.KEY_REFUELING_STACK_LOOP, enabled).apply()
+    }
+
+    override fun getRefuelingStackPinnedWidgetId(context: Context): Int =
+        context.defaultPrefs().getInt(LightspeedPreferences.KEY_REFUELING_STACK_PINNED_WIDGET_ID, -1)
+
+    override fun setRefuelingStackPinnedWidgetId(context: Context, widgetId: Int) {
+        context.defaultPrefs().edit().putInt(LightspeedPreferences.KEY_REFUELING_STACK_PINNED_WIDGET_ID, widgetId).apply()
     }
 
     override fun isMasterFlightArmed(context: Context): Boolean =

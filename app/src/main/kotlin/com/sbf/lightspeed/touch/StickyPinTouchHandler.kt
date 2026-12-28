@@ -51,6 +51,7 @@ internal fun LightspeedCruiseOverlay.handleStickyPinTouch(event: MotionEvent): B
                 stickyPinLongPressFired = false
                 editModeHoldFired = false
                 allTipsState.touchingCruiseTip = !isHudAddWidgetMenuOpen &&
+                    !isHudStyleModalOpen &&
                     pendingDeleteHudItem == null &&
                     isTouchOnCategoryCruiseTip(x, y)
                 return true
@@ -69,7 +70,7 @@ internal fun LightspeedCruiseOverlay.handleStickyPinTouch(event: MotionEvent): B
                 computeHudSlotBounds()
                 if (hudMaxScroll > 0f) {
                     hudScrollOffset = (hudScrollOffset - deltaY).coerceIn(0f, hudMaxScroll)
-                    updateCategoryAppWidgetView()
+                    syncCategoryAppWidgetScroll()
                     invalidate()
                 }
                 return true
@@ -125,7 +126,7 @@ internal fun LightspeedCruiseOverlay.handleStickyPinTouch(event: MotionEvent): B
                 hudVisibilityLongPressRunnable?.let { removeCallbacks(it) }
                 hudVisibilityLongPressRunnable = null
                 if (!isEditModePromptOpen && !isCategoryIconPickerOpen) {
-                    if (editModeTab == EditModeTab.PAGE) {
+                    if (editModeTab == EditModeTab.LIST) {
                         val hitRow = getEditModeRowAt(x, y)
                         if (hitRow >= 0) {
                             val runnable = Runnable {
@@ -330,6 +331,7 @@ internal fun LightspeedCruiseOverlay.handleStickyPinTouch(event: MotionEvent): B
                     hudScrollOffset = 0f
                     activeItem = null
                     loadActiveCategoryGrid()
+                    scheduleDebouncedWidgetAttach(110L)
                     triggerHardwareHaptic(18, 95)
                 } else {
                     triggerHardwareHaptic(12, 60)
@@ -424,6 +426,7 @@ internal fun LightspeedCruiseOverlay.handleStickyPinTouch(event: MotionEvent): B
                     hudScrollOffset = 0f
                     activeItem = null
                     loadActiveCategoryGrid()
+                    scheduleDebouncedWidgetAttach(110L)
                     triggerHardwareHaptic(16, 85)
                     invalidate()
                 }
@@ -491,7 +494,7 @@ internal fun LightspeedCruiseOverlay.handleStickyPinTouch(event: MotionEvent): B
                 computeHudSlotBounds()
                 if (hudMaxScroll > 0f) {
                     hudScrollOffset = (hudScrollOffset - deltaY).coerceIn(0f, hudMaxScroll)
-                    updateCategoryAppWidgetView()
+                    syncCategoryAppWidgetScroll()
                     invalidate()
                 }
             } else {
@@ -505,7 +508,12 @@ internal fun LightspeedCruiseOverlay.handleStickyPinTouch(event: MotionEvent): B
         MotionEvent.ACTION_UP -> {
             if (isDraggingEdgeCategorySwitcher) {
                 isDraggingEdgeCategorySwitcher = false
-                invalidate()
+                if (widgetSettlePending && abs(y - touchDownY) < 16f) {
+                    uiHandler.removeCallbacks(widgetSettleRunnable)
+                    widgetSettleRunnable.run()
+                } else {
+                    invalidate()
+                }
                 return true
             }
             stickyPinLongPressRunnable?.let { removeCallbacks(it) }

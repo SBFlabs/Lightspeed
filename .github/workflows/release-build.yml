@@ -1,7 +1,14 @@
 name: Release Build & Attestation
 
 on:
+  pull_request:
+    branches:
+      - master
+      - main
   push:
+    branches:
+      - master
+      - main
     tags:
       - 'v*'
   workflow_dispatch:
@@ -18,8 +25,8 @@ permissions:
   attestations: write
 
 jobs:
-  verify-and-build:
-    name: Audit, Test, Sign & Attest
+  audit-and-test:
+    name: Compliance Audits & JVM Unit Tests
     runs-on: ubuntu-latest
 
     steps:
@@ -27,7 +34,30 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Run static security, privacy & regression audits
+        run: bash scripts/pre_release_check.sh
+
+      - name: Run JVM unit tests (no NDK/CMake required)
+        run: ./gradlew testDebugUnitTest --no-daemon
+
+  verify-and-build:
+    name: Lint, Sign & Attest Release
+    needs: audit-and-test
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -38,11 +68,8 @@ jobs:
           yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
           "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.14206865" "cmake;3.22.1"
 
-      - name: Run static security, privacy & regression audits
-        run: bash scripts/pre_release_check.sh
-
-      - name: Run unit tests & debug lint
-        run: ./gradlew testDebugUnitTest lintDebug --no-daemon
+      - name: Run debug lint
+        run: ./gradlew lintDebug --no-daemon
 
       - name: Check signing secrets availability
         id: secrets_check

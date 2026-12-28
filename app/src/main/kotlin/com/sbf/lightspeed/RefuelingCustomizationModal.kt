@@ -31,9 +31,12 @@ import com.sbf.lightspeed.ui.theme.LightspeedStyle
 import com.sbf.lightspeed.ui.theme.LocalDeckTheme
 
 /**
- * Full-section docked Clock, Gauge & Telemetry Graph customization panel.
- * Fills the entire opposite Refueling Bay pane (Widget pane) while leaving the live Clock,
- * Battery Gauge, and Charging Graph completely unobstructed for instant preview.
+ * Full-section docked 3-Tab Refueling Bay Customization Studio:
+ * Tab 0: Gauge & Graph
+ * Tab 1: Clock & Layout
+ * Tab 2: Power & Sleep
+ * Fills the opposite Refueling Bay pane while leaving the live Clock, Battery Gauge,
+ * and Charging Graph completely unobstructed for instant preview.
  */
 @Composable
 fun RefuelingCustomizationPanel(
@@ -44,8 +47,9 @@ fun RefuelingCustomizationPanel(
     graphSpan: String,
     graphUnpluggedMode: String,
     showGraphLabels: Boolean,
+    showPrevCharge: Boolean,
+    stayOpenOnUnplug: Boolean,
     sleepTimeout: String,
-    sleepAction: String,
     splitRatio: Float,
     clockFormat: String,
     dateFormat: String,
@@ -57,8 +61,9 @@ fun RefuelingCustomizationPanel(
     onGraphSpanChange: (String) -> Unit,
     onGraphUnpluggedModeChange: (String) -> Unit,
     onShowGraphLabelsChange: (Boolean) -> Unit,
+    onShowPrevChargeChange: (Boolean) -> Unit,
+    onStayOpenOnUnplugChange: (Boolean) -> Unit,
     onSleepTimeoutChange: (String) -> Unit,
-    onSleepActionChange: (String) -> Unit,
     onSplitRatioChange: (Float) -> Unit,
     onClockFormatChange: (String) -> Unit,
     onDateFormatChange: (String) -> Unit,
@@ -69,8 +74,9 @@ fun RefuelingCustomizationPanel(
 ) {
     BackHandler(onBack = onDismiss)
 
+    var activeStudioTab by remember { mutableIntStateOf(0) } // 0 = Gauge & Graph, 1 = Clock & Layout, 2 = Power & Sleep
     val scrollState = rememberScrollState()
-    LaunchedEffect(isLandscape) {
+    LaunchedEffect(isLandscape, activeStudioTab) {
         scrollState.scrollTo(0)
     }
 
@@ -86,24 +92,24 @@ fun RefuelingCustomizationPanel(
     val activeSnapshot = LocalDeckTheme.current
     val opticalColors = activeSnapshot.resolveOpticalColors()
     val shape = RoundedCornerShape(activeSnapshot.cornerRadiusDp.dp)
+    val hasInAppBlur = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+        activeSnapshot.windowBlurRadiusPx > 0
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .deckGlassSurface(
                 snapshot = activeSnapshot,
-                isBlurAvailable = false,
+                isBlurAvailable = hasInAppBlur,
                 isFlyout = true,
                 withNoise = true,
                 shapeOverride = shape
             )
-            .padding(horizontal = if (isLandscape) 14.dp else 16.dp, vertical = if (isLandscape) 10.dp else 14.dp)
+            .padding(horizontal = if (isLandscape) 14.dp else 16.dp, vertical = if (isLandscape) 6.dp else 8.dp)
     ) {
-        val useTwoColumns = isLandscape && maxWidth >= 460.dp
-
         Column(
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(if (isLandscape) 8.dp else 10.dp)
+            verticalArrangement = Arrangement.spacedBy(if (isLandscape) 5.dp else 7.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -132,13 +138,34 @@ fun RefuelingCustomizationPanel(
                 }
                 IconButton(
                     onClick = onDismiss,
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(24.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Close",
                         tint = LightspeedStyle.colors.textPrimary.copy(alpha = 0.72f),
                         modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            // 3-Tab Studio Switcher (Gauge & Graph · Clock & Layout · Power & Sleep)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                val tabs = listOf(
+                    0 to lsString(R.string.ref_studio_tab_gauge_graph),
+                    1 to lsString(R.string.ref_studio_tab_clock_layout),
+                    2 to lsString(R.string.ref_studio_tab_power_sleep)
+                )
+                tabs.forEach { (idx, title) ->
+                    ModalDeckChipButton(
+                        label = title,
+                        isSelected = activeStudioTab == idx,
+                        onClick = { activeStudioTab = idx },
+                        modifier = Modifier.weight(1f),
+                        heightDp = 31
                     )
                 }
             }
@@ -150,68 +177,11 @@ fun RefuelingCustomizationPanel(
                     .weight(1f)
                     .fillMaxWidth()
                     .verticalEdgeFade(scrollState)
-                    .verticalScroll(scrollState)
+                    .verticalScroll(scrollState),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                if (useTwoColumns) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            ClockFormatSection(clockFormat, onClockFormatChange)
-                            DateFormatSection(dateFormat, onDateFormatChange)
-                            FontAndAlarmSection(
-                                clockFont = clockFont,
-                                showAlarm = showAlarm,
-                                isFontListExpanded = isFontListExpanded,
-                                onToggleFontList = { isFontListExpanded = !isFontListExpanded },
-                                deviceFonts = deviceFonts,
-                                onClockFontChange = { key ->
-                                    onClockFontChange(key)
-                                    isFontListExpanded = false
-                                },
-                                onShowAlarmChange = onShowAlarmChange
-                            )
-                            LayoutRatioSection(isLandscape = true, splitRatio = splitRatio, onSplitRatioChange = onSplitRatioChange)
-                        }
-                        Column(
-                            modifier = Modifier.weight(1.06f),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            BatteryStyleAndSizeSection(
-                                batteryStyle = batteryStyle,
-                                gaugeScale = gaugeScale,
-                                isStyleListExpanded = isStyleListExpanded,
-                                onToggleStyleList = { isStyleListExpanded = !isStyleListExpanded },
-                                onBatteryStyleChange = { style ->
-                                    onBatteryStyleChange(style)
-                                    isStyleListExpanded = false
-                                },
-                                onGaugeScaleChange = onGaugeScaleChange
-                            )
-                            TelemetryGraphSection(
-                                graphMode = graphMode,
-                                graphSpan = graphSpan,
-                                graphUnpluggedMode = graphUnpluggedMode,
-                                showGraphLabels = showGraphLabels,
-                                onGraphModeChange = onGraphModeChange,
-                                onGraphSpanChange = onGraphSpanChange,
-                                onGraphUnpluggedModeChange = onGraphUnpluggedModeChange,
-                                onShowGraphLabelsChange = onShowGraphLabelsChange
-                            )
-                            InactivityActionSection(sleepAction, onSleepActionChange)
-                            InactivityTimeoutSection(sleepTimeout, onSleepTimeoutChange, compactWrap = true)
-                        }
-                    }
-                } else {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
+                when (activeStudioTab) {
+                    0 -> {
                         BatteryStyleAndSizeSection(
                             batteryStyle = batteryStyle,
                             gaugeScale = gaugeScale,
@@ -228,11 +198,15 @@ fun RefuelingCustomizationPanel(
                             graphSpan = graphSpan,
                             graphUnpluggedMode = graphUnpluggedMode,
                             showGraphLabels = showGraphLabels,
+                            showPrevCharge = showPrevCharge,
                             onGraphModeChange = onGraphModeChange,
                             onGraphSpanChange = onGraphSpanChange,
                             onGraphUnpluggedModeChange = onGraphUnpluggedModeChange,
-                            onShowGraphLabelsChange = onShowGraphLabelsChange
+                            onShowGraphLabelsChange = onShowGraphLabelsChange,
+                            onShowPrevChargeChange = onShowPrevChargeChange
                         )
+                    }
+                    1 -> {
                         ClockFormatSection(clockFormat, onClockFormatChange)
                         DateFormatSection(dateFormat, onDateFormatChange)
                         FontAndAlarmSection(
@@ -247,9 +221,22 @@ fun RefuelingCustomizationPanel(
                             },
                             onShowAlarmChange = onShowAlarmChange
                         )
-                        LayoutRatioSection(isLandscape = isLandscape, splitRatio = splitRatio, onSplitRatioChange = onSplitRatioChange)
-                        InactivityActionSection(sleepAction, onSleepActionChange)
-                        InactivityTimeoutSection(sleepTimeout, onSleepTimeoutChange, compactWrap = !isLandscape)
+                        LayoutRatioSection(
+                            isLandscape = isLandscape,
+                            splitRatio = splitRatio,
+                            onSplitRatioChange = onSplitRatioChange
+                        )
+                    }
+                    else -> {
+                        InactivityTimeoutSection(
+                            sleepTimeout = sleepTimeout,
+                            onSleepTimeoutChange = onSleepTimeoutChange,
+                            compactWrap = true
+                        )
+                        StayOpenOnUnplugSection(
+                            stayOpenOnUnplug = stayOpenOnUnplug,
+                            onStayOpenOnUnplugChange = onStayOpenOnUnplugChange
+                        )
                     }
                 }
             }
@@ -263,7 +250,8 @@ fun RefuelingCustomizationPanel(
                 DeckButton(
                     text = lsString(R.string.ref_bay_btn_done),
                     isActive = true,
-                    onClick = onDismiss
+                    onClick = onDismiss,
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 5.dp)
                 )
             }
         }

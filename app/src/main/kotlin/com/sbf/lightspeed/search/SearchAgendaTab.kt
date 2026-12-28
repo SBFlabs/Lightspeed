@@ -241,19 +241,29 @@ fun clearHiddenAgendaEventIds(context: Context) {
         .apply()
 }
 
-fun openQuickAddCalendarEvent(context: Context) {
-    try {
-        context.startActivity(
-            Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
+fun openQuickAddCalendarEvent(context: Context, title: String = ""): Boolean {
+    return try {
+        if (SearchHubOverlayHost.isShowing()) {
+            SearchHubOverlayHost.dismiss()
+        }
+        val intent = Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (title.isNotBlank()) {
+            intent.putExtra(CalendarContract.Events.TITLE, title)
+        }
+        context.startActivity(intent)
+        true
     } catch (e: Exception) {
         logSwallowed("SearchAgendaTab", "quickAdd", e)
+        false
     }
 }
 
 fun openCalendarEventInApp(context: Context, eventId: Long) {
     try {
+        if (SearchHubOverlayHost.isShowing()) {
+            SearchHubOverlayHost.dismiss()
+        }
         val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId)
         context.startActivity(
             Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -295,7 +305,15 @@ fun moveAgendaEventToHabit(
     val existing = ActionItemStore.load(context)
     ActionItemStore.save(context, listOf(newItem) + existing)
     if (reminderMs != null) {
-        SearchReminderReceiver.schedule(context, id, newItem.title, reminderMs)
+        SearchReminderReceiver.schedule(
+            context = context,
+            itemId = id,
+            title = newItem.title,
+            triggerAtMs = reminderMs,
+            isDaily = true,
+            dayPhase = newItem.dayPhase,
+            recurrence = ActionRecurrenceMode.DAILY
+        )
     }
     hideAgendaEventSeries(context, event.id)
     return newItem

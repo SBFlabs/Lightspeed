@@ -756,32 +756,49 @@ object LightspeedShortcutManager {
                             Log.d(TAG, "Activity launch failed: ${e.message}, trying broadcast/service")
                         }
 
-                        // 2. Try sending as Broadcast
-                        try {
-                            context.sendBroadcast(launchIntent)
-                            return true
-                        } catch (e: Exception) {
-                            Log.d(TAG, "Broadcast launch failed: ${e.message}")
+                        // 2. Try sending as Broadcast ONLY if a matching receiver is actually registered
+                        // (unconditional sendBroadcast never throws and previously dead-ended before Shizuku fallback).
+                        val hasBroadcastReceiver = try {
+                            context.packageManager.queryBroadcastReceivers(launchIntent, 0).isNotEmpty()
+                        } catch (_: Exception) {
+                            false
                         }
-
-                        // 3. Try starting as Service
-                        try {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                context.startForegroundService(launchIntent)
-                            } else {
-                                context.startService(launchIntent)
+                        if (hasBroadcastReceiver) {
+                            try {
+                                context.sendBroadcast(launchIntent)
+                                return true
+                            } catch (e: Exception) {
+                                Log.d(TAG, "Broadcast launch failed: ${e.message}")
                             }
-                            return true
-                        } catch (e: Exception) {
-                            Log.d(TAG, "Service launch failed: ${e.message}")
                         }
 
-                        // 4. Elevated Shizuku fallback
+                        // 3. Try starting as Service ONLY if a matching service is actually registered
+                        val hasServiceTarget = try {
+                            context.packageManager.queryIntentServices(launchIntent, 0).isNotEmpty()
+                        } catch (_: Exception) {
+                            false
+                        }
+                        if (hasServiceTarget) {
+                            try {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                    context.startForegroundService(launchIntent)
+                                } else {
+                                    context.startService(launchIntent)
+                                }
+                                return true
+                            } catch (e: Exception) {
+                                Log.d(TAG, "Service launch failed: ${e.message}")
+                            }
+                        }
+
+                        // 4. Elevated Shizuku fallback (can launch non-exported OEM shortcut activities via am start)
                         if (ElevatedTaskCloser.isShizukuActive) {
                             try {
                                 val args = ShizukuShortcutLauncher.intentToAmStartArgs(launchIntent)
-                                ElevatedTaskCloser.execShizukuArgv(*args.toTypedArray())
-                                return true
+                                val proc = ElevatedTaskCloser.execShizukuArgv(*args.toTypedArray())
+                                if (proc?.waitForOrKill(3000L) == 0) {
+                                    return true
+                                }
                             } catch (e: Exception) { logSwallowed(TAG, "launch:637", e) }
                         }
                     }

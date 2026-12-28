@@ -120,6 +120,10 @@ internal object RecentsFallbackCloser {
                         for (w in windows) {
                             val r = try { w.root } catch (_: Exception) { null }
                             if (r != null) {
+                                val rootPkg = try { r.packageName?.toString() } catch (_: Exception) { null }
+                                // Skip the target app's own window so landscape/fullscreen games (e.g. Brawl Stars)
+                                // cannot match their own in-app TextView before Recents has finished appearing.
+                                if (rootPkg == recordedPkg) continue
                                 val wNodes = mutableListOf<android.view.accessibility.AccessibilityNodeInfo>()
                                 collectAccessibilityNodes(r, myPkg, wNodes)
                                 val wId = try { w.id } catch (_: Exception) { -1 }
@@ -128,7 +132,6 @@ internal object RecentsFallbackCloser {
                                 val wTitle = try { w.title?.toString() } catch (_: Exception) { null }
                                 val wActive = try { w.isActive } catch (_: Exception) { false }
                                 val wFocused = try { w.isFocused } catch (_: Exception) { false }
-                                val rootPkg = try { r.packageName?.toString() } catch (_: Exception) { null }
                                 currentWindows.add(
                                     WindowDumpInfo(
                                         windowId = wId,
@@ -146,22 +149,24 @@ internal object RecentsFallbackCloser {
                     } else {
                         val r = try { service.rootInActiveWindow } catch (_: Exception) { null }
                         if (r != null) {
-                            val wNodes = mutableListOf<android.view.accessibility.AccessibilityNodeInfo>()
-                            collectAccessibilityNodes(r, myPkg, wNodes)
-                            val wId = try { r.windowId } catch (_: Exception) { -1 }
                             val rootPkg = try { r.packageName?.toString() } catch (_: Exception) { null }
-                            currentWindows.add(
-                                WindowDumpInfo(
-                                    windowId = wId,
-                                    type = -1,
-                                    layer = -1,
-                                    title = null,
-                                    isActive = true,
-                                    isFocused = true,
-                                    rootPackageName = rootPkg,
-                                    nodes = wNodes
+                            if (rootPkg != recordedPkg) {
+                                val wNodes = mutableListOf<android.view.accessibility.AccessibilityNodeInfo>()
+                                collectAccessibilityNodes(r, myPkg, wNodes)
+                                val wId = try { r.windowId } catch (_: Exception) { -1 }
+                                currentWindows.add(
+                                    WindowDumpInfo(
+                                        windowId = wId,
+                                        type = -1,
+                                        layer = -1,
+                                        title = null,
+                                        isActive = true,
+                                        isFocused = true,
+                                        rootPackageName = rootPkg,
+                                        nodes = wNodes
+                                    )
                                 )
-                            )
+                            }
                         }
                     }
 
@@ -173,13 +178,17 @@ internal object RecentsFallbackCloser {
                     val allNodes = currentWindows.flatMap { it.nodes }
 
                     if (allNodes.isNotEmpty()) {
-                        val dm = context.resources.displayMetrics
-                        val screenW = dm.widthPixels.coerceAtLeast(1)
-                        val screenH = dm.heightPixels.coerceAtLeast(1)
+                        val (screenW, screenH) = resolveLiveDisplaySize(context)
+                        val minCardW = (screenW * 0.22f).toInt().coerceAtLeast(1)
+                        val minCardH = (screenH * 0.18f).toInt().coerceAtLeast(1)
+                        val maxCardW = (screenW * 0.95f).toInt().coerceAtLeast(minCardW)
+                        val maxCardH = (screenH * 0.92f).toInt().coerceAtLeast(minCardH)
                         val dismissCardsByKey = HashMap<Int, CardMatchInfo>()
                         val dismissKeyByNode = java.util.IdentityHashMap<android.view.accessibility.AccessibilityNodeInfo, Int>()
                         var nextDismissKey = 1
                         val rect = android.graphics.Rect()
+                        val ancRect = android.graphics.Rect()
+                        val cardRect = android.graphics.Rect()
                         val candidates = ArrayList<RecentsCardMatcher.NodeCandidate>(allNodes.size)
 
                         for (idx in allNodes.indices) {
@@ -191,28 +200,44 @@ internal object RecentsFallbackCloser {
                             val qDesc = RecentsCardMatcher.matchLabel(label, c)
                             if (qText == RecentsCardMatcher.MatchQuality.NONE && qDesc == RecentsCardMatcher.MatchQuality.NONE) continue
 
+                            try { node.getBoundsInScreen(rect) } catch (_: Exception) { rect.setEmpty() }
+                            cardRect.set(rect)
+                            var hasEnclosingCard = rect.width() in minCardW..maxCardW && rect.height() in minCardH..maxCardH
+
                             var curr: android.view.accessibility.AccessibilityNodeInfo? = node
                             var foundKey: Int? = null
                             for (depth in 0 until 8) {
                                 if (curr == null) break
-                                val action = findDismissAction(curr)
-                                if (action != null) {
-                                    val existingKey = dismissKeyByNode[curr]
-                                        ?: dismissCardsByKey.entries.firstOrNull { it.value.cardNode == curr }?.key
-                                    if (existingKey != null) {
-                                        foundKey = existingKey
-                                    } else {
-                                        val k = nextDismissKey++
-                                        dismissKeyByNode[curr] = k
-                                        dismissCardsByKey[k] = CardMatchInfo(curr, action)
-                                        foundKey = k
+                                if (foundKey == null) {
+                                    val action = findDismissAction(curr)
+                                    if (action != null) {
+                                        val existingKey = dismissKeyByNode[curr]
+                                            ?: dismissCardsByKey.entries.firstOrNull { it.value.cardNode == curr }?.key
+                                        if (existingKey != null) {
+                                            foundKey = existingKey
+                                        } else {
+                                            val k = nextDismissKey++
+                                            dismissKeyByNode[curr] = k
+                                            dismissCardsByKey[k] = CardMatchInfo(curr, action)
+                                            foundKey = k
+                                        }
                                     }
-                                    break
                                 }
+                                if (!hasEnclosingCard && depth > 0) {
+                                    try { curr.getBoundsInScreen(ancRect) } catch (_: Exception) { ancRect.setEmpty() }
+                                    val ancVisible = try { curr.isVisibleToUser } catch (_: Exception) { true }
+                                    if (ancVisible &&
+                                        ancRect.width() in minCardW..maxCardW &&
+                                        ancRect.height() in minCardH..maxCardH
+                                    ) {
+                                        cardRect.set(ancRect)
+                                        hasEnclosingCard = true
+                                    }
+                                }
+                                if (foundKey != null && hasEnclosingCard) break
                                 curr = try { curr.parent } catch (_: Exception) { null }
                             }
 
-                            try { node.getBoundsInScreen(rect) } catch (_: Exception) { rect.setEmpty() }
                             val visible = try { node.isVisibleToUser } catch (_: Exception) { true }
                             candidates.add(
                                 RecentsCardMatcher.NodeCandidate(
@@ -224,7 +249,11 @@ internal object RecentsFallbackCloser {
                                     boundsTop = rect.top,
                                     boundsRight = rect.right,
                                     boundsBottom = rect.bottom,
-                                    isVisibleToUser = visible
+                                    isVisibleToUser = visible,
+                                    cardBoundsLeft = cardRect.left,
+                                    cardBoundsTop = cardRect.top,
+                                    cardBoundsRight = cardRect.right,
+                                    cardBoundsBottom = cardRect.bottom
                                 )
                             )
                         }
@@ -259,6 +288,11 @@ internal object RecentsFallbackCloser {
                                 }
                             }
                             is RecentsCardMatcher.Selection.SwipeUpCardTarget -> {
+                                // Allow landscape->portrait Recents transition animation to settle before dispatching swipe.
+                                val elapsed = android.os.SystemClock.uptimeMillis() - startTime
+                                if (elapsed < 260L) {
+                                    try { Thread.sleep((260L - elapsed).coerceAtMost(140L)) } catch (_: InterruptedException) {}
+                                }
                                 val swiped = dispatchCardSwipeUp(
                                     service = service,
                                     centerX = selection.centerX,
@@ -459,6 +493,20 @@ internal object RecentsFallbackCloser {
                 collectAccessibilityNodes(child, myPkg, outList)
             }
         }
+    }
+
+    private fun resolveLiveDisplaySize(context: Context): Pair<Int, Int> {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            try {
+                val wm = context.getSystemService(android.view.WindowManager::class.java)
+                val b = wm?.currentWindowMetrics?.bounds
+                if (b != null && b.width() > 0 && b.height() > 0) {
+                    return b.width() to b.height()
+                }
+            } catch (_: Exception) {}
+        }
+        val dm = context.resources.displayMetrics
+        return dm.widthPixels.coerceAtLeast(1) to dm.heightPixels.coerceAtLeast(1)
     }
 
     private fun dispatchCardSwipeUp(

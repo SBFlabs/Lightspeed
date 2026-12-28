@@ -1,5 +1,6 @@
 package com.sbf.lightspeed.system.display
 
+import android.app.KeyguardManager
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -19,6 +20,11 @@ object LightspeedEyeRestMonitor {
     private var reminderRunnable: Runnable? = null
     private var isScreenInteractive: Boolean = false
 
+    private fun isKeyguardLocked(context: Context): Boolean {
+        val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        return km?.isKeyguardLocked == true
+    }
+
     fun init(context: Context) {
         val appCtx = context.applicationContext ?: context
         if (!NightlyFeatures.isEyeRestTimerEnabled) {
@@ -26,44 +32,60 @@ object LightspeedEyeRestMonitor {
             return
         }
         val prefs = appCtx.defaultPrefs()
-        if (prefs.getBoolean(LightspeedPreferences.KEY_EYE_REST_REMINDER_ENABLED, false)) {
+        if (prefs.getBoolean(LightspeedPreferences.KEY_EYE_REST_REMINDER_ENABLED, false) && !isKeyguardLocked(appCtx)) {
             val interval = prefs.getInt(LightspeedPreferences.KEY_EYE_REST_INTERVAL_MIN, 20)
             isScreenInteractive = true
             screenOnStartMs = SystemClock.elapsedRealtime()
             startEyeRestMonitoring(appCtx, interval)
-        }
-    }
-
-    fun onScreenStateChanged(context: Context, isScreenOn: Boolean) {
-        val appCtx = context.applicationContext ?: context
-        if (!NightlyFeatures.isEyeRestTimerEnabled) {
-            stopEyeRestMonitoring()
-            return
-        }
-        val prefs = appCtx.defaultPrefs()
-        if (!prefs.getBoolean(LightspeedPreferences.KEY_EYE_REST_REMINDER_ENABLED, false)) {
-            stopEyeRestMonitoring()
-            return
-        }
-
-        val intervalMin = prefs.getInt(LightspeedPreferences.KEY_EYE_REST_INTERVAL_MIN, 20)
-        if (isScreenOn) {
-            isScreenInteractive = true
-            screenOnStartMs = SystemClock.elapsedRealtime()
-            startEyeRestMonitoring(appCtx, intervalMin)
         } else {
             isScreenInteractive = false
             stopEyeRestMonitoring()
         }
     }
 
+    fun onScreenStateChanged(context: Context, isScreenOn: Boolean) {
+        val appCtx = context.applicationContext ?: context
+        if (!NightlyFeatures.isEyeRestTimerEnabled) {
+            isScreenInteractive = false
+            stopEyeRestMonitoring()
+            LightspeedEyeRestOverlay.dismiss()
+            return
+        }
+        val prefs = appCtx.defaultPrefs()
+        if (!prefs.getBoolean(LightspeedPreferences.KEY_EYE_REST_REMINDER_ENABLED, false)) {
+            isScreenInteractive = false
+            stopEyeRestMonitoring()
+            LightspeedEyeRestOverlay.dismiss()
+            return
+        }
+
+        val intervalMin = prefs.getInt(LightspeedPreferences.KEY_EYE_REST_INTERVAL_MIN, 20)
+        if (isScreenOn && !isKeyguardLocked(appCtx)) {
+            isScreenInteractive = true
+            screenOnStartMs = SystemClock.elapsedRealtime()
+            startEyeRestMonitoring(appCtx, intervalMin)
+        } else {
+            isScreenInteractive = false
+            stopEyeRestMonitoring()
+            LightspeedEyeRestOverlay.dismiss()
+        }
+    }
+
+    fun onKeyguardLocked(context: Context) {
+        isScreenInteractive = false
+        stopEyeRestMonitoring()
+        LightspeedEyeRestOverlay.dismiss()
+    }
+
     fun onIntervalChanged(context: Context, intervalMin: Int) {
         val appCtx = context.applicationContext ?: context
         if (!NightlyFeatures.isEyeRestTimerEnabled) {
+            isScreenInteractive = false
             stopEyeRestMonitoring()
             return
         }
-        if (!appCtx.defaultPrefs().getBoolean(LightspeedPreferences.KEY_EYE_REST_REMINDER_ENABLED, false)) {
+        if (!appCtx.defaultPrefs().getBoolean(LightspeedPreferences.KEY_EYE_REST_REMINDER_ENABLED, false) || isKeyguardLocked(appCtx)) {
+            isScreenInteractive = false
             stopEyeRestMonitoring()
             return
         }
@@ -78,6 +100,13 @@ object LightspeedEyeRestMonitor {
         val appCtx = context.applicationContext ?: context
         if (!NightlyFeatures.isEyeRestTimerEnabled) {
             stopEyeRestMonitoring()
+            return
+        }
+        val pm = appCtx.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+        if (pm?.isInteractive == false || isKeyguardLocked(appCtx)) {
+            isScreenInteractive = false
+            stopEyeRestMonitoring()
+            LightspeedEyeRestOverlay.dismiss()
             return
         }
         val prefs = appCtx.defaultPrefs()
@@ -105,6 +134,11 @@ object LightspeedEyeRestMonitor {
 
     private fun resetTimer(context: Context) {
         val appCtx = context.applicationContext ?: context
+        if (isKeyguardLocked(appCtx)) {
+            isScreenInteractive = false
+            stopEyeRestMonitoring()
+            return
+        }
         val prefs = appCtx.defaultPrefs()
         val intervalMin = prefs.getInt(LightspeedPreferences.KEY_EYE_REST_INTERVAL_MIN, 20)
         screenOnStartMs = SystemClock.elapsedRealtime()

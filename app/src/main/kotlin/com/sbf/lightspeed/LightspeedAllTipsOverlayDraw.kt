@@ -55,6 +55,7 @@ internal fun LightspeedCruiseOverlay.shouldShowCategoryCruiseRotatingTip(): Bool
         !isEditModeOpen &&
         !isHudTuneModalOpen &&
         !isHudAddWidgetMenuOpen &&
+        !isHudStyleModalOpen &&
         pendingDeleteHudItem == null &&
         !isCountdownModalOpen &&
         !isAlertsHistoryModalOpen &&

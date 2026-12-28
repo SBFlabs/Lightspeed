@@ -206,6 +206,11 @@ object LightspeedForegroundTracker {
         val isFullScreen = event.isFullScreen
         val isLauncher = LightspeedOrientationEngine.isLauncherPackage(service, currentPkg)
         if (isLauncher || isExplicitRecents || (isQuickstepClass && isFullScreen)) {
+            LightspeedTelemetryHudOverlay.onForegroundPackageChanged(
+                service,
+                pkg = null,
+                rawPkg = currentPkg ?: "com.android.systemui"
+            )
             if (isLauncher && !service.isNotificationShadeActive) {
                 LightspeedConsciousAirlockOverlay.onLauncherWindowEvent(
                     isFullScreen = isFullScreen,
@@ -337,9 +342,14 @@ object LightspeedForegroundTracker {
             currentActivityClass = className
         }
         LightspeedSmartPixelsOverlay.onForegroundPackageChanged(effectivePkg)
-        LightspeedTelemetryHudOverlay.onForegroundPackageChanged(service, fgPkg, rawPkg = rawEventPkg)
+        LightspeedTelemetryHudOverlay.onForegroundPackageChanged(
+            service,
+            pkg = if (isLauncher || isRecents || isSysUi) null else fgPkg,
+            rawPkg = if (isRecents && isSysUi) "com.android.systemui:recents" else rawEventPkg
+        )
+        val allowAirlockCheck = isFullScreen || (isLikelyActivity && isRealComponentClass(className))
         if (!isLauncher && !isSysUi && !isRecents && !isOverlayEvent &&
-            isNotSysOrLauncher && (isFullScreen || isLikelyActivity) && effectivePkg == fgPkg
+            isNotSysOrLauncher && allowAirlockCheck && effectivePkg == fgPkg
         ) {
             LightspeedConsciousAirlockOverlay.cancelTransientDismiss(effectivePkg)
             LightspeedConsciousAirlockOverlay.checkAndShowAirlock(

@@ -29,10 +29,11 @@ fun getCustomVectorsForFlank(isLeft: Boolean): List<Pair<String, Pair<String, Ar
             "SWIPE_RIGHT" to (lsString(R.string.gest_swipe_inward) to ArrowDirection.SWIPE_RIGHT),
             "SWIPE_UP_DOWN" to (lsString(R.string.gest_rebound_up) to ArrowDirection.SWIPE_UP_DOWN),
             "SWIPE_DOWN_UP" to (lsString(R.string.gest_rebound_down) to ArrowDirection.SWIPE_DOWN_UP),
-            "SWIPE_RIGHT_BACK" to (lsString(R.string.gest_rebound_inward) to ArrowDirection.RIGHT_BACK),
+            "SWIPE_RIGHT_BACK" to (lsString(R.string.gest_swipe_inward_back) to ArrowDirection.RIGHT_BACK),
             "SWIPE_UP_RIGHT" to (lsString(R.string.gest_two_step_up_in) to ArrowDirection.SWIPE_UP_RIGHT),
             "SWIPE_DOWN_RIGHT" to (lsString(R.string.gest_two_step_down_in) to ArrowDirection.SWIPE_DOWN_RIGHT),
             "SWIPE_RIGHT_UP" to (lsString(R.string.gest_two_step_in_up) to ArrowDirection.RIGHT_UP),
+            "SWIPE_RIGHT_DOWN" to (lsString(R.string.gest_two_step_in_down) to ArrowDirection.RIGHT_DOWN)
         )
     } else {
         listOf(
@@ -42,10 +43,11 @@ fun getCustomVectorsForFlank(isLeft: Boolean): List<Pair<String, Pair<String, Ar
             "SWIPE_LEFT" to (lsString(R.string.gest_swipe_inward) to ArrowDirection.SWIPE_LEFT),
             "SWIPE_UP_DOWN" to (lsString(R.string.gest_rebound_up) to ArrowDirection.SWIPE_UP_DOWN),
             "SWIPE_DOWN_UP" to (lsString(R.string.gest_rebound_down) to ArrowDirection.SWIPE_DOWN_UP),
-            "SWIPE_LEFT_BACK" to (lsString(R.string.gest_rebound_inward) to ArrowDirection.LEFT_BACK),
+            "SWIPE_LEFT_BACK" to (lsString(R.string.gest_swipe_inward_back) to ArrowDirection.LEFT_BACK),
             "SWIPE_UP_LEFT" to (lsString(R.string.gest_two_step_up_in) to ArrowDirection.SWIPE_UP_LEFT),
             "SWIPE_DOWN_LEFT" to (lsString(R.string.gest_two_step_down_in) to ArrowDirection.SWIPE_DOWN_LEFT),
             "SWIPE_LEFT_UP" to (lsString(R.string.gest_two_step_in_up) to ArrowDirection.LEFT_UP),
+            "SWIPE_LEFT_DOWN" to (lsString(R.string.gest_two_step_in_down) to ArrowDirection.LEFT_DOWN)
         )
     }
 }

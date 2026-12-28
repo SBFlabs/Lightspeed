@@ -19,35 +19,21 @@ internal fun LightspeedCruiseOverlay.resolveCleanAppLabel(itemToken: String): St
 
 internal fun LightspeedCruiseOverlay.launchLauncherSettings() {
     dismissOverlay()
-    val svc = LightspeedAccessibilityService.instance
-    if (svc != null) {
-        uiHandler.postDelayed({
-            com.sbf.lightspeed.settings.CentralCommandOverlayHost.show(svc)
-        }, 45L)
-        return
-    }
     uiHandler.postDelayed({
-        try {
-            val settingsIntent = Intent(context, MainActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
-            }
-            context.startActivity(settingsIntent, com.sbf.lightspeed.system.LightspeedShortcutManager.createLaunchBundle(context))
-        } catch (_: Exception) {
-            val alternativeIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
-            }
-            alternativeIntent?.let { context.startActivity(it, com.sbf.lightspeed.system.LightspeedShortcutManager.createLaunchBundle(context)) }
-        }
+        com.sbf.lightspeed.settings.CentralCommandActivity.launch(context)
     }, 45L)
 }
 
 internal fun LightspeedCruiseOverlay.dismissOverlay() {
+    LightspeedStatusBarOverlay.clearInwardSwipeProgress()
+    closeHudStyleModal()
     com.sbf.lightspeed.settings.ScreenTimeIgnoreOverlayHost.dismiss()
     stopGearAutoRepeat()
     sparkPreviewCancelRunnable?.let { uiHandler.removeCallbacks(it) }
     sparkPreviewCancelRunnable = null
     deepSpaceRenderer.reactorRenderer.cancelWarp()
     uiHandler.removeCallbacks(hudLiveRefreshRunnable)
+    stopVitalsModalTelemetryUpdates()
     uiHandler.removeCallbacks(neutralToCategoryRunnable)
     uiHandler.removeCallbacks(holdTimerRunnable)
     settingsRevealHapticFired = false
@@ -96,7 +82,8 @@ internal fun LightspeedCruiseOverlay.dismissOverlay() {
     placedAppsList.clear(); cachedApps = emptyList(); cachedCategories = emptyList()
     uiHandler.removeCallbacks(widgetSettleRunnable)
     widgetSettlePending = false
-    try { cruiseAppWidgetHost?.stopListening() } catch (_: Exception) {}
+    stopAppWidgetHostListening()
+    widgetHostSyncState.reset()
     cruiseAppWidgetHostView?.visibility = android.view.View.GONE
     cruiseAppWidgetHostView2?.visibility = android.view.View.GONE
     for ((_, view) in cruiseAppWidgetHostViews) {
@@ -120,6 +107,7 @@ internal fun LightspeedCruiseOverlay.dismissOverlay() {
     service?.updateWindowLayout(false)
     updateMetricsDimensions()
     invalidate()
+    com.sbf.lightspeed.settings.GuidebookSessionMemory.consumeExternalReturnAndReopen(service ?: context)
 }
 
 fun LightspeedCruiseOverlay.getGearSetsOrder(isLeft: Boolean): MutableList<String> {

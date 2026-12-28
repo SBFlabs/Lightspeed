@@ -105,6 +105,7 @@ object LightspeedCruiseHudPods {
         get() = listOf(
             "last_charge" to com.sbf.lightspeed.system.lsString(R.string.hud_opt_last_chg).ifBlank { "LAST CHG" },
             "today" to com.sbf.lightspeed.system.lsString(R.string.hud_opt_today).ifBlank { "TODAY" },
+            "3d" to com.sbf.lightspeed.system.lsString(R.string.hud_opt_3day).ifBlank { "3-DAY" },
             "7d" to com.sbf.lightspeed.system.lsString(R.string.hud_opt_7day).ifBlank { "7-DAY" }
         )
 
@@ -845,7 +846,8 @@ object LightspeedCruiseHudPods {
         context: Context,
         force: Boolean = false,
         activeCategoryId: String? = null,
-        activeModes: Set<String>? = null
+        activeModes: Set<String>? = null,
+        includeUsage: Boolean = true
     ) {
         if (activeModes == null || MODE_LS_SCREEN_TIME in activeModes) {
             com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleAutoPull(context)
@@ -854,7 +856,8 @@ object LightspeedCruiseHudPods {
             context = context,
             force = force,
             activeCategoryId = activeCategoryId,
-            activeModes = activeModes
+            activeModes = activeModes,
+            includeUsage = includeUsage
         )
     }
 
@@ -916,17 +919,25 @@ object LightspeedCruiseHudPods {
     }
 
     val WEEK_CYCLE_MODES = listOf(
+        LightspeedPreferences.WEEK_CYCLE_FOLLOW_DEVICE,
         LightspeedPreferences.WEEK_CYCLE_SATURDAY,
         LightspeedPreferences.WEEK_CYCLE_SUNDAY,
         LightspeedPreferences.WEEK_CYCLE_MONDAY,
         LightspeedPreferences.WEEK_CYCLE_MONTHLY_7DAY
     )
 
-    fun defaultWeekCycleMode(): String = when (Calendar.getInstance().firstDayOfWeek) {
-        Calendar.SATURDAY -> LightspeedPreferences.WEEK_CYCLE_SATURDAY
-        Calendar.SUNDAY -> LightspeedPreferences.WEEK_CYCLE_SUNDAY
-        else -> LightspeedPreferences.WEEK_CYCLE_MONDAY
-    }
+    fun defaultWeekCycleMode(): String = LightspeedPreferences.WEEK_CYCLE_FOLLOW_DEVICE
+
+    fun resolveConcreteWeekCycleMode(mode: String): String =
+        if (mode == LightspeedPreferences.WEEK_CYCLE_FOLLOW_DEVICE) {
+            when (Calendar.getInstance().firstDayOfWeek) {
+                Calendar.SATURDAY -> LightspeedPreferences.WEEK_CYCLE_SATURDAY
+                Calendar.SUNDAY -> LightspeedPreferences.WEEK_CYCLE_SUNDAY
+                else -> LightspeedPreferences.WEEK_CYCLE_MONDAY
+            }
+        } else {
+            mode
+        }
 
     fun getWeekCycleMode(context: Context): String {
         val saved = context.defaultPrefs().getString(
@@ -940,7 +951,9 @@ object LightspeedCruiseHudPods {
         if (mode !in WEEK_CYCLE_MODES) return
         context.defaultPrefs().edit()
             .putString(LightspeedPreferences.KEY_SCREEN_TIME_WEEK_CYCLE_MODE, mode)
+            .putLong(LightspeedPreferences.KEY_SAF_SCREENTIME_UPDATED_AT, System.currentTimeMillis())
             .apply()
+        com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(context)
     }
 
     fun cycleWeekCycleMode(context: Context): String {
@@ -952,6 +965,7 @@ object LightspeedCruiseHudPods {
     }
 
     fun weekCycleShortLabel(mode: String): String = when (mode) {
+        LightspeedPreferences.WEEK_CYCLE_FOLLOW_DEVICE -> lsString(R.string.wk_cycle_device_short).ifBlank { "AUTO" }
         LightspeedPreferences.WEEK_CYCLE_SATURDAY -> lsString(R.string.wk_cycle_sat_short).ifBlank { "SAT" }
         LightspeedPreferences.WEEK_CYCLE_SUNDAY -> lsString(R.string.wk_cycle_sun_short).ifBlank { "SUN" }
         LightspeedPreferences.WEEK_CYCLE_MONDAY -> lsString(R.string.wk_cycle_mon_short).ifBlank { "MON" }
@@ -959,6 +973,7 @@ object LightspeedCruiseHudPods {
     }
 
     fun weekCycleFullLabel(mode: String): String = when (mode) {
+        LightspeedPreferences.WEEK_CYCLE_FOLLOW_DEVICE -> lsString(R.string.wk_cycle_device_full).ifBlank { "Follow Device" }
         LightspeedPreferences.WEEK_CYCLE_SATURDAY -> lsString(R.string.wk_cycle_sat_full).ifBlank { "Week starts Saturday" }
         LightspeedPreferences.WEEK_CYCLE_SUNDAY -> lsString(R.string.wk_cycle_sun_full).ifBlank { "Week starts Sunday" }
         LightspeedPreferences.WEEK_CYCLE_MONDAY -> lsString(R.string.wk_cycle_mon_full).ifBlank { "Week starts Monday" }
@@ -966,8 +981,9 @@ object LightspeedCruiseHudPods {
     }
 
     fun computeWeekProgressRatio(calNow: Calendar, mode: String): Float {
+        val resolved = resolveConcreteWeekCycleMode(mode)
         val minsToday = calNow.get(Calendar.HOUR_OF_DAY) * 60f + calNow.get(Calendar.MINUTE)
-        if (mode == LightspeedPreferences.WEEK_CYCLE_MONTHLY_7DAY) {
+        if (resolved == LightspeedPreferences.WEEK_CYCLE_MONTHLY_7DAY) {
             val dayOfMonth = calNow.get(Calendar.DAY_OF_MONTH)
             val daysInMonth = calNow.getActualMaximum(Calendar.DAY_OF_MONTH).coerceAtLeast(28)
             val (cycleStart, cycleEnd) = when {
@@ -980,7 +996,7 @@ object LightspeedCruiseHudPods {
             val dayInCycle = (dayOfMonth - cycleStart).coerceAtLeast(0)
             return ((dayInCycle * 1440f + minsToday) / (cycleDays * 1440f)).coerceIn(0.02f, 1f)
         }
-        val startDow = when (mode) {
+        val startDow = when (resolved) {
             LightspeedPreferences.WEEK_CYCLE_SATURDAY -> Calendar.SATURDAY
             LightspeedPreferences.WEEK_CYCLE_SUNDAY -> Calendar.SUNDAY
             else -> Calendar.MONDAY

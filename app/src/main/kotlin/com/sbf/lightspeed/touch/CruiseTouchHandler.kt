@@ -42,11 +42,14 @@ internal fun LightspeedCruiseOverlay.handleCruiseTouch(
         MotionEvent.ACTION_DOWN -> {
             pendingHoldReleaseScrollAction = null
             categoryTipRotatedForSession = false
+            LightspeedStatusBarOverlay.clearInwardSwipeProgress()
 
             touchDownRawX = rawX; touchDownRawY = rawY
             lastTouchRawX = rawX; lastTouchRawY = rawY
             touchDownTime = System.currentTimeMillis()
             gestureStartX = rawX; gestureStartY = rawY
+            resetHoldMotionAnchor(rawX, rawY)
+            CruiseScrubEngine.resetScrubState()
 
             trackingStateLocked = false
             categoryScrubbingEngaged = false
@@ -67,6 +70,7 @@ internal fun LightspeedCruiseOverlay.handleCruiseTouch(
             overScrollBoundaryAccumulator = 0f
             settingsCategoryAppended = false
             isSearchHubTabScrubbing = false
+            com.sbf.lightspeed.settings.CentralCommandQuickHopSession.reset()
             activeSearchHubTabIndex = 0
             searchHubScrubStartFlankDist = 0f
             refreshOverscrollSlots()
@@ -231,9 +235,22 @@ private fun LightspeedCruiseOverlay.finishCruiseTouchSequence(
         } else if (currentLayer == CruiseLayer.STICKY_PIN) {
             isStickyPinned = true; currentLayer = CruiseLayer.GRID
             updateMetricsDimensions(); invalidate(); postInvalidateOnAnimation()
+        } else if (currentLayer == CruiseLayer.CATEGORY && com.sbf.lightspeed.settings.CentralCommandQuickHopSession.isScrubbing) {
+            val chosen = com.sbf.lightspeed.settings.CentralCommandQuickHopSession.consumeSelected()
+            if (chosen != null) {
+                com.sbf.lightspeed.settings.CentralCommandActivity.launch(
+                    context = service ?: context,
+                    targetTab = chosen.targetTab,
+                    targetSection = chosen.targetSection
+                )
+            } else {
+                com.sbf.lightspeed.settings.CentralCommandActivity.launch(service ?: context)
+            }
+            dismissOverlay()
         } else if (currentLayer == CruiseLayer.CATEGORY && isSearchHubTabScrubbing) {
             val chosenTab = activeSearchHubTabIndex
             isSearchHubTabScrubbing = false
+            com.sbf.lightspeed.settings.CentralCommandQuickHopSession.reset()
             val targetTab = if (chosenTab >= 3) 2 else chosenTab
             val openQuickNote = chosenTab >= 3
             launchOverscrollSlot(
@@ -271,7 +288,7 @@ private fun LightspeedCruiseOverlay.finishCruiseTouchSequence(
         maxVerticalDisplacement = 0f
     } else if (macroTrackingActive) {
         macroTrackingActive = false
-        if (!isHoldFired && currentDetectedGesture != MacroGesture.NONE && currentDetectedGesture != MacroGesture.SCRUBBING) {
+        if (!isCancel && !isHoldFired && currentDetectedGesture != MacroGesture.NONE && currentDetectedGesture != MacroGesture.SCRUBBING) {
             val name = currentDetectedGesture.name
             if (name.endsWith("_BACK") || name == "SWIPE_UP_DOWN" || name == "SWIPE_DOWN_UP") {
                 com.sbf.lightspeed.system.LightspeedHapticEngine.deflectorRebound(context)
@@ -281,7 +298,7 @@ private fun LightspeedCruiseOverlay.finishCruiseTouchSequence(
                 com.sbf.lightspeed.system.LightspeedHapticEngine.deflectorSingleSwipe(context)
             }
             executeMacroAction(currentActiveZone, currentDetectedGesture)
-        } else if (!isHoldFired && currentDetectedGesture == MacroGesture.NONE) {
+        } else if (!isCancel && !isHoldFired && currentDetectedGesture == MacroGesture.NONE) {
             val duration = System.currentTimeMillis() - touchDownTime
             val dist = hypot((rawX - touchDownRawX).toDouble(), (rawY - touchDownRawY).toDouble()).toFloat()
             if (duration < 350 && dist < (20f * resources.displayMetrics.density)) {
@@ -296,6 +313,7 @@ private fun LightspeedCruiseOverlay.finishCruiseTouchSequence(
         }, 35L)
     }
     isHoldFired = false
+    LightspeedStatusBarOverlay.clearInwardSwipeProgress()
     if (currentDetectedGesture == MacroGesture.SCRUBBING) {
         LightspeedStatusBarOverlay.dismissActionHud(0L)
     }

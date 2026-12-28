@@ -28,6 +28,7 @@ internal data class HangarLayoutMetrics(
     val sub3Y: Float,
     val sub4Y: Float,
     val sub5Y: Float,
+    val sub6Y: Float,
     val bottomCtrlY: Float,
     val openAccordion: Int,
     val gimbalCx: Float,
@@ -63,11 +64,12 @@ internal fun computeHangarLayoutMetrics(
     val sub3Y = sub2Y + rowStep
     val sub4Y = sub3Y + rowStep
     val sub5Y = sub4Y + rowStep
+    val sub6Y = sub5Y + rowStep
 
     val bottomCtrlY = when (openAccordion) {
         0 -> sub3Y
         1 -> sub3Y
-        2 -> sub5Y
+        2 -> sub6Y
         else -> rAccY
     }
 
@@ -123,6 +125,7 @@ internal fun computeHangarLayoutMetrics(
         sub3Y = sub3Y,
         sub4Y = sub4Y,
         sub5Y = sub5Y,
+        sub6Y = sub6Y,
         bottomCtrlY = bottomCtrlY,
         openAccordion = openAccordion,
         gimbalCx = gimbalCx,
@@ -411,18 +414,45 @@ internal fun DeepSpaceRenderer.drawHangarControlRows(
             val dpiLabel = if (isDpiIndep) "◈ DPI: INDEP" else "DPI: SYS"
             drawPill(dpiToggleRect, dpiLabel, isDpiIndep)
 
-            // Sub-row 4: 3-Way Color Engine Selector (12-Theme / Material 3 / Hybrid Fusion)
+            // Sub-row 4: Gear Icon Size Slider (0.65x .. 1.50x)
+            val iconScale = CockpitGearRepository.getGearIconSizeScale(context)
+            val iconPct = (iconScale * 100f).toInt()
+            val iconLabelW = 92f * d
+            val iconLabelRect = RectF(leftX, layout.sub4Y - 13f * d, leftX + iconLabelW, layout.sub4Y + 13f * d)
+            drawPill(iconLabelRect, com.sbf.lightspeed.system.lsString(R.string.ck_icon_size_pct, iconPct).ifBlank { "ICON: $iconPct%" }, iconScale != 1.0f, m3Primary, 8.2f)
+
+            val trackLeft = leftX + iconLabelW + gap + 6f * d
+            val trackRight = rightX - 6f * d
+            val trackFrac = ((iconScale - 0.65f) / (1.50f - 0.65f)).coerceIn(0f, 1f)
+            val thumbX = trackLeft + (trackRight - trackLeft) * trackFrac
+            val trackRect = RectF(trackLeft, layout.sub4Y - 3f * d, trackRight, layout.sub4Y + 3f * d)
+            highlightPaint.style = Paint.Style.FILL
+            highlightPaint.color = Color.argb(95, Color.red(m3Primary), Color.green(m3Primary), Color.blue(m3Primary))
+            canvas.drawRoundRect(trackRect, 3f * d, 3f * d, highlightPaint)
+
+            val fillRect = RectF(trackLeft, layout.sub4Y - 3f * d, thumbX, layout.sub4Y + 3f * d)
+            highlightPaint.color = m3Primary
+            canvas.drawRoundRect(fillRect, 3f * d, 3f * d, highlightPaint)
+
+            highlightPaint.color = Color.WHITE
+            canvas.drawCircle(thumbX, layout.sub4Y, 7.5f * d, highlightPaint)
+            highlightPaint.style = Paint.Style.STROKE
+            highlightPaint.strokeWidth = 1.6f * d
+            highlightPaint.color = m3Primary
+            canvas.drawCircle(thumbX, layout.sub4Y, 7.5f * d, highlightPaint)
+
+            // Sub-row 5: 3-Way Color Engine Selector (12-Theme / Material 3 / Hybrid Fusion)
             val colorMode = com.sbf.lightspeed.system.CockpitGimbalConfigCache.getColorMode(context)
             val colW = (deckW - (gap * 2f)) / 3f
-            val col1Rect = RectF(leftX, layout.sub4Y - 13f * d, leftX + colW, layout.sub4Y + 13f * d)
-            val col2Rect = RectF(leftX + colW + gap, layout.sub4Y - 13f * d, leftX + colW * 2f + gap, layout.sub4Y + 13f * d)
-            val col3Rect = RectF(rightX - colW, layout.sub4Y - 13f * d, rightX, layout.sub4Y + 13f * d)
+            val col1Rect = RectF(leftX, layout.sub5Y - 13f * d, leftX + colW, layout.sub5Y + 13f * d)
+            val col2Rect = RectF(leftX + colW + gap, layout.sub5Y - 13f * d, leftX + colW * 2f + gap, layout.sub5Y + 13f * d)
+            val col3Rect = RectF(rightX - colW, layout.sub5Y - 13f * d, rightX, layout.sub5Y + 13f * d)
             drawPill(col1Rect, "◈ 12-THEME", colorMode == LightspeedPreferences.COCKPIT_COLOR_MODE_THEME_12, m3Primary, 8.4f)
             drawPill(col2Rect, "✦ M3 DYNAMIC", colorMode == LightspeedPreferences.COCKPIT_COLOR_MODE_M3_DYNAMIC, m3Primary, 8.4f)
             drawPill(col3Rect, ":: HYBRID", colorMode == LightspeedPreferences.COCKPIT_COLOR_MODE_HYBRID_FUSION, m3Primary, 8.4f)
 
-            // Sub-row 5: Browse 13 Themes Deep-Link (Flight Control Deck)
-            val browseThemesRect = RectF(leftX, layout.sub5Y - 13f * d, rightX, layout.sub5Y + 13f * d)
+            // Sub-row 6: Browse 13 Themes Deep-Link (Flight Control Deck)
+            val browseThemesRect = RectF(leftX, layout.sub6Y - 13f * d, rightX, layout.sub6Y + 13f * d)
             drawPill(
                 browseThemesRect,
                 com.sbf.lightspeed.system.lsString(R.string.ck_browse_13_themes).ifBlank { "◈ BROWSE 13 THEMES (FLIGHT DECK) ▸" },

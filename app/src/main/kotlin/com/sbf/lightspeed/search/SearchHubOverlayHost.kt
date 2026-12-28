@@ -10,6 +10,7 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
@@ -75,6 +76,7 @@ object SearchHubOverlayHost {
     private val safeLeftPxState = mutableIntStateOf(0)
     private val safeRightPxState = mutableIntStateOf(0)
     private val screenshotBackdropState = mutableStateOf<ImageBitmap?>(null)
+    private val windowFocusedState = mutableStateOf(false)
 
     fun isShowing(): Boolean = rootContainer != null || composeView != null
 
@@ -161,6 +163,34 @@ object SearchHubOverlayHost {
             sessionNonceState.intValue = sessionNonceState.intValue + 1
 
             if (composeView != null) {
+                val container = rootContainer
+                val wm = windowManager
+                if (container != null && wm != null && (container.isAttachedToWindow || container.parent != null)) {
+                    val lp = container.layoutParams as? WindowManager.LayoutParams
+                    if (lp != null) {
+                        val wantsIme = !openSettingsImmediately && (mode == SearchHubMode.SEARCH || openQuickNote)
+                        lp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
+                            if (wantsIme) {
+                                WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
+                            } else {
+                                WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN
+                            }
+                        try {
+                            wm.updateViewLayout(container, lp)
+                        } catch (e: Exception) {
+                            logSwallowed("SearchHubOverlayHost", "show.updateViewLayout", e)
+                        }
+                        if (wantsIme) {
+                            container.requestFocus()
+                            composeView?.requestFocus()
+                            container.post {
+                                val imm = service.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                                val target = container.findFocus() ?: composeView ?: container
+                                imm?.showSoftInput(target, InputMethodManager.SHOW_IMPLICIT)
+                            }
+                        }
+                    }
+                }
                 (service as? LightspeedAccessibilityService)?.updateOverlaysVisibility()
                 return@post
             }
@@ -189,6 +219,23 @@ object SearchHubOverlayHost {
                     setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
                 }
                 val container = object : FrameLayout(service) {
+                    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+                        super.onWindowFocusChanged(hasWindowFocus)
+                        windowFocusedState.value = hasWindowFocus
+                        if (hasWindowFocus &&
+                            !showSettingsState.value &&
+                            (activeModeState.value == SearchHubMode.SEARCH || openQuickNoteState.value)
+                        ) {
+                            post {
+                                if (imeBottomPxState.intValue <= 0) {
+                                    val imm = service.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                                    val target = findFocus() ?: view
+                                    imm?.showSoftInput(target, InputMethodManager.SHOW_IMPLICIT)
+                                }
+                            }
+                        }
+                    }
+
                     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
                         if (event.keyCode == KeyEvent.KEYCODE_BACK) {
                             if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) {
@@ -278,6 +325,7 @@ object SearchHubOverlayHost {
                                         hostLeftInsetPx = safeLeftPxState.intValue,
                                         hostRightInsetPx = safeRightPxState.intValue,
                                         hostImeBottomPx = imeBottomPxState.intValue,
+                                        windowFocused = windowFocusedState.value,
                                         onExit = { dismiss() },
                                         onOpenSettings = {
                                             showSettingsState.value = true
@@ -382,6 +430,7 @@ object SearchHubOverlayHost {
             safeLeftPxState.intValue = 0
             safeRightPxState.intValue = 0
             screenshotBackdropState.value = null
+            windowFocusedState.value = false
             val container = rootContainer
             val view = composeView
             if (container != null) {
@@ -405,6 +454,9 @@ object SearchHubOverlayHost {
                 if (targetToRemove != null) {
                     windowManager?.removeView(targetToRemove)
                 }
+                com.sbf.lightspeed.settings.GuidebookSessionMemory.consumeExternalReturnAndReopen(
+                    com.sbf.lightspeed.LightspeedAccessibilityService.instance
+                )
             } catch (e: Exception) {
                 logSwallowed("SearchHubOverlayHost", "dismiss", e)
             }

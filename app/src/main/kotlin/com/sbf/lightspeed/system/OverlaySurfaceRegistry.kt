@@ -6,6 +6,7 @@ import com.sbf.lightspeed.settings.CentralCommandStandaloneDeckHost
 import com.sbf.lightspeed.settings.ScreenTimeIgnoreOverlayHost
 import com.sbf.lightspeed.system.display.LightspeedConsciousAirlockOverlay
 import com.sbf.lightspeed.system.display.LightspeedEyeRestOverlay
+import com.sbf.lightspeed.system.display.LightspeedTouchLockOverlay
 
 /**
  * Single registry of all `TYPE_ACCESSIBILITY_OVERLAY` Compose hosts so global scrim dismissal
@@ -78,6 +79,15 @@ object OverlaySurfaceRegistry {
             isShowing = { LightspeedConsciousAirlockOverlay.isShowing },
             dismiss = { LightspeedConsciousAirlockOverlay.dismiss() },
             // Intentional 5-second mindful interlock: must not be bypassed by global scrim dismiss
+            participatesInGlobalDismiss = false,
+            suppressesStatusBarSensors = true,
+            suppressesEdgeDeflectors = true
+        ),
+        SurfaceEntry(
+            id = "LightspeedTouchLockOverlay",
+            isShowing = { LightspeedTouchLockOverlay.isShowing() },
+            dismiss = { LightspeedTouchLockOverlay.dismiss() },
+            // Intentional screen touch-lock shield: unlocked only via interlocking gears or screen-off
             participatesInGlobalDismiss = false,
             suppressesStatusBarSensors = true,
             suppressesEdgeDeflectors = true

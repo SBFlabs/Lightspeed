@@ -29,6 +29,20 @@ import java.time.ZonedDateTime
  */
 class SearchReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        val appCtx = context.applicationContext ?: context
+        val pending = goAsync()
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            try {
+                dispatchReceiveAsync(appCtx, intent)
+            } catch (e: Exception) {
+                logSwallowed("SearchReminderReceiver", "onReceive", e)
+            } finally {
+                try { pending.finish() } catch (_: Exception) {}
+            }
+        }
+    }
+
+    private fun dispatchReceiveAsync(context: Context, intent: Intent) {
         val action = intent.action
         if (action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_MY_PACKAGE_REPLACED) {
             rearmAll(context)
@@ -52,29 +66,45 @@ class SearchReminderReceiver : BroadcastReceiver() {
             notificationIdFor(itemId, recurrence == ActionRecurrenceMode.DAILY, dayPhase)
         )
 
-        val todayKey = java.time.LocalDate.now().toString()
+        val ritualsMode = RitualCircadianClock.isRitualsMode(context)
+        val wakeMinutes = RitualCircadianClock.getWakeMinutes(context)
+        val targetDateKey = resolveTargetDateKey(
+            triggerAtMs = triggerAtMs,
+            ritualsMode = ritualsMode,
+            wakeMinutesFromMidnight = wakeMinutes
+        )
         val storedItem = if (itemId.isNotBlank()) {
             ActionItemStore.load(context).firstOrNull { it.id == itemId }
         } else null
-        val shouldSkipPost = !shouldPostReminderNotification(storedItem, itemId, todayKey)
+        val shouldSkipPost = !shouldPostReminderNotification(storedItem, itemId, targetDateKey)
 
         if (!shouldSkipPost && (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
         ) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             if (nm != null) {
-                val channel = NotificationChannel(
-                    CHANNEL_ID,
-                    lsString(R.string.search_task_channel_name),
-                    NotificationManager.IMPORTANCE_DEFAULT
-                )
-                nm.createNotificationChannel(channel)
-                val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-                    .setSmallIcon(android.R.drawable.ic_popup_reminder)
-                    .setContentTitle(lsString(R.string.search_task_reminder_notif_title))
-                    .setContentText(title)
+                val behavior = HabitNotifBehavior.fromWire(storedItem?.notifBehavior)
+                val channelId = HabitNotificationChannels.ensureChannel(nm, behavior)
+                val smallIconRes = HabitNotifIcon.fromWire(storedItem?.notifIcon).drawableRes
+                val accentArgb = HabitNotifAccent.fromWire(storedItem?.notifAccent).toArgbOrNull()
+                val customBody = storedItem?.notifCustomText?.trim().orEmpty()
+                val contentTitle = if (customBody.isNotBlank()) title else lsString(R.string.search_task_reminder_notif_title)
+                val contentText = if (customBody.isNotBlank()) customBody else title
+
+                val builder = NotificationCompat.Builder(context, channelId)
+                    .setSmallIcon(smallIconRes)
+                    .setContentTitle(contentTitle)
+                    .setContentText(contentText)
                     .setOnlyAlertOnce(true)
                     .setAutoCancel(true)
+                if (accentArgb != null) {
+                    builder.setColor(accentArgb)
+                }
+                if (behavior == HabitNotifBehavior.HEADS_UP) {
+                    builder.setPriority(NotificationCompat.PRIORITY_HIGH)
+                } else if (behavior == HabitNotifBehavior.SILENT) {
+                    builder.setPriority(NotificationCompat.PRIORITY_LOW)
+                }
                 if (itemId.isNotBlank()) {
                     val donePi = markDonePendingIntent(
                         context = context,
@@ -82,7 +112,8 @@ class SearchReminderReceiver : BroadcastReceiver() {
                         isDaily = (recurrence == ActionRecurrenceMode.DAILY),
                         dayPhase = dayPhase,
                         recurrence = recurrence,
-                        notifId = id
+                        notifId = id,
+                        targetDateKey = targetDateKey
                     )
                     builder.addAction(
                         android.R.drawable.checkbox_on_background,
@@ -106,28 +137,29 @@ class SearchReminderReceiver : BroadcastReceiver() {
         val dayPhase = HabitDayPhase.fromWire(intent.getStringExtra(EXTRA_DAY_PHASE))
         if (itemId.isBlank()) return
         val nowMs = System.currentTimeMillis()
-        val todayKey = java.time.LocalDate.now().toString()
+        val circadianFallback = java.time.LocalDate.parse(
+            RitualCircadianClock.resolveDateKey(
+                instantMs = nowMs,
+                ritualsMode = RitualCircadianClock.isRitualsMode(context),
+                wakeMinutesFromMidnight = RitualCircadianClock.getWakeMinutes(context)
+            )
+        )
+        val targetDateKey = resolveMarkDoneDateKey(
+            intentDateKey = intent.getStringExtra(EXTRA_TARGET_DATE),
+            fallbackDate = circadianFallback
+        )
         val items = ActionItemStore.load(context)
-        val (updated, changed) = markActionItemDone(items, itemId, todayKey, nowMs)
+        val (updated, changed) = markActionItemDone(items, itemId, targetDateKey, nowMs)
         if (changed) {
             ActionItemStore.save(context, updated)
         }
         dismissNotification(context, itemId, isDaily, dayPhase)
         if (changed) {
-            val appCtx = context.applicationContext
-            if (com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.isSyncEnabled(appCtx)) {
-                val pending = goAsync()
-                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
-                    try {
-                        kotlinx.coroutines.withTimeoutOrNull(8_000L) {
-                            com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.syncNow(appCtx)
-                        }
-                    } catch (_: Exception) {
-                    } finally {
-                        try { pending.finish() } catch (_: Exception) {}
-                    }
-                }
-            }
+            val appCtx = context.applicationContext ?: context
+            // Persist dirty flag synchronously before BroadcastReceiver exits so Screen Unlock
+            // guarantees cross-device sync even if Android Doze defers background execution.
+            com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.markPendingDirtySync(appCtx)
+            com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(appCtx)
         }
     }
 
@@ -174,6 +206,7 @@ class SearchReminderReceiver : BroadcastReceiver() {
         private const val EXTRA_ANCHOR_DOM = "anchor_dom"
         private const val EXTRA_DAY_PHASE = "day_phase"
         private const val EXTRA_TRIGGER_MS = "trigger_ms"
+        const val EXTRA_TARGET_DATE = "target_date"
 
         private const val NOTIF_ID_MORNING = 4101
         private const val NOTIF_ID_AFTERNOON = 4102
@@ -387,13 +420,53 @@ class SearchReminderReceiver : BroadcastReceiver() {
             return updated to changed
         }
 
+        /**
+         * Resolves the ISO-8601 local date (`yyyy-MM-dd`) a fired reminder belongs to based on its
+         * scheduled [triggerAtMs] (falling back to [fallbackDate] if unset), so notifications delayed
+         * or tapped after midnight always remain bound to their intended habit date.
+         */
+        fun resolveTargetDateKey(
+            triggerAtMs: Long,
+            zoneId: ZoneId = ZoneId.systemDefault(),
+            fallbackDate: java.time.LocalDate = java.time.LocalDate.now(zoneId),
+            ritualsMode: Boolean = false,
+            wakeMinutesFromMidnight: Int = 0
+        ): String {
+            if (triggerAtMs <= 0L) return fallbackDate.toString()
+            return RitualCircadianClock.resolveDateKey(
+                instantMs = triggerAtMs,
+                ritualsMode = ritualsMode,
+                wakeMinutesFromMidnight = wakeMinutesFromMidnight,
+                zoneId = zoneId
+            )
+        }
+
+        /**
+         * Resolves the target date key from a notification action's [EXTRA_TARGET_DATE] extra,
+         * preserving the date stamped when the notification was posted even if tapped after midnight.
+         */
+        fun resolveMarkDoneDateKey(
+            intentDateKey: String?,
+            fallbackDate: java.time.LocalDate = java.time.LocalDate.now()
+        ): String {
+            val trimmed = intentDateKey?.trim().orEmpty()
+            if (trimmed.isNotEmpty()) {
+                try {
+                    return java.time.LocalDate.parse(trimmed).toString()
+                } catch (_: Exception) {
+                }
+            }
+            return fallbackDate.toString()
+        }
+
         private fun markDonePendingIntent(
             context: Context,
             itemId: String,
             isDaily: Boolean,
             dayPhase: HabitDayPhase,
             recurrence: ActionRecurrenceMode,
-            notifId: Int
+            notifId: Int,
+            targetDateKey: String
         ): PendingIntent {
             val intent = Intent(context, SearchReminderReceiver::class.java)
                 .setAction(ACTION_MARK_DONE)
@@ -402,9 +475,10 @@ class SearchReminderReceiver : BroadcastReceiver() {
                 .putExtra(EXTRA_RECURRENCE, recurrence.wire)
                 .putExtra(EXTRA_DAY_PHASE, dayPhase.wire)
                 .putExtra(EXTRA_NOTIF_ID, notifId)
+                .putExtra(EXTRA_TARGET_DATE, targetDateKey)
             return PendingIntent.getBroadcast(
                 context,
-                "done:$itemId".hashCode(),
+                "done:$itemId:$targetDateKey".hashCode(),
                 intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )

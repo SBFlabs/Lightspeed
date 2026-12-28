@@ -14,11 +14,6 @@ import com.sbf.lightspeed.system.defaultPrefs
 import kotlin.math.max
 
 private const val STORAGE_FLASH_DURATION_MS = 1400L
-private var vitalsStoragePendingUninstallPkg: String? = null
-private val vitalsStorageAppUninstallRects = LinkedHashMap<String, RectF>()
-private val vitalsStorageConfirmInstantRect = RectF()
-private val vitalsStorageConfirmPromptRect = RectF()
-private val vitalsStorageCancelRect = RectF()
 
 internal fun LightspeedCruiseOverlay.applyStorageFilterAndSort(
     persistPrefs: Boolean = false,
@@ -125,19 +120,12 @@ internal fun LightspeedCruiseOverlay.drawVitalsStorageTabContent(
     val showVolPills = hasExternalStorageVolume()
     val refreshW = if (hasChanges) 42f * dp else 28f * dp
     val sysW = 34f * dp
-    val volPillW = 32f * dp
-    val volPillGap = 3f * dp
-    val volGroupW = if (showVolPills) {
-        LightspeedStorageAnalyzer.VOLUME_OPTIONS.size * volPillW +
-            (LightspeedStorageAnalyzer.VOLUME_OPTIONS.size - 1) * volPillGap
-    } else {
-        0f
-    }
+    val volSqW = if (showVolPills) 44f * dp else 0f
     val right = vitalsModalRect.right
     val left = vitalsModalRect.left
     val refreshLeft = right - padX - refreshW
     val sysLeft = refreshLeft - 4f * dp - sysW
-    val volGroupLeft = if (showVolPills) sysLeft - 4f * dp - volGroupW else sysLeft
+    val volGroupLeft = if (showVolPills) sysLeft - 4f * dp - volSqW else sysLeft
 
     vitalsStorageRefreshPillRect.set(refreshLeft, volRowTop, refreshLeft + refreshW, volRowTop + volRowH)
     highlightPaint.style = Paint.Style.FILL
@@ -205,62 +193,41 @@ internal fun LightspeedCruiseOverlay.drawVitalsStorageTabContent(
     canvas.drawText(clippedSummary, left + padX, volRowTop + volRowH * 0.5f - ((fm.descent + fm.ascent) / 2f), textPaint)
 
     if (showVolPills) {
-        for ((idx, opt) in LightspeedStorageAnalyzer.VOLUME_OPTIONS.withIndex()) {
-            val (vKey, vLabel) = opt
-            val isSel = (vitalsStorageVolumeFilter == vKey)
-            val pLeft = volGroupLeft + idx * (volPillW + volPillGap)
-            val pRect = RectF(pLeft, volRowTop, pLeft + volPillW, volRowTop + volRowH)
-            vitalsStorageVolumePillRects[vKey] = pRect
-
-            highlightPaint.style = Paint.Style.FILL
-            highlightPaint.color = if (isSel) Color.argb(215, ar, ag, ab) else Color.argb(38, 255, 255, 255)
-            canvas.drawRoundRect(pRect, 6f * dp, 6f * dp, highlightPaint)
-            highlightPaint.style = Paint.Style.STROKE
-            highlightPaint.strokeWidth = 0.85f * dp
-            highlightPaint.color = if (isSel) accent else Color.argb(72, 255, 255, 255)
-            canvas.drawRoundRect(pRect, 6f * dp, 6f * dp, highlightPaint)
-
-            textPaint.textAlign = Paint.Align.CENTER
-            textPaint.typeface = Typeface.DEFAULT_BOLD
-            textPaint.textSize = 9.4f * dp
-            textPaint.color = if (isSel) Color.BLACK else Color.WHITE
-            fm = textPaint.fontMetrics
-            canvas.drawText(vLabel, pRect.centerX(), pRect.centerY() - ((fm.descent + fm.ascent) / 2f), textPaint)
-        }
+        val activeVolLabel = LightspeedStorageAnalyzer.VOLUME_OPTIONS
+            .firstOrNull { it.first == vitalsStorageVolumeFilter }?.second ?: vitalsStorageVolumeFilter
+        drawVitalsCycleSquare(
+            canvas = canvas,
+            state = VitalsControlsTouchCoordinator.storageVolumeSquare,
+            left = volGroupLeft,
+            top = volRowTop,
+            right = volGroupLeft + volSqW,
+            height = volRowH,
+            activeLabel = activeVolLabel,
+            accent = accent,
+            dp = dp
+        )
     }
 
-    // Row 2: Sort Selector Pills [TOTAL | APP | DATA | CACHE | UPD | INST] + Reverse Toggle [↓ / ↑]
-    val sortRowTop = volRowTop + volRowH + 6f * dp
-    val sortRowH = 25f * dp
+    // Row 2: Geared Wheel Sort Selector [TOTAL | APP | DATA | CACHE | UPD | INST] + Reverse Toggle [↓ / ↑]
+    val sortRowTop = volRowTop + volRowH + 5f * dp
+    val sortRowH = 26f * dp
     val revW = 30f * dp
-    val sortGap = 3.5f * dp
-    val sortAvailW = (modalW - padX * 2f - revW - sortGap).coerceAtLeast(120f * dp)
-    val sortPillW = (sortAvailW - sortGap * (LightspeedStorageAnalyzer.SORT_OPTIONS.size - 1)) / LightspeedStorageAnalyzer.SORT_OPTIONS.size
-
-    for ((idx, opt) in LightspeedStorageAnalyzer.SORT_OPTIONS.withIndex()) {
-        val (sKey, sLabel) = opt
-        val isSel = (vitalsStorageSortKey == sKey)
-        val sLeft = left + padX + idx * (sortPillW + sortGap)
-        val sRect = RectF(sLeft, sortRowTop, sLeft + sortPillW, sortRowTop + sortRowH)
-        vitalsStorageSortPillRects[sKey] = sRect
-
-        highlightPaint.style = Paint.Style.FILL
-        highlightPaint.color = if (isSel) Color.argb(215, ar, ag, ab) else Color.argb(36, 255, 255, 255)
-        canvas.drawRoundRect(sRect, 5f * dp, 5f * dp, highlightPaint)
-        highlightPaint.style = Paint.Style.STROKE
-        highlightPaint.strokeWidth = 0.8f * dp
-        highlightPaint.color = if (isSel) accent else Color.argb(65, 255, 255, 255)
-        canvas.drawRoundRect(sRect, 5f * dp, 5f * dp, highlightPaint)
-
-        textPaint.textAlign = Paint.Align.CENTER
-        textPaint.typeface = Typeface.DEFAULT_BOLD
-        textPaint.textSize = (sortPillW / 5.4f).coerceIn(8.2f * dp, 9.6f * dp)
-        textPaint.color = if (isSel) Color.BLACK else Color.WHITE
-        fm = textPaint.fontMetrics
-        canvas.drawText(sLabel, sRect.centerX(), sRect.centerY() - ((fm.descent + fm.ascent) / 2f), textPaint)
-    }
-
+    val sortGap = 4.5f * dp
     val revLeft = right - padX - revW
+
+    drawVitalsGearedWheel(
+        canvas = canvas,
+        state = VitalsControlsTouchCoordinator.storageSortWheel,
+        left = left + padX,
+        top = sortRowTop,
+        right = (revLeft - sortGap).coerceAtLeast(left + padX + 80f * dp),
+        height = sortRowH,
+        options = LightspeedStorageAnalyzer.SORT_OPTIONS,
+        selectedKey = vitalsStorageSortKey,
+        accent = accent,
+        dp = dp
+    )
+
     vitalsStorageReversePillRect.set(revLeft, sortRowTop, revLeft + revW, sortRowTop + sortRowH)
     highlightPaint.style = Paint.Style.FILL
     highlightPaint.color = Color.argb(58, ar, ag, ab)
@@ -294,22 +261,46 @@ internal fun LightspeedCruiseOverlay.drawVitalsStorageTabContent(
         val intFreeStr = LightspeedCruiseHudPods.formatStorageSize(batSnap.freeIntBytes, batSnap.freeIntGb)
         val intColor = internalStorageColor(intUsedPct, intFreeEst, 1f)
 
-        val stripH = if (ext != null) 34f * dp else 20f * dp
+        val stripH = if (ext != null) 38f * dp else 24f * dp
         val stripRect = RectF(left + padX, curListTop, right - padX, curListTop + stripH)
         highlightPaint.style = Paint.Style.FILL
-        highlightPaint.color = Color.argb(30, 255, 255, 255)
-        canvas.drawRoundRect(stripRect, 6f * dp, 6f * dp, highlightPaint)
+        highlightPaint.color = Color.argb(26, 255, 255, 255)
+        canvas.drawRoundRect(stripRect, 7f * dp, 7f * dp, highlightPaint)
         highlightPaint.style = Paint.Style.STROKE
-        highlightPaint.strokeWidth = 0.8f * dp
-        highlightPaint.color = Color.argb(80, Color.red(intColor), Color.green(intColor), Color.blue(intColor))
-        canvas.drawRoundRect(stripRect, 6f * dp, 6f * dp, highlightPaint)
+        highlightPaint.strokeWidth = 0.85f * dp
+        highlightPaint.color = Color.argb(85, Color.red(intColor), Color.green(intColor), Color.blue(intColor))
+        canvas.drawRoundRect(stripRect, 7f * dp, 7f * dp, highlightPaint)
+
+        // Widget-style internal drive vector + mini capacity fill gauge
+        val driveCx = stripRect.left + 11f * dp
+        val driveCy = stripRect.top + 11.5f * dp
+        highlightPaint.style = Paint.Style.STROKE
+        highlightPaint.strokeWidth = 1.15f * dp
+        highlightPaint.color = intColor
+        canvas.drawRoundRect(RectF(driveCx - 3.6f * dp, driveCy - 2.6f * dp, driveCx + 3.6f * dp, driveCy + 2.6f * dp), 1.2f * dp, 1.2f * dp, highlightPaint)
+        highlightPaint.style = Paint.Style.FILL
+        canvas.drawCircle(driveCx + 1.8f * dp, driveCy, 0.9f * dp, highlightPaint)
+
+        val barW = 52f * dp
+        val barRight = stripRect.right - 7f * dp
+        val barLeft = barRight - barW
+        val barRect = RectF(barLeft, driveCy - 2.2f * dp, barRight, driveCy + 2.2f * dp)
+        highlightPaint.color = Color.argb(42, 255, 255, 255)
+        canvas.drawRoundRect(barRect, 2.2f * dp, 2.2f * dp, highlightPaint)
+        highlightPaint.color = intColor
+        canvas.drawRoundRect(
+            RectF(barLeft, barRect.top, barLeft + (barW * (intUsedPct / 100f)).coerceAtLeast(3f * dp), barRect.bottom),
+            2.2f * dp,
+            2.2f * dp,
+            highlightPaint
+        )
 
         textPaint.textAlign = Paint.Align.LEFT
         textPaint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-        textPaint.textSize = 9.0f * dp
+        textPaint.textSize = 8.8f * dp
         textPaint.color = intColor
-        val intText = "INT: $intUsedPct% USED · $intFreeStr FREE"
-        canvas.drawText(clipTextToWidth(intText, stripRect.width() - 14f * dp), stripRect.left + 7f * dp, stripRect.top + 13f * dp, textPaint)
+        val intText = "INT $intUsedPct% · $intFreeStr FREE"
+        canvas.drawText(clipTextToWidth(intText, (barLeft - (driveCx + 7f * dp) - 5f * dp).coerceAtLeast(40f * dp)), driveCx + 6.5f * dp, stripRect.top + 14.5f * dp, textPaint)
 
         if (ext != null) {
             val extUsedPct = if (ext.totalBytes > 0L) ((ext.usedBytes * 100L) / ext.totalBytes).toInt().coerceIn(0, 100)
@@ -594,7 +585,9 @@ internal fun LightspeedCruiseOverlay.drawVitalsStorageTabContent(
         val iconPx = (28f * dp).toInt().coerceAtLeast(1)
         val iconDstRect = RectF()
         val iconBmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        vitalsStorageAppInfoRects.clear()
         vitalsStorageAppUninstallRects.clear()
+        vitalsStorageAppCleanCacheRects.clear()
         vitalsStorageConfirmInstantRect.setEmpty()
         vitalsStorageConfirmPromptRect.setEmpty()
         vitalsStorageCancelRect.setEmpty()
@@ -742,8 +735,8 @@ internal fun LightspeedCruiseOverlay.drawVitalsStorageTabContent(
                     canvas.drawBitmap(bmp, null, iconDstRect, iconBmpPaint)
                 }
 
-                // Row 1 Right action pills: [DEL] + [INFO] aligned to top half so Row 2 subtext gets full width
-                val infoW = 38f * dp
+                // Row 1 Right action pills: [CAC] + [DEL] + [INFO] aligned to top half so Row 2 subtext gets full width
+                val infoW = 36f * dp
                 val infoH = 19f * dp
                 val row1BtnTop = rRect.top + 5f * dp
                 val infoRect = RectF(
@@ -762,18 +755,18 @@ internal fun LightspeedCruiseOverlay.drawVitalsStorageTabContent(
                 canvas.drawRoundRect(infoRect, 5f * dp, 5f * dp, highlightPaint)
                 textPaint.textAlign = Paint.Align.CENTER
                 textPaint.typeface = Typeface.DEFAULT_BOLD
-                textPaint.textSize = 8.4f * dp
+                textPaint.textSize = 8.2f * dp
                 textPaint.color = accent
                 fm = textPaint.fontMetrics
                 canvas.drawText("INFO", infoRect.centerX(), infoRect.centerY() - ((fm.descent + fm.ascent) / 2f), textPaint)
 
                 var rightControlsLeft = infoRect.left
                 if (!entry.isSystemApp && entry.packageName != context.packageName) {
-                    val delW = 34f * dp
+                    val delW = 32f * dp
                     val delRect = RectF(
-                        infoRect.left - delW - 4.5f * dp,
+                        rightControlsLeft - delW - 4f * dp,
                         row1BtnTop,
-                        infoRect.left - 4.5f * dp,
+                        rightControlsLeft - 4f * dp,
                         row1BtnTop + infoH
                     )
                     vitalsStorageAppUninstallRects[entry.packageName] = RectF(delRect)
@@ -789,11 +782,77 @@ internal fun LightspeedCruiseOverlay.drawVitalsStorageTabContent(
                     rightControlsLeft = delRect.left
                 }
 
-                // Line 1 Right: Primary Metric
+                if (entry.packageName != context.packageName) {
+                    val isCleaningThis = LightspeedAppCacheCleaner.isCleaning(entry.packageName)
+                    val hasCache = entry.cacheBytes >= 32 * 1024L
+                    val cacW = 38f * dp
+                    val cacRect = RectF(
+                        rightControlsLeft - cacW - 4f * dp,
+                        row1BtnTop,
+                        rightControlsLeft - 4f * dp,
+                        row1BtnTop + infoH
+                    )
+                    vitalsStorageAppCleanCacheRects[entry.packageName] = RectF(cacRect)
+                    val cacColor = when {
+                        isCleaningThis -> Color.rgb(251, 191, 36)
+                        hasCache -> Color.rgb(45, 212, 191)
+                        else -> Color.argb(145, 190, 205, 225)
+                    }
+                    highlightPaint.style = Paint.Style.FILL
+                    highlightPaint.color = if (hasCache || isCleaningThis) {
+                        Color.argb(38, Color.red(cacColor), Color.green(cacColor), Color.blue(cacColor))
+                    } else {
+                        Color.argb(22, 255, 255, 255)
+                    }
+                    canvas.drawRoundRect(cacRect, 5f * dp, 5f * dp, highlightPaint)
+                    highlightPaint.style = Paint.Style.STROKE
+                    highlightPaint.strokeWidth = 0.8f * dp
+                    highlightPaint.color = if (hasCache || isCleaningThis) {
+                        Color.argb(180, Color.red(cacColor), Color.green(cacColor), Color.blue(cacColor))
+                    } else {
+                        Color.argb(65, 255, 255, 255)
+                    }
+                    canvas.drawRoundRect(cacRect, 5f * dp, 5f * dp, highlightPaint)
+                    if (isCleaningThis) {
+                        textPaint.textSize = 8.0f * dp
+                        textPaint.color = cacColor
+                        val cacFm = textPaint.fontMetrics
+                        canvas.drawText("...", cacRect.centerX(), cacRect.centerY() - ((cacFm.descent + cacFm.ascent) / 2f), textPaint)
+                    } else {
+                        LightspeedAppCacheCleaner.drawVectorCleanBroom(
+                            canvas = canvas,
+                            cx = cacRect.left + 7.5f * dp,
+                            cy = cacRect.centerY(),
+                            r = 3.6f * dp,
+                            color = cacColor,
+                            strokeW = 1.15f * dp,
+                            paint = highlightPaint
+                        )
+                        textPaint.textSize = 7.4f * dp
+                        textPaint.color = cacColor
+                        val cacFm = textPaint.fontMetrics
+                        canvas.drawText("CAC", cacRect.left + 23.5f * dp, cacRect.centerY() - ((cacFm.descent + cacFm.ascent) / 2f), textPaint)
+                    }
+                    rightControlsLeft = cacRect.left
+                }
+
+                // Line 1 Right: Primary Metric (compact when narrow so App Name + Metric + inline pills never collide)
+                val txtLeft = iconLeft + iconSize + 8f * dp
+                val metricX = rightControlsLeft - 5f * dp
+                val availHeaderW = (metricX - txtLeft).coerceAtLeast(0f)
+                val compactMetric = availHeaderW < 145f * dp
                 val primaryMetric = when (vitalsStorageSortKey) {
-                    "app" -> "APP ${LightspeedStorageAnalyzer.formatBytesCompact(entry.appBytes)}"
-                    "data" -> if (entry.isStatsResolved) "DATA ${LightspeedStorageAnalyzer.formatBytesCompact(entry.userDataBytes)}" else "DATA$animDots"
-                    "cache" -> if (entry.isStatsResolved) "CACH ${LightspeedStorageAnalyzer.formatBytesCompact(entry.cacheBytes)}" else "CACH$animDots"
+                    "app" -> (if (compactMetric) "" else "APP ") + LightspeedStorageAnalyzer.formatBytesCompact(entry.appBytes)
+                    "data" -> if (entry.isStatsResolved) {
+                        (if (compactMetric) "" else "DATA ") + LightspeedStorageAnalyzer.formatBytesCompact(entry.userDataBytes)
+                    } else {
+                        (if (compactMetric) "" else "DATA") + animDots
+                    }
+                    "cache" -> if (entry.isStatsResolved) {
+                        (if (compactMetric) "" else "CACH ") + LightspeedStorageAnalyzer.formatBytesCompact(entry.cacheBytes)
+                    } else {
+                        (if (compactMetric) "" else "CACH") + animDots
+                    }
                     "updated" -> LightspeedStorageAnalyzer.formatDateShort(entry.lastUpdateTime)
                     "installed" -> LightspeedStorageAnalyzer.formatDateShort(entry.firstInstallTime)
                     else -> {
@@ -803,24 +862,24 @@ internal fun LightspeedCruiseOverlay.drawVitalsStorageTabContent(
                 }
                 textPaint.textAlign = Paint.Align.RIGHT
                 textPaint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-                textPaint.textSize = 11.4f * dp
+                textPaint.textSize = (if (compactMetric) 10.2f else 11.2f) * dp
                 textPaint.color = when {
                     !entry.isStatsResolved -> Color.rgb(245, 180, 60)
                     flashFraction > 0.2f -> Color.rgb(74, 222, 128)
                     else -> accent
                 }
-                val metricX = rightControlsLeft - 6f * dp
                 val metricW = textPaint.measureText(primaryMetric)
                 canvas.drawText(primaryMetric, metricX, rRect.top + 19.5f * dp, textPaint)
 
-                // Line 1 Left: App Name
-                val txtLeft = iconLeft + iconSize + 8f * dp
-                val maxTitleW = (metricX - metricW - txtLeft - 6f * dp).coerceAtLeast(36f * dp)
-                textPaint.textAlign = Paint.Align.LEFT
-                textPaint.typeface = Typeface.DEFAULT_BOLD
-                textPaint.textSize = 12.4f * dp
-                textPaint.color = Color.WHITE
-                canvas.drawText(clipTextToWidth(entry.label, maxTitleW), txtLeft, rRect.top + 19.5f * dp, textPaint)
+                // Line 1 Left: App Name (strictly bounded before metricX - metricW so text never overlaps)
+                val maxTitleW = (metricX - metricW - txtLeft - 5f * dp).coerceAtLeast(0f)
+                if (maxTitleW >= 18f * dp) {
+                    textPaint.textAlign = Paint.Align.LEFT
+                    textPaint.typeface = Typeface.DEFAULT_BOLD
+                    textPaint.textSize = (if (compactMetric) 11.6f else 12.2f) * dp
+                    textPaint.color = Color.WHITE
+                    canvas.drawText(clipTextToWidth(entry.label, maxTitleW), txtLeft, rRect.top + 19.5f * dp, textPaint)
+                }
 
                 // Line 2: Storage & Date Breakdown
                 val volSuffix = if (entry.isOnExternalStorage) " · SD" else if (showVolPills) " · INT" else ""
@@ -891,137 +950,4 @@ internal fun LightspeedCruiseOverlay.clipTextToWidth(text: String, maxWidth: Flo
         s = s.dropLast(1)
     }
     return "$s.."
-}
-
-internal fun LightspeedCruiseOverlay.handleVitalsStorageTabTouch(x: Float, y: Float): Boolean {
-    if ((!vitalsStorageRefreshPillRect.isEmpty && vitalsStorageRefreshPillRect.contains(x, y)) ||
-        (!vitalsStorageChangeBannerRect.isEmpty && vitalsStorageChangeBannerRect.contains(x, y))
-    ) {
-        triggerHardwareHaptic(18, 90)
-        LightspeedStorageAnalyzer.clearCache()
-        switchVitalsTaskTab("storage", forceRefresh = true)
-        return true
-    }
-    if (!vitalsStorageSystemPillRect.isEmpty && vitalsStorageSystemPillRect.contains(x, y)) {
-        triggerHardwareHaptic(16, 80)
-        vitalsStorageShowSystemApps = !vitalsStorageShowSystemApps
-        context.defaultPrefs().edit()
-            .putBoolean(LightspeedPreferences.KEY_VITALS_STORAGE_SHOW_SYSTEM, vitalsStorageShowSystemApps)
-            .apply()
-        switchVitalsTaskTab("storage", forceRefresh = false)
-        return true
-    }
-    for ((vKey, rect) in vitalsStorageVolumePillRects) {
-        if (rect.contains(x, y)) {
-            triggerHardwareHaptic(16, 80)
-            vitalsStorageVolumeFilter = vKey
-            applyStorageFilterAndSort(persistPrefs = true)
-            invalidate()
-            return true
-        }
-    }
-    for ((sKey, rect) in vitalsStorageSortPillRects) {
-        if (rect.contains(x, y)) {
-            triggerHardwareHaptic(16, 80)
-            if (vitalsStorageSortKey == sKey) {
-                vitalsStorageSortReversed = !vitalsStorageSortReversed
-            } else {
-                vitalsStorageSortKey = sKey
-                vitalsStorageSortReversed = false
-            }
-            applyStorageFilterAndSort(persistPrefs = true)
-            invalidate()
-            return true
-        }
-    }
-    if (!vitalsStorageReversePillRect.isEmpty && vitalsStorageReversePillRect.contains(x, y)) {
-        triggerHardwareHaptic(16, 80)
-        vitalsStorageSortReversed = !vitalsStorageSortReversed
-        applyStorageFilterAndSort(persistPrefs = true)
-        invalidate()
-        return true
-    }
-    if (!vitalsStorageSdHealthInfoRect.isEmpty) {
-        val sdDp = resources.displayMetrics.density
-        val hit = RectF(vitalsStorageSdHealthInfoRect).apply { inset(-6f * sdDp, -6f * sdDp) }
-        if (hit.contains(x, y)) {
-            triggerHardwareHaptic(16, 80)
-            showVitalsSdHealthInfo = !showVitalsSdHealthInfo
-            invalidate()
-            return true
-        }
-    }
-    if (!vitalsStoragePermBannerRect.isEmpty && vitalsStoragePermBannerRect.contains(x, y)) {
-        triggerHardwareHaptic(20, 100)
-        closeVitalsTaskManagerModal()
-        dismissOverlay()
-        com.sbf.lightspeed.system.LightspeedPermissionIntents.openUsageAccessSettings(context)
-        return true
-    }
-    val pendingPkg = vitalsStoragePendingUninstallPkg
-    if (pendingPkg != null) {
-        if (!vitalsStorageConfirmInstantRect.isEmpty && vitalsStorageConfirmInstantRect.contains(x, y)) {
-            triggerHardwareHaptic(24, 120)
-            vitalsStoragePendingUninstallPkg = null
-            if (com.sbf.lightspeed.system.ElevatedTaskCloser.isShizukuActive &&
-                com.sbf.lightspeed.system.ShellArgGuard.isPackage(pendingPkg)
-            ) {
-                vitalsAllStorageApps = vitalsAllStorageApps.filterNot { it.packageName == pendingPkg }
-                applyStorageFilterAndSort(preserveScroll = true)
-                invalidate()
-                java.util.concurrent.Executors.newSingleThreadExecutor().execute {
-                    try {
-                        val proc = com.sbf.lightspeed.system.ElevatedTaskCloser.execShizukuArgv(
-                            "pm", "uninstall", "--user", "0", pendingPkg
-                        )
-                        proc?.waitFor(5, java.util.concurrent.TimeUnit.SECONDS)
-                        proc?.destroy()
-                    } catch (_: Exception) {}
-                }
-            }
-            return true
-        }
-        if (!vitalsStorageConfirmPromptRect.isEmpty && vitalsStorageConfirmPromptRect.contains(x, y)) {
-            triggerHardwareHaptic(22, 110)
-            vitalsStoragePendingUninstallPkg = null
-            closeVitalsTaskManagerModal()
-            dismissOverlay()
-            try {
-                val intent = Intent(Intent.ACTION_DELETE, Uri.parse("package:$pendingPkg")).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                context.startActivity(intent)
-            } catch (_: Exception) {}
-            return true
-        }
-        vitalsStoragePendingUninstallPkg = null
-        triggerHardwareHaptic(14, 70)
-        invalidate()
-        return true
-    }
-    for ((pkg, rect) in vitalsStorageAppUninstallRects) {
-        if (rect.contains(x, y)) {
-            triggerHardwareHaptic(18, 90)
-            vitalsStoragePendingUninstallPkg = pkg
-            invalidate()
-            return true
-        }
-    }
-    for ((pkg, rect) in vitalsStorageAppInfoRects) {
-        if (rect.contains(x, y)) {
-            triggerHardwareHaptic(20, 100)
-            LightspeedStorageAnalyzer.markPackageInspected(pkg)
-            closeVitalsTaskManagerModal()
-            dismissOverlay()
-            try {
-                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                    data = Uri.parse("package:$pkg")
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                context.startActivity(intent)
-            } catch (_: Exception) {}
-            return true
-        }
-    }
-    return false
 }

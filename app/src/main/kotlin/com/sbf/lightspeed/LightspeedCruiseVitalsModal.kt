@@ -111,23 +111,49 @@ internal fun LightspeedCruiseOverlay.openVitalsTaskManagerModal(
         vitalsNetworkState.spanKey = networkSpanKey
     }
 
-    val snap = LightspeedCruiseHudPods.latestBatterySnapshot
-    thread(name = "VitalsRecordSample", isDaemon = true) {
-        LightspeedVitalsHistoryStore.recordSampleIfDue(
-            context = context,
-            tempC = snap.tempC,
-            ramUsedMb = (snap.usedRamGb * 1024.0).toInt(),
-            swapUsedMb = (snap.swapUsedBytes / (1024L * 1024L)).toInt(),
-            force = true
-        )
-    }
     isVitalsModalStandalone = standalone
     isVitalsModalOpen = true
+    if (LightspeedCruiseHudPods.hasBatterySnapshot) {
+        val snap = LightspeedCruiseHudPods.latestBatterySnapshot
+        thread(name = "VitalsRecordSample", isDaemon = true) {
+            LightspeedVitalsHistoryStore.recordSampleIfDue(
+                context = context,
+                tempC = snap.tempC,
+                ramUsedMb = (snap.usedRamGb * 1024.0).toInt(),
+                swapUsedMb = (snap.swapUsedBytes / (1024L * 1024L)).toInt(),
+                force = true
+            )
+        }
+    }
     switchVitalsTaskTab(initialTab)
+}
+
+internal fun LightspeedCruiseOverlay.startVitalsModalTelemetryUpdates() {
+    uiHandler.removeCallbacks(vitalsModalTelemetryRunnable)
+    LightspeedCruiseHudPods.onSnapshotUpdated = { postInvalidate() }
+    LightspeedCruiseHudPods.refreshTelemetryAsync(
+        context = context,
+        force = true,
+        activeModes = setOf(LightspeedCruiseHudPods.MODE_LS_BATTERY_SYSTEM),
+        includeUsage = false
+    )
+    uiHandler.postDelayed(vitalsModalTelemetryRunnable, 5_000L)
+}
+
+internal fun LightspeedCruiseOverlay.stopVitalsModalTelemetryUpdates() {
+    uiHandler.removeCallbacks(vitalsModalTelemetryRunnable)
+    if (isVitalsModalStandalone || currentLayer == CruiseLayer.HIDDEN) {
+        LightspeedCruiseHudPods.onSnapshotUpdated = null
+    }
 }
 
 internal fun LightspeedCruiseOverlay.switchVitalsTaskTab(tabKey: String, forceRefresh: Boolean = false) {
     vitalsActiveTabKey = tabKey
+    if (isVitalsModalOpen && (tabKey == "cpu" || tabKey == "wakelocks" || tabKey == "ram")) {
+        startVitalsModalTelemetryUpdates()
+    } else {
+        stopVitalsModalTelemetryUpdates()
+    }
     vitalsInfoOpen = false
     vitalsModalScrollOffset = 0f
     vitalsModalScroller.forceFinished(true)
@@ -302,6 +328,7 @@ internal fun LightspeedCruiseOverlay.switchVitalsTaskTab(tabKey: String, forceRe
 }
 
 internal fun LightspeedCruiseOverlay.closeVitalsTaskManagerModal() {
+    stopVitalsModalTelemetryUpdates()
     vitalsStorageScanToken.incrementAndGet()
     vitalsStorageScanning = false
     vitalsStorageNewlyResolvedMs.clear()
@@ -406,6 +433,8 @@ internal fun LightspeedCruiseOverlay.drawVitalsTaskManagerModal(
     density: Float,
     accent: Int
 ) {
+    vitalsTempUnitToggleRect.setEmpty()
+    vitalsInlineTriadRect.setEmpty()
     if (vitalsModalScroller.computeScrollOffset()) {
         vitalsModalScrollOffset = vitalsModalScroller.currY.toFloat().coerceAtLeast(0f)
         postInvalidateOnAnimation()
@@ -589,9 +618,13 @@ internal fun LightspeedCruiseOverlay.drawVitalsTaskManagerModal(
     }
 
     val contentStartTop = subTabTop + subTabH + 4f * dp
+    VitalsControlsTouchCoordinator.clearAllHitRects()
 
     if (vitalsActiveTabKey == "storage") {
         vitalsSpanPillRects.clear()
+        vitalsModeWheelTrackRect.setEmpty()
+        vitalsLivePillRect.setEmpty()
+        vitalsSpanModePillRect.setEmpty()
         drawVitalsStorageTabContent(
             canvas = canvas,
             startTop = contentStartTop,
@@ -606,6 +639,7 @@ internal fun LightspeedCruiseOverlay.drawVitalsTaskManagerModal(
 
     if (vitalsActiveTabKey == "privacy") {
         vitalsSpanPillRects.clear()
+        vitalsModeWheelTrackRect.setEmpty()
         vitalsLivePillRect.setEmpty()
         vitalsSpanModePillRect.setEmpty()
         drawVitalsPrivacyTabContent(
@@ -622,6 +656,9 @@ internal fun LightspeedCruiseOverlay.drawVitalsTaskManagerModal(
 
     if (vitalsActiveTabKey == "oldapps") {
         vitalsSpanPillRects.clear()
+        vitalsModeWheelTrackRect.setEmpty()
+        vitalsLivePillRect.setEmpty()
+        vitalsSpanModePillRect.setEmpty()
         drawVitalsOldAppsTabContent(
             canvas = canvas,
             startTop = contentStartTop,
@@ -636,6 +673,9 @@ internal fun LightspeedCruiseOverlay.drawVitalsTaskManagerModal(
 
     if (vitalsActiveTabKey == "network") {
         vitalsSpanPillRects.clear()
+        vitalsModeWheelTrackRect.setEmpty()
+        vitalsLivePillRect.setEmpty()
+        vitalsSpanModePillRect.setEmpty()
         drawVitalsNetworkTabContent(
             canvas = canvas,
             startTop = contentStartTop,

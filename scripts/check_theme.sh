@@ -33,7 +33,7 @@ if [ -n "$UNAPPROVED_DROPDOWNS" ]; then
     echo "$UNAPPROVED_DROPDOWNS"
     exit 1
 fi
-ALLOWLIST_SHEETS="GuidebookBottomSheet.kt|SidebarAttitudeSheet.kt"
+ALLOWLIST_SHEETS="DeckAdaptiveBottomSheet.kt"
 UNAPPROVED_SHEETS=$(grep -rn "ModalBottomSheet(" "$KOTLIN_SRC" | grep -vE "$ALLOWLIST_SHEETS" || true)
 if [ -n "$UNAPPROVED_SHEETS" ]; then
     echo "❌ ERROR: Found unapproved raw ModalBottomSheet( outside documented glass sheets:"

@@ -1,7 +1,9 @@
 package com.sbf.lightspeed
 
+import com.sbf.lightspeed.system.ConfigVaultDomainClassifier
 import com.sbf.lightspeed.system.ConfigVaultDomainClassifier.VaultSyncDomain
 import com.sbf.lightspeed.system.LightspeedPreferences
+import com.sbf.lightspeed.system.ThreeFingerDirection
 import com.sbf.lightspeed.system.sonic.SonicVoiceIsolationEngine
 import com.sbf.lightspeed.system.sync.SafSyncGranularVaultLogic
 import com.sbf.lightspeed.system.sync.SafSyncGranularVaultLogic.PrefType
@@ -287,5 +289,88 @@ class SafSyncGranularVaultTest {
         assertTrue(SafSyncIoHelpers.isLocalOnlySyncMetadataFile(SafSyncIoHelpers.LOCAL_VAULT_SLICE_STATE_FILE))
         assertNull(SafSyncGranularVaultLogic.parseGearSetIdFromSliceId("cc_themes_prism"))
         assertEquals("2", SafSyncGranularVaultLogic.parseGearSetIdFromFileName("vault_gear_set_2.json"))
+    }
+
+    @Test
+    fun threeFingerGestures_masterToggleAndAllFourDirectionsSyncCleanlyInDedicatedSlice() {
+        val sliceId = VaultSlice.CC_THREE_FINGER_GESTURES.id
+        val allThreeFingerKeys = listOf(LightspeedPreferences.KEY_THREE_FINGER_GESTURES_ENABLED) +
+            ThreeFingerDirection.entries.map { it.prefKey }
+        assertEquals(5, allThreeFingerKeys.size)
+
+        for (key in allThreeFingerKeys) {
+            assertEquals(
+                "Key '$key' must classify into GESTURES_AND_AUTOMATION",
+                VaultSyncDomain.GESTURES_AND_AUTOMATION,
+                ConfigVaultDomainClassifier.classifyOrNull(key)
+            )
+            assertTrue(
+                "Key '$key' must belong to CC_THREE_FINGER_GESTURES",
+                SafSyncGranularVaultLogic.belongsToSlice(key, sliceId)
+            )
+            assertFalse(
+                "Key '$key' must NOT leak into CC_RIGHT_DEFLECTOR_ACTIONS",
+                SafSyncGranularVaultLogic.belongsToSlice(key, VaultSlice.CC_RIGHT_DEFLECTOR_ACTIONS.id)
+            )
+        }
+        assertEquals(
+            VaultSyncDomain.GESTURES_AND_AUTOMATION,
+            SafSyncGranularVaultLogic.hotReloadDomainForSliceId(sliceId)
+        )
+
+        val phonePrefs = mapOf(
+            LightspeedPreferences.KEY_THREE_FINGER_GESTURES_ENABLED to TypedPrefValue(PrefType.BOOL, true),
+            LightspeedPreferences.KEY_THREE_FINGER_SWIPE_DOWN to TypedPrefValue(PrefType.STRING, "system:screenshot"),
+            LightspeedPreferences.KEY_THREE_FINGER_SWIPE_LEFT to TypedPrefValue(PrefType.STRING, "system:previous_app"),
+            LightspeedPreferences.KEY_THREE_FINGER_SWIPE_RIGHT to TypedPrefValue(PrefType.STRING, "system:next_app"),
+            LightspeedPreferences.KEY_THREE_FINGER_SWIPE_UP to TypedPrefValue(PrefType.STRING, "system:search_hub"),
+            "pref_macro_action_RIGHT_TOP_SWIPE_IN" to TypedPrefValue(PrefType.STRING, "system:back")
+        )
+        val tabletPrefs = mapOf(
+            LightspeedPreferences.KEY_THREE_FINGER_GESTURES_ENABLED to TypedPrefValue(PrefType.BOOL, false),
+            "pref_macro_action_RIGHT_TOP_SWIPE_IN" to TypedPrefValue(PrefType.STRING, "system:home")
+        )
+
+        val exported = SafSyncGranularVaultLogic.extractSliceEntries(phonePrefs, sliceId)
+        assertEquals(5, exported.size)
+        assertFalse(exported.containsKey("pref_macro_action_RIGHT_TOP_SWIPE_IN"))
+
+        val pushPlan = SafSyncGranularVaultLogic.planSliceSync(
+            localEntries = exported,
+            remotePayload = null,
+            bookkeeping = SliceBookkeeping(),
+            localDeviceId = "ls-phone",
+            nowMs = 10_000L
+        )
+        assertEquals(SliceSyncAction.PUSH_LOCAL, pushPlan.action)
+        val remote = SlicePayload(sliceId, pushPlan.pushExportedAt, "ls-phone", exported)
+
+        val tabletLocalEntries = SafSyncGranularVaultLogic.extractSliceEntries(tabletPrefs, sliceId)
+        val pullPlan = SafSyncGranularVaultLogic.planSliceSync(
+            localEntries = tabletLocalEntries,
+            remotePayload = remote,
+            bookkeeping = SliceBookkeeping(),
+            localDeviceId = "ls-tablet",
+            nowMs = 11_000L
+        )
+        assertEquals(SliceSyncAction.PULL_REMOTE, pullPlan.action)
+
+        val mergedTablet = SafSyncGranularVaultLogic.applySliceEntries(tabletPrefs, remote.entries, sliceId)
+        assertEquals(true, mergedTablet[LightspeedPreferences.KEY_THREE_FINGER_GESTURES_ENABLED]?.value)
+        assertEquals("system:screenshot", mergedTablet[LightspeedPreferences.KEY_THREE_FINGER_SWIPE_DOWN]?.value)
+        assertEquals("system:previous_app", mergedTablet[LightspeedPreferences.KEY_THREE_FINGER_SWIPE_LEFT]?.value)
+        assertEquals("system:next_app", mergedTablet[LightspeedPreferences.KEY_THREE_FINGER_SWIPE_RIGHT]?.value)
+        assertEquals("system:search_hub", mergedTablet[LightspeedPreferences.KEY_THREE_FINGER_SWIPE_UP]?.value)
+        // Right Deflector action on tablet remains untouched
+        assertEquals("system:home", mergedTablet["pref_macro_action_RIGHT_TOP_SWIPE_IN"]?.value)
+
+        val settlePlan = SafSyncGranularVaultLogic.planSliceSync(
+            localEntries = SafSyncGranularVaultLogic.extractSliceEntries(mergedTablet, sliceId),
+            remotePayload = remote,
+            bookkeeping = pullPlan.nextBookkeeping,
+            localDeviceId = "ls-tablet",
+            nowMs = 12_000L
+        )
+        assertEquals(SliceSyncAction.NO_OP, settlePlan.action)
     }
 }

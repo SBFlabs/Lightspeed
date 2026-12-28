@@ -131,7 +131,7 @@ fun LightspeedInfinityDialog(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 4 Tappable Perks Card
+            // 5 Perks Card (#1 Live Sync, #2 Support Dev + Play key reassurance, #3 Themes, #4 Gear Sets, #5 Trackpad)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -141,6 +141,22 @@ fun LightspeedInfinityDialog(
                     .padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                PerkRow(
+                    icon = "⇄",
+                    title = lsString(R.string.inf_perk_sync_title),
+                    subtitle = lsString(R.string.inf_perk_sync_sub),
+                    onClick = {
+                        LightspeedHapticEngine.tick(context)
+                        onDismiss()
+                        openConfigVaultShowcase(context, localNavConfigVault)
+                    }
+                )
+                PerkRow(
+                    icon = "★",
+                    title = lsString(R.string.inf_perk_craft_title),
+                    subtitle = lsString(R.string.inf_perk_craft_sub),
+                    onClick = null
+                )
                 PerkRow(
                     icon = "◈",
                     title = lsString(R.string.inf_perk_themes_title),
@@ -162,16 +178,6 @@ fun LightspeedInfinityDialog(
                     }
                 )
                 PerkRow(
-                    icon = "⇄",
-                    title = lsString(R.string.inf_perk_sync_title),
-                    subtitle = lsString(R.string.inf_perk_sync_sub),
-                    onClick = {
-                        LightspeedHapticEngine.tick(context)
-                        onDismiss()
-                        openConfigVaultShowcase(context, localNavConfigVault)
-                    }
-                )
-                PerkRow(
                     icon = "⌖",
                     title = lsString(R.string.inf_perk_trackpad_title),
                     subtitle = lsString(R.string.inf_perk_trackpad_sub),
@@ -180,12 +186,6 @@ fun LightspeedInfinityDialog(
                         onDismiss()
                         openTrackpadStylesShowcase(context, localNavTrackpad)
                     }
-                )
-                PerkRow(
-                    icon = "★",
-                    title = lsString(R.string.inf_perk_craft_title),
-                    subtitle = lsString(R.string.inf_perk_craft_sub),
-                    onClick = null
                 )
             }
 
@@ -380,6 +380,18 @@ fun LightspeedInfinityDialog(
                         .fillMaxWidth()
                         .padding(horizontal = 4.dp)
                 )
+                Spacer(modifier = Modifier.height(5.dp))
+                Text(
+                    text = lsString(R.string.inf_trust_stack),
+                    fontSize = 9.5.sp,
+                    lineHeight = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = lsColors.accentOk.copy(alpha = 0.90f),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp)
+                )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = lsString(R.string.inf_pricing_note),
@@ -533,8 +545,20 @@ private fun PerkRow(
     ) {
         Text(icon, fontSize = 14.sp, color = lsColors.accentGold, fontWeight = FontWeight.Bold)
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = lsColors.textPrimary)
-            Text(subtitle, fontSize = 9.5.sp, color = lsColors.textSecondary.copy(alpha = 0.74f), lineHeight = 12.5.sp)
+            Text(
+                text = title,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = lsColors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                fontSize = 9.5.sp,
+                color = lsColors.textSecondary.copy(alpha = 0.76f),
+                lineHeight = 13.sp
+            )
         }
         if (onClick != null) {
             Icon(

@@ -69,6 +69,13 @@ object NightlyFeatures {
         get() = BuildConfig.DEBUG
 
     /**
+     * Read-only inspector inside About showing fresh-install Default Gear Sets (Set 1 & Set 2),
+     * Left/Right Deflectors, and Top/Bottom Sensor Areas without mutating saved preferences.
+     */
+    val isDefaultsInspectorEnabled: Boolean
+        get() = BuildConfig.DEBUG
+
+    /**
      * 20-20-20 Eye Rest Timer inside Astrogation Airlock (Central Command -> HUD Strip).
      * Tagged as Nightly-Only while active screen-time reminder behavior is unfinished;
      * carries a visible [NIGHTLY] badge in debug builds and is completely hidden/disabled in Stable.
@@ -104,6 +111,15 @@ object NightlyFeatures {
 
     val isDevDebugTogglesEnabled: Boolean
         get() = !IS_DEV_DEBUG_TOGGLES_TAGGED_NIGHTLY || BuildConfig.DEBUG
+
+    /**
+     * Hull Tap Diagnostics (raw accel/gyro trace recorder & last-20 tap candidate log) inside
+     * Hull & Ship Maneuvers -> Hull Tap Sensors. Strictly Nightly-Only (BuildConfig.DEBUG).
+     */
+    const val IS_HULL_TAP_DIAGNOSTICS_TAGGED_NIGHTLY = true
+
+    val isHullTapDiagnosticsEnabled: Boolean
+        get() = !IS_HULL_TAP_DIAGNOSTICS_TAGGED_NIGHTLY || BuildConfig.DEBUG
 
     /**
      * Returns an inventory of all experimental features and their active gating status.
@@ -154,6 +170,13 @@ object NightlyFeatures {
                 badge = if (BuildConfig.DEBUG) BADGE_SUFFIX.trim() else "HIDDEN_IN_STABLE"
             ),
             NightlyFeatureItem(
+                name = "Defaults Inspector",
+                description = "Read-only inspector inside About previewing fresh-install Default Gear Sets, Deflectors & Sensor Areas",
+                isNightlyOnly = true,
+                isEnabledInCurrentBuild = isDefaultsInspectorEnabled,
+                badge = if (BuildConfig.DEBUG) BADGE_SUFFIX.trim() else "HIDDEN_IN_STABLE"
+            ),
+            NightlyFeatureItem(
                 name = "20-20-20 Eye Rest Timer",
                 description = "Periodic 20s eye rest reminder toggle inside Astrogation Airlock (HudAstrogationAirlockSection)",
                 isNightlyOnly = IS_EYE_REST_TIMER_TAGGED_NIGHTLY,
@@ -180,6 +203,13 @@ object NightlyFeatures {
                 isNightlyOnly = IS_DEV_DEBUG_TOGGLES_TAGGED_NIGHTLY,
                 isEnabledInCurrentBuild = isDevDebugTogglesEnabled,
                 badge = if (IS_DEV_DEBUG_TOGGLES_TAGGED_NIGHTLY) (if (BuildConfig.DEBUG) BADGE_SUFFIX.trim() else "HIDDEN_IN_STABLE") else "STABLE"
+            ),
+            NightlyFeatureItem(
+                name = "Hull Tap Diagnostics",
+                description = "Raw accel/gyro trace recorder and last-20 tap candidate log inside Hull Tap Sensors (HullTapCalibrationPanel)",
+                isNightlyOnly = IS_HULL_TAP_DIAGNOSTICS_TAGGED_NIGHTLY,
+                isEnabledInCurrentBuild = isHullTapDiagnosticsEnabled,
+                badge = if (IS_HULL_TAP_DIAGNOSTICS_TAGGED_NIGHTLY) (if (BuildConfig.DEBUG) BADGE_SUFFIX.trim() else "HIDDEN_IN_STABLE") else "STABLE"
             )
         )
     }

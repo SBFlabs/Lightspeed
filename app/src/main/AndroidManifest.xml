@@ -95,6 +95,7 @@
             android:autoRemoveFromRecents="true"
             android:showWhenLocked="true"
             android:turnScreenOn="true"
+            android:configChanges="density|fontScale|uiMode|orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:theme="@style/Theme.Lightspeed.Floating" />
 
         <activity
@@ -105,6 +106,7 @@
             android:autoRemoveFromRecents="true"
             android:showWhenLocked="true"
             android:turnScreenOn="true"
+            android:configChanges="density|fontScale|uiMode|orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:theme="@style/Theme.Lightspeed.Floating" />
 
         <activity
@@ -152,6 +154,7 @@
             android:noHistory="true"
             android:showWhenLocked="true"
             android:turnScreenOn="true"
+            android:configChanges="density|fontScale|uiMode|orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:theme="@style/Theme.Lightspeed.Floating" />
 
         <activity
@@ -163,6 +166,7 @@
             android:noHistory="true"
             android:showWhenLocked="true"
             android:turnScreenOn="true"
+            android:configChanges="density|fontScale|uiMode|orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:theme="@style/Theme.Lightspeed.Floating" />
 
         <activity
@@ -186,6 +190,7 @@
             android:noHistory="true"
             android:showWhenLocked="true"
             android:turnScreenOn="true"
+            android:configChanges="density|fontScale|uiMode|orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:theme="@style/Theme.Lightspeed.Floating" />
 
         <activity

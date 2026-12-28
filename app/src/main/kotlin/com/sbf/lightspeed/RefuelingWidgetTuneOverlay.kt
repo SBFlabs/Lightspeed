@@ -94,13 +94,15 @@ fun RefuelingWidgetTunePanel(
 
     val activeSnapshot = LocalDeckTheme.current
     val shape = RoundedCornerShape(activeSnapshot.cornerRadiusDp.dp)
+    val hasInAppBlur = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+        activeSnapshot.windowBlurRadiusPx > 0
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .deckGlassSurface(
                 snapshot = activeSnapshot,
-                isBlurAvailable = false,
+                isBlurAvailable = hasInAppBlur,
                 isFlyout = true,
                 withNoise = true,
                 shapeOverride = shape
@@ -451,6 +453,7 @@ fun RefuelingDeleteConfirmDialog(
     val isArabic = LightspeedLocaleEngine.state.primary == LightspeedLocaleEngine.AppLanguage.AR
     DeckDialog(
         onDismissRequest = onDismiss,
+        minDimAmount = 0.56f,
         title = {
             Text(
                 text = lsString(R.string.ref_del_wid_title),

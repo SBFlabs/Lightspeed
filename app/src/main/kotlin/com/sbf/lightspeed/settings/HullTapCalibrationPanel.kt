@@ -99,7 +99,7 @@ internal fun HullTapCalibrationPanel(onCalibrated: (Float) -> Unit) {
                 color = LightspeedStyle.colors.textSecondary
             )
         }
-        if (BuildConfig.DEBUG) {
+        if (com.sbf.lightspeed.system.NightlyFeatures.isHullTapDiagnosticsEnabled) {
             BackTapTraceCapturePanel()
             BackTapDiagnosticsPanel()
         }

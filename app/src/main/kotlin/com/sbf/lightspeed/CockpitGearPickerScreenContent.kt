@@ -86,6 +86,7 @@ internal fun CockpitGearPickerScreenContent(
         "collapsed:sys_hw",
         "collapsed:sys_media",
         "collapsed:sys_tactical",
+        "collapsed:sys_trackpad_macros",
         "collapsed:sys_orient",
         "collapsed:sys_scrub",
         "collapsed:sys_android_native"
@@ -122,14 +123,43 @@ internal fun CockpitGearPickerScreenContent(
     var selectedAttitudeBucketForAppPicker by remember { mutableStateOf<LightspeedOrientationEngine.AttitudeBucket?>(null) }
     var selectedActionMethodForAppPicker by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showDirectCallDialog by remember { mutableStateOf(false) }
+    var myListsVersion by remember { mutableIntStateOf(0) }
+    var addingToListId by remember { mutableStateOf<String?>(null) }
+    var showCreateMyListDialog by remember { mutableStateOf(false) }
+    var renamingMyList by remember { mutableStateOf<com.sbf.lightspeed.system.ActionCustomList?>(null) }
+    var deletingMyList by remember { mutableStateOf<com.sbf.lightspeed.system.ActionCustomList?>(null) }
+
+    val activeAddingList = remember(addingToListId, myListsVersion) {
+        val targetId = addingToListId ?: return@remember null
+        com.sbf.lightspeed.system.ActionCustomListsRepository.load(prefs).firstOrNull { it.id == targetId }
+    }
+    val effectiveSelectedTokens = remember(activeAddingList, selectedTokens.toList()) {
+        activeAddingList?.items ?: selectedTokens.toList()
+    }
 
     fun handleTokenSelection(token: String) {
         if (token == "system:direct_call") {
             showDirectCallDialog = true
             return
         }
+        val targetListId = addingToListId
+        if (targetListId != null) {
+            val (_, added) = com.sbf.lightspeed.system.ActionCustomListsRepository.toggleItemInList(activity, targetListId, token)
+            myListsVersion++
+            com.sbf.lightspeed.system.LightspeedHapticEngine.tick(activity)
+            val listName = com.sbf.lightspeed.system.ActionCustomListsRepository.load(prefs)
+                .firstOrNull { it.id == targetListId }?.name.orEmpty()
+            val toastText = if (added) {
+                com.sbf.lightspeed.system.lsString(R.string.picker_my_lists_added_toast, listName)
+            } else {
+                com.sbf.lightspeed.system.lsString(R.string.picker_my_lists_removed_toast, listName)
+            }
+            android.widget.Toast.makeText(activity, toastText, android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
         if (isSingleSelect && !singleSelectPrefKey.isNullOrBlank()) {
             prefs.edit().putString(singleSelectPrefKey, token).apply()
+            com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(activity)
             safeReloadPreferences()
             activity.setResult(Activity.RESULT_OK, Intent().putExtra("SELECTED_TOKEN", token))
             onFinish()
@@ -162,7 +192,7 @@ internal fun CockpitGearPickerScreenContent(
     val allTokens = LightspeedActionRegistry.allTokens
     val labelCache = LightspeedActionRegistry.labelCache
 
-    val flatItemsList by remember(allTokens.size, labelCache.size, searchQuery, expandedSubsections, hudStyleVersion, isSplitMode) {
+    val flatItemsList by remember(allTokens.size, labelCache.size, searchQuery, expandedSubsections, hudStyleVersion, myListsVersion, isSplitMode) {
         derivedStateOf {
             val rawList = buildFlatItemsList(
                 allTokens = allTokens,
@@ -201,7 +231,8 @@ internal fun CockpitGearPickerScreenContent(
         map
     }
 
-    val hasFallbackBackdrop = CentralCommandBackdropBlur.backdropBitmap != null
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    val isCompactLandscape = config.screenWidthDp > config.screenHeightDp && config.screenHeightDp < 540
     val scrimAlpha = 0.88f
 
     Box(
@@ -222,11 +253,15 @@ internal fun CockpitGearPickerScreenContent(
                 .statusBarsPadding()
                 .displayCutoutPadding()
                 .navigationBarsPadding()
-                .fillMaxWidth(0.95f)
-                .fillMaxHeight(0.90f)
+                .fillMaxWidth(if (isCompactLandscape) 0.97f else 0.95f)
+                .fillMaxHeight(if (isCompactLandscape) 0.95f else 0.92f)
                 .blockScrimPassthrough()
         ) {
-            Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = if (isCompactLandscape) 12.dp else 14.dp, vertical = if (isCompactLandscape) 8.dp else 12.dp)
+            ) {
                 val rawName = prefs.getString("gear_set_${setId}_name", "") ?: ""
                 val sName = if (rawName.isEmpty() || rawName in listOf("SET A", "SET B", "SET C", "SET D", "SET")) {
                     when(setId) {
@@ -238,35 +273,32 @@ internal fun CockpitGearPickerScreenContent(
                     }
                 } else rawName
 
-                // 1. Header Row
-                CockpitGearPickerHeaderRow(
+                // 1. Unified Compact Header + Slim Search + Inline [None] Chip
+                CockpitGearPickerCompactTopSection(
                     isSingleSelect = isSingleSelect,
                     singleSelectTitle = singleSelectTitle,
                     ringIndex = ringIndex,
                     isSplitMode = isSplitMode,
                     profileName = sName,
                     selectedCount = selectedTokens.size,
+                    searchQuery = searchQuery,
+                    onSearchQueryChange = { searchQuery = it },
+                    showInlineNoneChip = isSingleSelect && !isSplitMode,
+                    isNoneSelected = selectedTokens.isEmpty() || selectedTokens.contains("none"),
+                    onSelectNone = { handleTokenSelection("none") },
+                    dynamicPrimary = dynamicPrimary,
                     dynamicSecondary = dynamicSecondary,
                     onCloseClick = onFinish
                 )
 
-                // 2. Search Field
-                CockpitGearPickerSearchBar(
-                    query = searchQuery,
-                    onQueryChange = { searchQuery = it }
-                )
-
-                // 3. None / Clear action row (single-select only)
-                if (isSingleSelect && searchQuery.isBlank() && !isSplitMode) {
-                    CockpitGearPickerNoneRow(
-                        isSelected = selectedTokens.isEmpty() || selectedTokens.contains("none"),
+                // 4b. Active My Lists Live-Add Banner
+                if (activeAddingList != null) {
+                    PickerMyListAddBanner(
+                        targetList = activeAddingList,
                         dynamicPrimary = dynamicPrimary,
-                        onSelectNone = { handleTokenSelection("none") }
+                        onDone = { addingToListId = null }
                     )
                 }
-
-                // 4. Sticky Advisory Warning Banner
-                CockpitGearPickerWarningBanner()
 
                 // 5. Selected Tokens Reorder Tray (multi-select only)
                 if (!isSingleSelect && selectedTokens.isNotEmpty()) {
@@ -294,7 +326,7 @@ internal fun CockpitGearPickerScreenContent(
                         CockpitGearPickerItemList(
                             flatItemsList = flatItemsList,
                             listState = listState,
-                            selectedTokens = selectedTokens,
+                            selectedTokens = effectiveSelectedTokens,
                             dynamicPrimary = dynamicPrimary,
                             dynamicSecondary = dynamicSecondary,
                             context = activity,
@@ -321,6 +353,39 @@ internal fun CockpitGearPickerScreenContent(
                             onSelectActionMethod = { selectedActionMethodForAppPicker = it },
                             onStateMutated = { hudStyleVersion++ },
                             singleSelectPrefKey = singleSelectPrefKey,
+                            addingToListId = addingToListId,
+                            onCreateMyList = { showCreateMyListDialog = true },
+                            onRenameMyList = { renamingMyList = it },
+                            onDeleteMyList = { deletingMyList = it },
+                            onMoveMyList = { listId, delta ->
+                                com.sbf.lightspeed.system.ActionCustomListsRepository.moveList(activity, listId, delta)
+                                myListsVersion++
+                            },
+                            onToggleAddItemsMode = { listId ->
+                                addingToListId = if (addingToListId == listId) null else listId
+                                expandedSubsections = expandedSubsections + "category:my_lists" + "my_list:$listId"
+                            },
+                            onMoveMyListItem = { listId, tok, delta ->
+                                com.sbf.lightspeed.system.ActionCustomListsRepository.moveItemInList(activity, listId, tok, delta)
+                                myListsVersion++
+                            },
+                            onRemoveMyListItem = { listId, tok ->
+                                com.sbf.lightspeed.system.ActionCustomListsRepository.removeItemFromList(activity, listId, tok)
+                                myListsVersion++
+                            },
+                            onOpenTrackpadLiveEdit = {
+                                com.sbf.lightspeed.settings.CentralCommandActivity.launch(
+                                    context = activity,
+                                    targetTab = 2,
+                                    targetSection = "cybernetic_trackpad"
+                                )
+                            },
+                            onOpenBotMacroLiveEdit = { botId ->
+                                val editIntent = Intent(activity, com.sbf.lightspeed.system.bot.BotMacroEditorDialog::class.java).apply {
+                                    putExtra(com.sbf.lightspeed.system.bot.BotMacroEditorDialog.EXTRA_BOT_ID, botId)
+                                }
+                                activity.startActivity(editIntent)
+                            },
                             modifier = Modifier.weight(1f)
                         )
 
@@ -432,6 +497,46 @@ internal fun CockpitGearPickerScreenContent(
                 onTokenCreated = { generatedToken ->
                     showDirectCallDialog = false
                     handleTokenSelection(generatedToken)
+                }
+            )
+        }
+        if (showCreateMyListDialog) {
+            MyListNameDialog(
+                title = com.sbf.lightspeed.system.lsString(R.string.picker_my_lists_create_title),
+                initialName = "",
+                dynamicPrimary = dynamicPrimary,
+                onDismiss = { showCreateMyListDialog = false },
+                onConfirm = { newName ->
+                    val (_, created) = com.sbf.lightspeed.system.ActionCustomListsRepository.createList(activity, newName)
+                    showCreateMyListDialog = false
+                    expandedSubsections = expandedSubsections + "category:my_lists" + "my_list:${created.id}"
+                    addingToListId = created.id
+                    myListsVersion++
+                }
+            )
+        }
+        renamingMyList?.let { targetList ->
+            MyListNameDialog(
+                title = com.sbf.lightspeed.system.lsString(R.string.picker_my_lists_rename),
+                initialName = targetList.name,
+                dynamicPrimary = dynamicPrimary,
+                onDismiss = { renamingMyList = null },
+                onConfirm = { updatedName ->
+                    com.sbf.lightspeed.system.ActionCustomListsRepository.renameList(activity, targetList.id, updatedName)
+                    renamingMyList = null
+                    myListsVersion++
+                }
+            )
+        }
+        deletingMyList?.let { targetList ->
+            MyListDeleteConfirmDialog(
+                listName = targetList.name,
+                onDismiss = { deletingMyList = null },
+                onConfirm = {
+                    if (addingToListId == targetList.id) addingToListId = null
+                    com.sbf.lightspeed.system.ActionCustomListsRepository.deleteList(activity, targetList.id)
+                    deletingMyList = null
+                    myListsVersion++
                 }
             )
         }

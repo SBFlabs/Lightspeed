@@ -266,6 +266,7 @@ object LightspeedMasterCutoff {
                 LightspeedConsciousAirlockOverlay.dismiss()
                 LightspeedTelemetryHudOverlay.detachOverlay()
                 LightspeedTimeoutEngine.releaseAlwaysOn()
+                LightspeedTimeoutEngine.releaseStayOnChargingWakeLock()
                 LightspeedSpacePodOverlay.hide()
                 com.sbf.lightspeed.system.bot.LightspeedBotTrackpadOverlay.hide()
                 com.sbf.lightspeed.system.bot.LightspeedBotRecorderOverlay.hide()

@@ -299,6 +299,7 @@ class AirlockSessionEngineTest {
         engine.onProceed(yt, 1 * min)
         engine.onAbort(yt, 2 * min)
 
+        // Trailing event while the aborted app is still closing (<1.2s) is absorbed
         val duringCooldown = engine.evaluateAppEvent(
             packageName = yt,
             className = "HomeActivity",
@@ -306,10 +307,11 @@ class AirlockSessionEngineTest {
             isOverlayEvent = false,
             isGated = true,
             isInteractiveAndUnlocked = true,
-            nowMs = 2 * min + 2_000L
+            nowMs = 2 * min + 500L
         )
         assertEquals(Decision.SKIP_ABORT_COOLDOWN, duringCooldown.decision)
 
+        // Once close cooldown elapses, reopening triggers Airlock immediately
         val afterCooldown = engine.evaluateAppEvent(
             packageName = yt,
             className = "HomeActivity",
@@ -317,9 +319,104 @@ class AirlockSessionEngineTest {
             isOverlayEvent = false,
             isGated = true,
             isInteractiveAndUnlocked = true,
-            nowMs = 2 * min + 6_000L
+            nowMs = 2 * min + 1_600L
         )
         assertEquals(Decision.SHOW, afterCooldown.decision)
+    }
+
+    @Test
+    fun rapidReopenAfterAbortAndHomeReturnNeverBypassesAirlock() {
+        val plusMessenger = "org.telegram.plus"
+        engine.onOverlayShown(plusMessenger, 10_000L)
+        engine.onAbort(plusMessenger, 10_200L)
+
+        // App closes and user lands on Home launcher 250ms later
+        engine.onLauncherWindowEvent(
+            isFullScreen = true,
+            fromNonFullscreenResolve = false,
+            originalEventPkg = "com.sec.android.app.launcher",
+            nowMs = 10_450L
+        )
+
+        // User immediately reopens Plus Messenger 200ms after landing on Home
+        val rapidReopen = engine.evaluateAppEvent(
+            packageName = plusMessenger,
+            className = "org.telegram.ui.LaunchActivity",
+            isFullScreen = true,
+            isOverlayEvent = false,
+            isGated = true,
+            isInteractiveAndUnlocked = true,
+            nowMs = 10_650L
+        )
+        assertEquals(Decision.SHOW, rapidReopen.decision)
+    }
+
+    @Test
+    fun nativeCopyToastAndClipboardOverlayNeverTriggerOrBreakAirlock() {
+        val plusMessenger = "org.telegram.plus"
+        engine.onProceed(plusMessenger, 1 * min)
+
+        val samsungClipboard = engine.evaluateAppEvent(
+            packageName = "com.samsung.android.content.clipboard",
+            className = "android.widget.LinearLayout",
+            isFullScreen = false,
+            isOverlayEvent = true,
+            isGated = false,
+            isInteractiveAndUnlocked = true,
+            nowMs = 2 * min
+        )
+        assertEquals(Decision.SKIP_TRANSIENT_OVERLAY, samsungClipboard.decision)
+
+        val nativeToast = engine.evaluateAppEvent(
+            packageName = plusMessenger,
+            className = "android.widget.Toast\$TN",
+            isFullScreen = false,
+            isOverlayEvent = false,
+            isGated = true,
+            isInteractiveAndUnlocked = true,
+            nowMs = 2 * min + 500L
+        )
+        assertEquals(Decision.SKIP_TRANSIENT_OVERLAY, nativeToast.decision)
+
+        val inAppWidgetPopup = engine.evaluateAppEvent(
+            packageName = plusMessenger,
+            className = "android.widget.LinearLayout",
+            isFullScreen = false,
+            isOverlayEvent = false,
+            isGated = true,
+            isInteractiveAndUnlocked = true,
+            nowMs = 2 * min + 800L
+        )
+        assertEquals(Decision.SKIP_TRANSIENT_OVERLAY, inAppWidgetPopup.decision)
+        assertEquals(plusMessenger, engine.activeAuthorizedSessionPkg)
+    }
+
+    @Test
+    fun chatBubbleBypassSkipsFloatingBubbleWhileGatingMainApp() {
+        val plusMessenger = "org.telegram.plus"
+        val bubbleRes = engine.evaluateAppEvent(
+            packageName = plusMessenger,
+            className = "org.telegram.ui.BubbleActivity",
+            isFullScreen = false,
+            isOverlayEvent = false,
+            isGated = true,
+            isInteractiveAndUnlocked = true,
+            nowMs = 1 * min,
+            bypassChatBubbles = true
+        )
+        assertEquals(Decision.SKIP_NOT_GATED, bubbleRes.decision)
+
+        val mainAppRes = engine.evaluateAppEvent(
+            packageName = plusMessenger,
+            className = "org.telegram.ui.LaunchActivity",
+            isFullScreen = true,
+            isOverlayEvent = false,
+            isGated = true,
+            isInteractiveAndUnlocked = true,
+            nowMs = 1 * min + 2_000L,
+            bypassChatBubbles = true
+        )
+        assertEquals(Decision.SHOW, mainAppRes.decision)
     }
 
     @Test
@@ -780,5 +877,48 @@ class AirlockSessionEngineTest {
         assertEquals(1, swipe.candidateIndex)
         assertEquals(540, swipe.centerX)
         assertEquals(1060, swipe.centerY)
+    }
+
+    @Test
+    fun quickCloseAirlockedBrowserGrantsNoGraceAndRetriggersOnImmediateReopen() {
+        val brave = "com.brave.browser"
+        // 1. User opens Brave -> Airlock triggers
+        val open1 = engine.evaluateAppEvent(
+            packageName = brave,
+            className = "org.chromium.chrome.browser.ChromeTabbedActivity",
+            isFullScreen = true,
+            isOverlayEvent = false,
+            isGated = true,
+            isInteractiveAndUnlocked = true,
+            nowMs = 10_000L
+        )
+        assertEquals(Decision.SHOW, open1.decision)
+        engine.onOverlayShown(brave, 10_000L)
+
+        // 2. User immediately closes Brave 250ms later without proceeding (external close/abort)
+        engine.onAbort(brave, 10_250L)
+        assertEquals(null, engine.getGraceTimestamp(brave))
+        assertEquals(null, engine.activeAuthorizedSessionPkg)
+        assertEquals(null, engine.activeForegroundApp)
+
+        // 3. Home Launcher appears cleanly 150ms later
+        engine.onLauncherWindowEvent(
+            isFullScreen = true,
+            fromNonFullscreenResolve = false,
+            originalEventPkg = "com.sec.android.app.launcher",
+            nowMs = 10_400L
+        )
+
+        // 4. User immediately reopens Brave 200ms later -> Airlock MUST trigger again
+        val open2 = engine.evaluateAppEvent(
+            packageName = brave,
+            className = "org.chromium.chrome.browser.ChromeTabbedActivity",
+            isFullScreen = true,
+            isOverlayEvent = false,
+            isGated = true,
+            isInteractiveAndUnlocked = true,
+            nowMs = 10_600L
+        )
+        assertEquals(Decision.SHOW, open2.decision)
     }
 }

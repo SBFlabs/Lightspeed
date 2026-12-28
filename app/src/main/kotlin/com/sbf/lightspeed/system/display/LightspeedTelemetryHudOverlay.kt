@@ -57,6 +57,38 @@ internal object TelemetryPackageMatcher {
     }
 }
 
+internal object TelemetryHudOrientationHelper {
+    fun resolveIsLandscape(
+        boundsWidthPx: Int,
+        boundsHeightPx: Int,
+        configOrientation: Int
+    ): Boolean = when (configOrientation) {
+        android.content.res.Configuration.ORIENTATION_LANDSCAPE -> true
+        android.content.res.Configuration.ORIENTATION_PORTRAIT -> false
+        else -> boundsWidthPx > boundsHeightPx
+    }
+
+    fun boundsMatchLandscape(
+        boundsWidthPx: Int,
+        boundsHeightPx: Int,
+        targetLandscape: Boolean
+    ): Boolean {
+        if (boundsWidthPx <= 0 || boundsHeightPx <= 0) return false
+        if (boundsWidthPx == boundsHeightPx) return true
+        return if (targetLandscape) boundsWidthPx > boundsHeightPx else boundsHeightPx > boundsWidthPx
+    }
+
+    fun resolveOrientedBoundsPx(
+        boundsWidthPx: Int,
+        boundsHeightPx: Int,
+        targetLandscape: Boolean
+    ): Pair<Int, Int> {
+        val w = boundsWidthPx.coerceAtLeast(1)
+        val h = boundsHeightPx.coerceAtLeast(1)
+        return if (boundsMatchLandscape(w, h, targetLandscape)) w to h else h to w
+    }
+}
+
 object LightspeedTelemetryHudOverlay {
 
     private const val TAG = "TelemetryHudOverlay"
@@ -74,23 +106,66 @@ object LightspeedTelemetryHudOverlay {
     private var coreX: Int = 0
     private var coreY: Int = 0
     private var lastIsLandscape: Boolean? = null
+    private var lastBoundsW: Int = 0
+    private var lastBoundsH: Int = 0
+    private var pendingRotationSettleRunnable: Runnable? = null
 
     internal fun posKeysForOrientation(isLandscape: Boolean): Pair<String, String> =
         LightspeedPreferences.telemetryHudPosKeys(isLandscape)
 
-    private fun isLandscape(context: Context): Boolean {
-        val orientation = context.resources.configuration.orientation
-        if (orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) return true
-        if (orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT) return false
+    private fun resolveRawDisplayBoundsPx(context: Context): Pair<Int, Int> {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            try {
+                val wm = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+                val b = wm?.currentWindowMetrics?.bounds
+                if (b != null && b.width() > 0 && b.height() > 0) {
+                    return b.width() to b.height()
+                }
+            } catch (_: Exception) {}
+        }
         val dm = context.resources.displayMetrics
-        return dm.widthPixels > dm.heightPixels
+        return dm.widthPixels to dm.heightPixels
     }
 
-    private fun loadPositionForCurrentOrientation(context: Context, spec: HudMeasureSpec) {
+    private fun isLandscape(context: Context): Boolean {
+        val (w, h) = resolveRawDisplayBoundsPx(context)
+        return TelemetryHudOrientationHelper.resolveIsLandscape(
+            boundsWidthPx = w,
+            boundsHeightPx = h,
+            configOrientation = context.resources.configuration.orientation
+        )
+    }
+
+    private fun resolveDisplayBoundsPx(context: Context): Pair<Int, Int> {
+        val (rawW, rawH) = resolveRawDisplayBoundsPx(context)
+        val landscape = isLandscape(context)
+        return TelemetryHudOrientationHelper.resolveOrientedBoundsPx(rawW, rawH, landscape)
+    }
+
+    private fun setOverlayAlpha(alpha: Float) {
+        visorView?.alpha = alpha
+        leftHandleView?.alpha = alpha
+        rightHandleView?.alpha = alpha
+    }
+
+    private fun cancelRotationSettle() {
+        pendingRotationSettleRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingRotationSettleRunnable = null
+    }
+
+    private fun loadPositionForCurrentOrientation(
+        context: Context,
+        spec: HudMeasureSpec,
+        overrideBounds: Pair<Int, Int>? = null,
+        overrideLandscape: Boolean? = null
+    ) {
         val prefs = context.defaultPrefs()
         val dm = context.resources.displayMetrics
-        val landscape = isLandscape(context)
+        val landscape = overrideLandscape ?: isLandscape(context)
+        val (screenW, screenH) = overrideBounds ?: resolveDisplayBoundsPx(context)
         lastIsLandscape = landscape
+        lastBoundsW = screenW
+        lastBoundsH = screenH
         val (posXKey, posYKey) = posKeysForOrientation(landscape)
         val defaultSafeY = computeDefaultSafeTopYPx(context)
         val savedX = prefs.getInt(posXKey, -1)
@@ -101,9 +176,9 @@ object LightspeedTelemetryHudOverlay {
         } else {
             rawSavedY
         }
-        coreX = if (savedX >= 0) savedX.coerceIn(0, (dm.widthPixels - spec.coreWidthPx).coerceAtLeast(0))
-        else ((dm.widthPixels - spec.coreWidthPx) / 2).coerceAtLeast(8)
-        coreY = resolvedY.coerceIn(0, (dm.heightPixels - spec.coreHeightPx).coerceAtLeast(0))
+        coreX = if (savedX >= 0) savedX.coerceIn(0, (screenW - spec.coreWidthPx).coerceAtLeast(0))
+        else ((screenW - spec.coreWidthPx) / 2).coerceAtLeast(8)
+        coreY = resolvedY.coerceIn(0, (screenH - spec.coreHeightPx).coerceAtLeast(0))
     }
 
     private var pollJob: Job? = null
@@ -122,17 +197,27 @@ object LightspeedTelemetryHudOverlay {
     }
 
     fun onForegroundPackageChanged(context: Context, pkg: String?, rawPkg: String? = pkg) {
-        if (!pkg.isNullOrBlank() && pkg != "com.android.systemui") {
-            currentForegroundPkg = pkg
-        } else if (pkg == null) {
-            currentForegroundPkg = null
-        }
-        if (!rawPkg.isNullOrBlank() && rawPkg != "com.android.systemui" && !rawPkg.contains("systemui")) {
-            currentRawForegroundPkg = rawPkg
-        } else if (rawPkg == null) {
-            currentRawForegroundPkg = null
-        }
+        currentForegroundPkg = pkg?.takeIf { it.isNotBlank() && it != "com.android.systemui" }
+        currentRawForegroundPkg = rawPkg?.takeIf { it.isNotBlank() }
         mainHandler.post { evaluateVisibility(context) }
+    }
+
+    /**
+     * Immediately detaches the Telemetry HUD when Graceful App Closure evicts the active
+     * foreground app so the HUD never lingers or drifts mid-rotation while returning to portrait.
+     */
+    fun onAppClosed(context: Context, closedPkg: String?) {
+        if (closedPkg.isNullOrBlank()) return
+        mainHandler.post {
+            if (SystemClock.uptimeMillis() < previewUntilUptimeMs) return@post
+            val activeRaw = currentRawForegroundPkg
+            val activeFg = currentForegroundPkg ?: LightspeedAccessibilityService.lastAppPackage
+            if (closedPkg == activeRaw || closedPkg == activeFg) {
+                currentForegroundPkg = null
+                currentRawForegroundPkg = null
+                detachOverlay()
+            }
+        }
     }
 
     internal fun isTelemetryPackageAllowed(
@@ -170,22 +255,74 @@ object LightspeedTelemetryHudOverlay {
 
     fun onConfigurationChanged(context: Context) {
         mainHandler.post {
-            evaluateVisibility(context)
-            val view = visorView
-            if (view != null) {
-                val nowLandscape = isLandscape(context)
-                if (lastIsLandscape != nowLandscape) {
-                    loadPositionForCurrentOrientation(context, view.currentSpec())
+            val wasShowing = visorView != null
+            evaluateVisibility(context, allowAttachIfHidden = wasShowing)
+            val view = visorView ?: return@post
+            view.onHandleRelease()
+            cancelRotationSettle()
+
+            val (rawW, rawH) = resolveRawDisplayBoundsPx(context)
+            val nowLandscape = isLandscape(context)
+            val boundsSettled = TelemetryHudOrientationHelper.boundsMatchLandscape(rawW, rawH, nowLandscape)
+            val orientedBounds = TelemetryHudOrientationHelper.resolveOrientedBoundsPx(rawW, rawH, nowLandscape)
+
+            if (lastIsLandscape != nowLandscape || lastBoundsW != orientedBounds.first || lastBoundsH != orientedBounds.second) {
+                loadPositionForCurrentOrientation(
+                    context = context,
+                    spec = view.currentSpec(),
+                    overrideBounds = orientedBounds,
+                    overrideLandscape = nowLandscape
+                )
+            }
+            visorParams?.let { applyPreferredModeToParams(context, it) }
+            syncHandleWindowsToVisor(context, overrideBounds = orientedBounds)
+
+            if (boundsSettled) {
+                setOverlayAlpha(1f)
+                return@post
+            }
+
+            // Display bounds still report the previous orientation mid-rotation: hide cleanly and
+            // re-anchor on the exact animation frame WindowManager commits the rotated bounds.
+            setOverlayAlpha(0f)
+            var remainingFrames = 12
+            val settle = object : Runnable {
+                override fun run() {
+                    val activeView = visorView ?: run {
+                        pendingRotationSettleRunnable = null
+                        return
+                    }
+                    val (curW, curH) = resolveRawDisplayBoundsPx(context)
+                    val curLandscape = isLandscape(context)
+                    val matched = TelemetryHudOrientationHelper.boundsMatchLandscape(curW, curH, curLandscape)
+                    if (matched || remainingFrames <= 0) {
+                        pendingRotationSettleRunnable = null
+                        val finalBounds = TelemetryHudOrientationHelper.resolveOrientedBoundsPx(curW, curH, curLandscape)
+                        loadPositionForCurrentOrientation(
+                            context = context,
+                            spec = activeView.currentSpec(),
+                            overrideBounds = finalBounds,
+                            overrideLandscape = curLandscape
+                        )
+                        visorParams?.let { applyPreferredModeToParams(context, it) }
+                        syncHandleWindowsToVisor(context, overrideBounds = finalBounds)
+                        activeView.postOnAnimation { setOverlayAlpha(1f) }
+                    } else {
+                        remainingFrames--
+                        activeView.postOnAnimation(this)
+                    }
                 }
             }
-            syncHandleWindowsToVisor(context)
+            pendingRotationSettleRunnable = settle
+            view.postOnAnimation(settle)
         }
     }
 
     /** Computes a default top Y (px) comfortably below the Android status bar, camera cutout, and Lightspeed top sensor strip. */
     private fun computeDefaultSafeTopYPx(context: Context): Int {
         val dm = context.resources.displayMetrics
-        val isLandscape = dm.widthPixels > dm.heightPixels
+        val (screenW, screenH) = resolveDisplayBoundsPx(context)
+        val isLandscape = screenW > screenH
         val statusBarResId = context.resources.getIdentifier("status_bar_height", "dimen", "android")
         val statusBarResPx = if (statusBarResId > 0) context.resources.getDimensionPixelSize(statusBarResId) else 0
         val windowInsetTopPx = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
@@ -204,7 +341,7 @@ object LightspeedTelemetryHudOverlay {
         val minClearancePx = ((if (isLandscape) 14f else 34f) * dm.density).roundToInt()
         val topSystemClearance = maxOf(statusBarResPx, windowInsetTopPx, minClearancePx)
         val extraGapPx = ((if (isLandscape) 10f else 18f) * dm.density).roundToInt()
-        return (topSystemClearance + extraGapPx).coerceIn(0, (dm.heightPixels * 0.35f).roundToInt().coerceAtLeast(1))
+        return (topSystemClearance + extraGapPx).coerceIn(0, (screenH * 0.35f).roundToInt().coerceAtLeast(1))
     }
 
     fun resetPosition(context: Context) {
@@ -218,10 +355,10 @@ object LightspeedTelemetryHudOverlay {
             val view = visorView
             val service = LightspeedAccessibilityService.instance
             if (view != null && service != null) {
-                val dm = service.resources.displayMetrics
+                val (screenW, screenH) = resolveDisplayBoundsPx(service)
                 val spec = view.currentSpec()
-                coreX = ((dm.widthPixels - spec.coreWidthPx) / 2).coerceAtLeast(8)
-                coreY = safeY.coerceIn(0, (dm.heightPixels - spec.coreHeightPx).coerceAtLeast(0))
+                coreX = ((screenW - spec.coreWidthPx) / 2).coerceAtLeast(8)
+                coreY = safeY.coerceIn(0, (screenH - spec.coreHeightPx).coerceAtLeast(0))
                 syncHandleWindowsToVisor(service)
             }
         }
@@ -262,7 +399,7 @@ object LightspeedTelemetryHudOverlay {
         params.preferredRefreshRate = 0f
     }
 
-    private fun evaluateVisibility(context: Context) {
+    private fun evaluateVisibility(context: Context, allowAttachIfHidden: Boolean = true) {
         val service = LightspeedAccessibilityService.instance ?: run {
             detachOverlay()
             return
@@ -291,10 +428,19 @@ object LightspeedTelemetryHudOverlay {
                 return
             }
             val allowedPkgs = prefs.getStringSet(LightspeedPreferences.KEY_TELEMETRY_HUD_PACKAGES, emptySet()) ?: emptySet()
-            val rawCandidate = currentRawForegroundPkg?.takeIf { isTelemetryPackageAllowed(it, allowedPkgs, service.packageName) }
-            val activePkg = rawCandidate ?: currentForegroundPkg ?: LightspeedAccessibilityService.lastAppPackage
+            // Prefer the most recent raw foreground package when present so exiting to launcher/Recents
+            // or switching to a non-allowed app detaches immediately instead of falling back to stale lastAppPackage.
+            val rawPkg = currentRawForegroundPkg
+            val activePkg = when {
+                !rawPkg.isNullOrBlank() -> rawPkg
+                !currentForegroundPkg.isNullOrBlank() -> currentForegroundPkg
+                else -> LightspeedAccessibilityService.lastAppPackage
+            }
             if (!isTelemetryPackageAllowed(activePkg, allowedPkgs, service.packageName)) {
                 detachOverlay()
+                return
+            }
+            if (!allowAttachIfHidden && visorView == null) {
                 return
             }
         }
@@ -316,6 +462,7 @@ object LightspeedTelemetryHudOverlay {
             hPx.coerceAtLeast(1),
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
@@ -388,6 +535,7 @@ object LightspeedTelemetryHudOverlay {
 
     fun detachOverlay() {
         mainHandler.removeCallbacks(previewTimeoutRunnable)
+        cancelRotationSettle()
         pollJob?.cancel()
         pollJob = null
         val vView = visorView
@@ -400,28 +548,35 @@ object LightspeedTelemetryHudOverlay {
         leftHandleParams = null
         rightHandleView = null
         rightHandleParams = null
+        lastIsLandscape = null
+        lastBoundsW = 0
+        lastBoundsH = 0
 
         val fallbackWm = LightspeedAccessibilityService.instance?.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
         listOfNotNull(vView, lView, rView).forEach { v ->
             try {
                 val wm = (v.context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager) ?: fallbackWm
-                if (v.isAttachedToWindow) wm?.removeView(v)
+                if (v.isAttachedToWindow || v.parent != null) wm?.removeView(v)
             } catch (e: Exception) {
                 logSwallowed(TAG, "detachOverlay", e)
             }
         }
     }
 
-    private fun syncHandleWindowsToVisor(context: Context) {
+    private fun syncHandleWindowsToVisor(
+        context: Context,
+        overrideBounds: Pair<Int, Int>? = null
+    ) {
         val vView = visorView ?: return
         val vParams = visorParams ?: return
         val service = LightspeedAccessibilityService.instance ?: return
         val wm = service.getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return
         val dm = service.resources.displayMetrics
+        val (screenW, screenH) = overrideBounds ?: resolveDisplayBoundsPx(service)
         val spec = vView.currentSpec()
 
-        val maxX = (dm.widthPixels - spec.coreWidthPx).coerceAtLeast(0)
-        val maxY = (dm.heightPixels - spec.coreHeightPx).coerceAtLeast(0)
+        val maxX = (screenW - spec.coreWidthPx).coerceAtLeast(0)
+        val maxY = (screenH - spec.coreHeightPx).coerceAtLeast(0)
         coreX = coreX.coerceIn(0, maxX)
         coreY = coreY.coerceIn(0, maxY)
 
@@ -432,7 +587,9 @@ object LightspeedTelemetryHudOverlay {
             vParams.y = targetVY
             vParams.width = spec.totalWidthPx
             vParams.height = spec.totalHeightPx
-            try { wm.updateViewLayout(vView, vParams) } catch (_: Exception) {}
+            if (vView.isAttachedToWindow || vView.parent != null) {
+                try { wm.updateViewLayout(vView, vParams) } catch (_: Exception) {}
+            }
         }
 
         val effHandleW = spec.handleWidthPx
@@ -449,7 +606,9 @@ object LightspeedTelemetryHudOverlay {
                 lp.y = touchY
                 lp.width = touchW
                 lp.height = touchH
-                try { wm.updateViewLayout(lv, lp) } catch (_: Exception) {}
+                if (lv.isAttachedToWindow || lv.parent != null) {
+                    try { wm.updateViewLayout(lv, lp) } catch (_: Exception) {}
+                }
             }
         }
         rightHandleView?.let { rv ->
@@ -460,7 +619,9 @@ object LightspeedTelemetryHudOverlay {
                 rp.y = touchY
                 rp.width = touchW
                 rp.height = touchH
-                try { wm.updateViewLayout(rv, rp) } catch (_: Exception) {}
+                if (rv.isAttachedToWindow || rv.parent != null) {
+                    try { wm.updateViewLayout(rv, rp) } catch (_: Exception) {}
+                }
             }
         }
     }
@@ -471,8 +632,19 @@ object LightspeedTelemetryHudOverlay {
             while (isActive && visorView != null) {
                 val metrics = collectMetrics(context)
                 withContext(Dispatchers.Main) {
-                    visorView?.updateMetrics(metrics)
-                    syncHandleWindowsToVisor(context)
+                    val activeView = visorView ?: return@withContext
+                    activeView.updateMetrics(metrics)
+                    val nowLandscape = isLandscape(context)
+                    val (curW, curH) = resolveDisplayBoundsPx(context)
+                    if (lastIsLandscape != nowLandscape || lastBoundsW != curW || lastBoundsH != curH) {
+                        loadPositionForCurrentOrientation(
+                            context = context,
+                            spec = activeView.currentSpec(),
+                            overrideBounds = curW to curH,
+                            overrideLandscape = nowLandscape
+                        )
+                    }
+                    syncHandleWindowsToVisor(context, overrideBounds = curW to curH)
                 }
                 delay(1000L)
             }
@@ -747,9 +919,10 @@ object LightspeedTelemetryHudOverlay {
                         isDragging = true
                     }
                     if (isDragging) {
+                        val (screenW, screenH) = resolveDisplayBoundsPx(service)
                         val spec = vView.currentSpec()
-                        val maxX = (dm.widthPixels - spec.coreWidthPx).coerceAtLeast(0)
-                        val maxY = (dm.heightPixels - spec.coreHeightPx).coerceAtLeast(0)
+                        val maxX = (screenW - spec.coreWidthPx).coerceAtLeast(0)
+                        val maxY = (screenH - spec.coreHeightPx).coerceAtLeast(0)
                         coreX = (initialCoreX + totalDx.roundToInt()).coerceIn(0, maxX)
                         coreY = (initialCoreY + totalDy.roundToInt()).coerceIn(0, maxY)
                         syncHandleWindowsToVisor(service)

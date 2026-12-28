@@ -45,6 +45,9 @@ object SonicChannelRouter {
                 .apply()
         }
         applyRouteForPackage(appCtx, packageName, route)
+        if ((route.isBlank() || route == ROUTE_DEFAULT) && !com.sbf.lightspeed.system.UnifiedSystemDeckHost.isShowing()) {
+            SonicVoiceIsolationEngine.teardownIfIdle(appCtx)
+        }
     }
 
     fun isAlwaysOnAudioFocus(context: Context, packageName: String): Boolean {
@@ -56,14 +59,19 @@ object SonicChannelRouter {
 
     fun setAlwaysOnAudioFocus(context: Context, packageName: String, enabled: Boolean) {
         val appCtx = context.applicationContext ?: context
-        appCtx.defaultPrefs().edit().putBoolean(
-            LightspeedPreferences.KEY_SONIC_ALWAYS_AUDIO_FOCUS_PREFIX + packageName,
-            enabled
-        ).apply()
+        val key = LightspeedPreferences.KEY_SONIC_ALWAYS_AUDIO_FOCUS_PREFIX + packageName
+        if (enabled) {
+            appCtx.defaultPrefs().edit().putBoolean(key, true).apply()
+        } else {
+            appCtx.defaultPrefs().edit().remove(key).apply()
+        }
 
         // Sync with unified LightspeedAppSovereigntyEngine (appop stays "allow"; never "ignore")
         LightspeedAppSovereigntyEngine.setAppStealthLocked(packageName, enabled, appCtx)
         syncMultiAudioFocus(appCtx)
+        if (!enabled && !com.sbf.lightspeed.system.UnifiedSystemDeckHost.isShowing()) {
+            SonicVoiceIsolationEngine.teardownIfIdle(appCtx)
+        }
     }
 
     /**
@@ -212,6 +220,9 @@ object SonicChannelRouter {
         try {
             SonicVoiceIsolationEngine.userService?.clearAllAppRoutes()
         } catch (_: Exception) {}
+        if (!com.sbf.lightspeed.system.UnifiedSystemDeckHost.isShowing()) {
+            SonicVoiceIsolationEngine.teardownIfIdle(appCtx)
+        }
     }
 
     fun unregisterPolicy(audioManager: android.media.AudioManager? = null) {
@@ -222,5 +233,9 @@ object SonicChannelRouter {
         try {
             SonicVoiceIsolationEngine.userService?.clearAllAppRoutes()
         } catch (_: Exception) {}
+        val resolved = context?.applicationContext ?: context ?: appContext
+        if (resolved != null && !com.sbf.lightspeed.system.UnifiedSystemDeckHost.isShowing()) {
+            SonicVoiceIsolationEngine.teardownIfIdle(resolved)
+        }
     }
 }

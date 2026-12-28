@@ -179,28 +179,49 @@ fun DeflectorFlankSection(
                                 isExpanded = isGesturesExpanded,
                                 onToggle = onGesturesToggle
                             ) {
-                                customVectors.forEach { (vectorKey, pairInfo) ->
-                                    val (vectorTitle, arrowEnum) = pairInfo
-                                    GestureMappingRow(
-                                        context,
-                                        prefs,
-                                        arrowEnum,
-                                        false,
-                                        "pref_macro_action_${macroPrefix}${zoneUpper}_${vectorKey}",
-                                        vectorTitle,
-                                        dynamicActionTokens,
-                                        tokenLabelCache
+                                GestureFingerProgressToggleRow(context = context, prefs = prefs)
+                                Spacer(modifier = Modifier.height(6.dp))
+                                DeflectorGestureGroup.entries.forEach { grp ->
+                                    val groupPrefKey = "pref_sub_def_grp_${secKey}_${grp.id}"
+                                    var grpExpanded by remember(groupPrefKey) {
+                                        mutableStateOf(prefs.getBoolean(groupPrefKey, grp.defaultExpanded))
+                                    }
+                                    val grpVectors = remember(customVectors, grp) {
+                                        customVectors.filter { (vk, _) -> groupForDeflectorVector(vk) == grp }
+                                    }
+                                    val activeInGroup = grpVectors.sumOf { (vk, _) ->
+                                        val bKey = "pref_macro_action_${macroPrefix}${zoneUpper}_${vk}"
+                                        val hKey = "pref_macro_action_${macroPrefix}${zoneUpper}_${vk}_HOLD"
+                                        (if (isDeflectorActionBound(prefs, bKey)) 1 else 0) +
+                                            (if (isDeflectorActionBound(prefs, hKey)) 1 else 0)
+                                    }
+                                    DeflectorGestureGroupHeader(
+                                        context = context,
+                                        group = grp,
+                                        activeCount = activeInGroup,
+                                        isExpanded = grpExpanded,
+                                        onToggle = {
+                                            grpExpanded = !grpExpanded
+                                            prefs.edit().putBoolean(groupPrefKey, grpExpanded).apply()
+                                        },
+                                        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
                                     )
-                                    GestureMappingRow(
-                                        context,
-                                        prefs,
-                                        arrowEnum,
-                                        true,
-                                        "pref_macro_action_${macroPrefix}${zoneUpper}_${vectorKey}_HOLD",
-                                        "$vectorTitle + Hold Modifier",
-                                        dynamicActionTokens,
-                                        tokenLabelCache
-                                    )
+                                    if (grpExpanded) {
+                                        grpVectors.forEach { (vectorKey, pairInfo) ->
+                                            val (vectorTitle, arrowEnum) = pairInfo
+                                            PairedDeflectorGestureCard(
+                                                context = context,
+                                                prefs = prefs,
+                                                cardKey = "${secKey}_${vectorKey}",
+                                                vectorTitle = vectorTitle,
+                                                arrowDirection = arrowEnum,
+                                                basePrefKey = "pref_macro_action_${macroPrefix}${zoneUpper}_${vectorKey}",
+                                                holdPrefKey = "pref_macro_action_${macroPrefix}${zoneUpper}_${vectorKey}_HOLD",
+                                                dynamicActionTokens = dynamicActionTokens,
+                                                tokenLabelCache = tokenLabelCache
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }

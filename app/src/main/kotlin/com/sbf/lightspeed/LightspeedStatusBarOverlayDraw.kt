@@ -137,9 +137,16 @@ internal fun LightspeedStatusBarOverlay.drawScrubHud(
     val navState = com.sbf.lightspeed.system.LightspeedKeyEngine.currentNavState
     val transientHud = currentTransientHudState
     val isNavActive = navState != null && navState.isActive
-    val hasActiveHud = isNavActive || transientHud != null
-    if (!hasActiveHud) {
+    val hasCardHud = isNavActive || transientHud != null
+    val hasInwardBar = inwardSwipeStage > 0
+    if (!hasCardHud && !hasInwardBar) {
         com.sbf.lightspeed.system.LightspeedHudWindowHost.hide()
+        return
+    }
+    if (!hasCardHud && hasInwardBar) {
+        com.sbf.lightspeed.system.LightspeedHudWindowHost.hide()
+        val topY = (renderCache.thicknessDp * d) + (8f * d)
+        drawContinuumPullBar(canvas, d, screenW, topY, m3Primary, 0f, isFramelessShade = false)
         return
     }
 
@@ -277,28 +284,113 @@ private fun LightspeedStatusBarOverlay.drawContinuumPullBar(
     isFramelessShade: Boolean
 ) {
     val targetDeck = scrubContinuumTargetDeck
-    if (cProgress <= 0.12f || targetDeck == null) return
-    val barW = 148f * d
-    val barH = 4f * d
+    val stage = inwardSwipeStage
+    val hasContinuum = cProgress > 0.12f && targetDeck != null
+    if (stage <= 0 && !hasContinuum) return
+
+    val stage1Frac = when {
+        stage >= 2 || hasContinuum -> 1f
+        stage == 1 -> inwardSwipeProgress.coerceIn(0f, 1f)
+        else -> 0f
+    }
+    val stage2Frac = when {
+        hasContinuum -> cProgress.coerceIn(0f, 1f)
+        stage >= 2 -> inwardSwipeProgress.coerceIn(0.18f, 1f)
+        else -> 0f
+    }
+    val inStage2 = stage >= 2 || hasContinuum
+
+    // Material 3 tonal progression:
+    // Stage 1 (Short Swipe / Close zone): lightest M3 accent tone (system_accent1_200 or soft tinted M3).
+    // Stage 2 (Scrub threshold crossed -> Continuum Deck): shifts & brightens into vivid M3 primary/bright tone.
+    val m3LightTone = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+        try {
+            context.resources.getColor(android.R.color.system_accent1_200, context.theme)
+        } catch (_: Exception) {
+            androidx.core.graphics.ColorUtils.blendARGB(m3Primary, Color.WHITE, 0.58f)
+        }
+    } else {
+        androidx.core.graphics.ColorUtils.blendARGB(m3Primary, Color.WHITE, 0.58f)
+    }
+    val m3VibrantTone = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+        try {
+            val a1 = context.resources.getColor(android.R.color.system_accent1_400, context.theme)
+            androidx.core.graphics.ColorUtils.blendARGB(a1, Color.WHITE, (0.18f + 0.25f * stage2Frac).coerceIn(0f, 0.45f))
+        } catch (_: Exception) {
+            androidx.core.graphics.ColorUtils.blendARGB(m3Primary, Color.WHITE, (0.20f + 0.25f * stage2Frac).coerceIn(0f, 0.45f))
+        }
+    } else {
+        androidx.core.graphics.ColorUtils.blendARGB(m3Primary, Color.WHITE, (0.20f + 0.25f * stage2Frac).coerceIn(0f, 0.45f))
+    }
+
+    val barW = 160f * d
+    val barH = if (inStage2) 5.5f * d else 4.5f * d
+    val gapW = 3f * d
+    val segW = (barW - gapW) * 0.5f
     val barLeft = (screenW - barW) * 0.5f
-    val barTop = topY + (108f * d)
-    tempSensorRect.set(barLeft, barTop, barLeft + barW, barTop + barH)
-    hudFillPaint.color = Color.argb(120, Color.red(m3Primary), Color.green(m3Primary), Color.blue(m3Primary))
-    canvas.drawRoundRect(tempSensorRect, barH * 0.5f, barH * 0.5f, hudFillPaint)
+    val hasCardHud = currentTransientHudState != null || com.sbf.lightspeed.system.LightspeedKeyEngine.currentNavState?.isActive == true
+    val barTop = if (hasCardHud) topY + (108f * d) else topY + (14f * d)
+    val radius = barH * 0.5f
 
-    tempSensorRect.set(barLeft, barTop, barLeft + (barW * cProgress), barTop + barH)
-    debugPaint.style = Paint.Style.FILL
-    debugPaint.color = Color.argb(235, Color.red(m3Primary), Color.green(m3Primary), Color.blue(m3Primary))
-    canvas.drawRoundRect(tempSensorRect, barH * 0.5f, barH * 0.5f, debugPaint)
+    // Track segments (Stage 1 left half + Stage 2 right half separated by clear threshold notch)
+    val trackAlpha = if (inStage2) 115 else 85
+    hudFillPaint.color = Color.argb(trackAlpha, Color.red(m3LightTone), Color.green(m3LightTone), Color.blue(m3LightTone))
+    tempSensorRect.set(barLeft, barTop, barLeft + segW, barTop + barH)
+    canvas.drawRoundRect(tempSensorRect, radius, radius, hudFillPaint)
 
+    val seg2Left = barLeft + segW + gapW
+    hudFillPaint.color = Color.argb(
+        if (inStage2) 130 else 70,
+        Color.red(m3Primary),
+        Color.green(m3Primary),
+        Color.blue(m3Primary)
+    )
+    tempSensorRect.set(seg2Left, barTop, seg2Left + segW, barTop + barH)
+    canvas.drawRoundRect(tempSensorRect, radius, radius, hudFillPaint)
+
+    // Stage 1 Fill (lightest M3 tone; shifts slightly brighter once Stage 2 locks in)
+    if (stage1Frac > 0.01f) {
+        val fill1W = (segW * stage1Frac).coerceAtLeast(barH)
+        val stage1Color = if (inStage2) {
+            androidx.core.graphics.ColorUtils.blendARGB(m3LightTone, m3VibrantTone, 0.55f)
+        } else {
+            m3LightTone
+        }
+        debugPaint.style = Paint.Style.FILL
+        debugPaint.color = Color.argb(if (inStage2) 235 else 210, Color.red(stage1Color), Color.green(stage1Color), Color.blue(stage1Color))
+        tempSensorRect.set(barLeft, barTop, barLeft + fill1W, barTop + barH)
+        canvas.drawRoundRect(tempSensorRect, radius, radius, debugPaint)
+    }
+
+    // Stage 2 Fill (vibrant brightened M3 accent signaling Scrub threshold crossed)
+    if (stage2Frac > 0.01f) {
+        val fill2W = (segW * stage2Frac).coerceAtLeast(barH)
+        debugPaint.style = Paint.Style.FILL
+        debugPaint.color = Color.argb(248, Color.red(m3VibrantTone), Color.green(m3VibrantTone), Color.blue(m3VibrantTone))
+        tempSensorRect.set(seg2Left, barTop, seg2Left + fill2W, barTop + barH)
+        canvas.drawRoundRect(tempSensorRect, radius, radius, debugPaint)
+    }
+
+    val customCaption = inwardSwipeCustomCaption
+    val caption = when {
+        !customCaption.isNullOrBlank() -> customCaption
+        hasContinuum && targetDeck != null -> "PULL :: $targetDeck DECK"
+        inStage2 -> "SCRUB ACTIVE"
+        else -> "SWIPE  ·  SCRUB"
+    }
+    val captionAlpha = if (inStage2) 235 else (150f + 75f * stage1Frac).toInt().coerceIn(120, 225)
     hudTextPaint.textSize = 9.5f * d
-    if (isFramelessShade) {
+    if (isFramelessShade || !hasCardHud) {
         hudTextPaint.style = Paint.Style.STROKE
         hudTextPaint.strokeWidth = 2.8f * d
-        hudTextPaint.color = Color.argb((230f * cProgress).toInt().coerceIn(80, 235), 0, 0, 0)
-        canvas.drawText("PULL :: $targetDeck DECK", screenW * 0.5f, barTop + (16f * d), hudTextPaint)
+        hudTextPaint.color = Color.argb(captionAlpha, 0, 0, 0)
+        canvas.drawText(caption, screenW * 0.5f, barTop + (16f * d), hudTextPaint)
         hudTextPaint.style = Paint.Style.FILL
     }
-    hudTextPaint.color = Color.argb((210f * cProgress).toInt().coerceIn(80, 235), 255, 255, 255)
-    canvas.drawText("PULL :: $targetDeck DECK", screenW * 0.5f, barTop + (16f * d), hudTextPaint)
+    hudTextPaint.color = if (inStage2) {
+        Color.argb(captionAlpha, Color.red(m3VibrantTone), Color.green(m3VibrantTone), Color.blue(m3VibrantTone))
+    } else {
+        Color.argb(captionAlpha, Color.red(m3LightTone), Color.green(m3LightTone), Color.blue(m3LightTone))
+    }
+    canvas.drawText(caption, screenW * 0.5f, barTop + (16f * d), hudTextPaint)
 }

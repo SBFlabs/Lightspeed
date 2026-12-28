@@ -70,6 +70,7 @@ object LightspeedConsciousAirlockOverlay {
     private const val TRANSIENT_DISMISS_DEBOUNCE_MS = 220L
     private const val TRANSIENT_DISMISS_RECHECK_MS = 350L
     private const val MAX_TRANSIENT_DISMISS_RECHECKS = 3
+    private const val FOREGROUND_LIVENESS_INTERVAL_MS = 800L
     private const val ABORT_CLOSE_DISPATCH_DELAY_MS = 80L
     private const val LOG_TAG = "LightspeedAirlock"
     private const val PREFS_AIRLOCK_RUNTIME = "lightspeed_airlock_runtime"
@@ -86,11 +87,38 @@ object LightspeedConsciousAirlockOverlay {
     private var lifecycleOwner: OverlayLifecycleOwner? = null
     private var pendingShowRunnable: Runnable? = null
     private var pendingDismissRunnable: Runnable? = null
+    private var livenessCheckRunnable: Runnable? = null
     private var pendingPackage: String? = null
     private var showingPackage: String? = null
 
     val isShowing: Boolean
         get() = composeView != null
+
+    fun isActiveOrPending(): Boolean =
+        composeView != null || pendingShowRunnable != null || pendingPackage != null
+
+    /**
+     * Immediately cancels or aborts an active/pending Airlock when the user triggers
+     * Close App externally (e.g. via Lightspeed edge gesture) so the countdown stops on frame 0
+     * without granting any grace period.
+     */
+    fun onExternalCloseOrAbort(context: Context? = null, targetPkg: String? = null) {
+        val pkg = targetPkg ?: showingPackage ?: pendingPackage
+        if (pkg != null) {
+            val now = SystemClock.elapsedRealtime()
+            sessionEngine.onAbort(pkg, now)
+            if (com.sbf.lightspeed.LightspeedAccessibilityService.lastAppPackage == pkg) {
+                com.sbf.lightspeed.LightspeedAccessibilityService.lastAppPackage = null
+            }
+            if (context != null) {
+                runtimePrefs(context).edit().remove("$KEY_GRACE_PREFIX$pkg").apply()
+            }
+        }
+        if (composeView != null || pendingShowRunnable != null) {
+            trace("dismiss from external close/abort (pkg=$pkg)")
+            dismiss()
+        }
+    }
 
     /**
      * Cancels a queued transient dismiss when the gated app remains the active foreground target.
@@ -113,11 +141,27 @@ object LightspeedConsciousAirlockOverlay {
     ) {
         val isGated = if (context != null && !packageName.isNullOrBlank()) {
             val prefs = context.defaultPrefs()
-            prefs.getBoolean(LightspeedPreferences.KEY_CONSCIOUS_AIRLOCK_ENABLED, false) &&
+            val pkgGated = prefs.getBoolean(LightspeedPreferences.KEY_CONSCIOUS_AIRLOCK_ENABLED, false) &&
                 (prefs.getStringSet(LightspeedPreferences.KEY_CONSCIOUS_DELAY_PACKAGES, emptySet())
                     ?.contains(packageName) == true)
+            pkgGated
         } else {
             false
+        }
+        if (isGated && context != null && !packageName.isNullOrBlank()) {
+            val prefs = context.defaultPrefs()
+            val bypassed = com.sbf.lightspeed.system.BrowserSurfaceClassifier.shouldBypassAirlock(
+                packageName = packageName,
+                className = className,
+                bypassCustomTabs = LightspeedPreferences.isAirlockCustomTabsBypassed(prefs),
+                bypassPwas = LightspeedPreferences.isAirlockPwasBypassed(prefs)
+            ) || com.sbf.lightspeed.system.ChatBubbleSurfaceClassifier.shouldBypassAirlock(
+                packageName = packageName,
+                className = className,
+                isFullScreen = isFullScreen,
+                bypassChatBubbles = LightspeedPreferences.isAirlockChatBubblesBypassed(prefs)
+            )
+            if (bypassed) return
         }
         sessionEngine.noteRealForegroundApp(
             packageName = packageName,
@@ -205,9 +249,8 @@ object LightspeedConsciousAirlockOverlay {
         return timestamps.count { it in windowStart..nowWall }.coerceAtLeast(1)
     }
 
-    private fun resolveTopPackageBypassingOverlay(service: AccessibilityService): String? {
-        val resumedPkg = LightspeedUsageStats.queryLatestResumedPackage(service, 3500L)
-        if (!resumedPkg.isNullOrBlank()) return resumedPkg
+    private fun resolveTopPackageBypassingOverlay(service: AccessibilityService, guardedPkg: String?): String? {
+        // 1. Prefer live Shizuku ActivityTaskManager inspection (instant, zero UsageStats lag)
         if (com.sbf.lightspeed.system.ElevatedTaskCloser.isShizukuActive) {
             val info = try {
                 com.sbf.lightspeed.system.TaskInspector.getTopForegroundTaskInfo(service)
@@ -218,7 +261,46 @@ object LightspeedConsciousAirlockOverlay {
                 return info.packageName ?: "__launcher__"
             }
         }
+        // 2. Check UsageEvents resume vs pause/stop ordering so a closed app's stale
+        //    ACTIVITY_RESUMED event can never trick Airlock into staying open.
+        if (!guardedPkg.isNullOrBlank()) {
+            val stillResumed = LightspeedUsageStats.isPackageActivelyResumed(service, guardedPkg, 4500L)
+            if (stillResumed == false) return "__closed__"
+            if (stillResumed == true) return guardedPkg
+        }
+        val resumedPkg = LightspeedUsageStats.queryLatestResumedPackage(service, 3500L)
+        if (!resumedPkg.isNullOrBlank()) return resumedPkg
         return null
+    }
+
+    private fun startForegroundLivenessWatchdog(service: AccessibilityService, targetPkg: String) {
+        livenessCheckRunnable?.let { mainHandler.removeCallbacks(it) }
+        val r = object : Runnable {
+            override fun run() {
+                if (composeView == null || showingPackage != targetPkg) {
+                    livenessCheckRunnable = null
+                    return
+                }
+                val inspection = com.sbf.lightspeed.system.bot.LightspeedBotScreenScanner.inspectTopAppWindow(service)
+                val topPkg = inspection.packageName
+                if (!topPkg.isNullOrBlank() && topPkg != targetPkg) {
+                    trace("liveness watchdog dismiss: guarded=$targetPkg confirmedTop=$topPkg")
+                    dismiss()
+                    return
+                }
+                if (topPkg != targetPkg && !inspection.hasUnresolvedFullscreenTopApp) {
+                    val bypassPkg = resolveTopPackageBypassingOverlay(service, targetPkg)
+                    if (!bypassPkg.isNullOrBlank() && bypassPkg != targetPkg) {
+                        trace("liveness watchdog dismiss (bypass): guarded=$targetPkg top=$bypassPkg")
+                        dismiss()
+                        return
+                    }
+                }
+                mainHandler.postDelayed(this, FOREGROUND_LIVENESS_INTERVAL_MS)
+            }
+        }
+        livenessCheckRunnable = r
+        mainHandler.postDelayed(r, FOREGROUND_LIVENESS_INTERVAL_MS)
     }
 
     /**
@@ -253,7 +335,7 @@ object LightspeedConsciousAirlockOverlay {
                 dismiss()
                 return@Runnable
             }
-            val resolvedBypassPkg = if (svc != null && guardedPkg != null) resolveTopPackageBypassingOverlay(svc) else null
+            val resolvedBypassPkg = if (svc != null && guardedPkg != null) resolveTopPackageBypassingOverlay(svc, guardedPkg) else null
             if (guardedPkg != null && resolvedBypassPkg == guardedPkg) {
                 if (attempt < MAX_TRANSIENT_DISMISS_RECHECKS) {
                     trace("transient dismiss deferred (bypass): $guardedPkg still resumed (attempt=$attempt)")
@@ -269,6 +351,9 @@ object LightspeedConsciousAirlockOverlay {
                 if (confirmedFullscreenExit && ageMs >= 700L) {
                     trace("transient dismiss executing (fullscreen exit): guarded=$guardedPkg ageMs=$ageMs source=$source")
                     dismiss()
+                } else if (confirmedFullscreenExit && attempt < MAX_TRANSIENT_DISMISS_RECHECKS) {
+                    trace("transient dismiss deferred (<700ms quick close): guarded=$guardedPkg ageMs=$ageMs attempt=$attempt source=$source")
+                    scheduleTransientDismiss(attempt + 1, confirmedFullscreenExit = true, source = source)
                 } else {
                     trace("transient dismiss skipped: unresolved null top during splash/transition (confirmed=$confirmedFullscreenExit ageMs=$ageMs source=$source)")
                 }
@@ -310,6 +395,10 @@ object LightspeedConsciousAirlockOverlay {
         }
 
         val targetApps = prefs.getStringSet(LightspeedPreferences.KEY_CONSCIOUS_DELAY_PACKAGES, emptySet()) ?: emptySet()
+        val isTargetGated = targetApps.contains(packageName) ||
+            (com.sbf.lightspeed.system.BrowserSurfaceClassifier.isStandaloneWebApkPackage(packageName) &&
+                !LightspeedPreferences.isAirlockPwasBypassed(prefs) &&
+                targetApps.any { it.contains("chrome") || it.contains("brave") || it.contains("sbrowser") || it.contains("cromite") || it.contains("vivaldi") || it.contains("edge") })
         val now = SystemClock.elapsedRealtime()
         val persisted = runtimePrefs(service).getLong("$KEY_GRACE_PREFIX$packageName", -1L)
         val evaluation = sessionEngine.evaluateAppEvent(
@@ -317,13 +406,16 @@ object LightspeedConsciousAirlockOverlay {
             className = className,
             isFullScreen = isFullScreen,
             isOverlayEvent = isOverlayEvent,
-            isGated = targetApps.contains(packageName),
+            isGated = isTargetGated,
             isInteractiveAndUnlocked = isInteractiveAndUnlocked(service),
             nowMs = now,
             persistedGraceMs = persisted,
             isInputMethod = com.sbf.lightspeed.system.LightspeedForegroundTracker.isInputMethodPackage(service, packageName),
             ownPackageName = service.packageName,
-            gracePeriodMs = LightspeedPreferences.getAirlockGracePeriodMs(prefs)
+            gracePeriodMs = LightspeedPreferences.getAirlockGracePeriodMs(prefs),
+            bypassCustomTabs = LightspeedPreferences.isAirlockCustomTabsBypassed(prefs),
+            bypassPwas = LightspeedPreferences.isAirlockPwasBypassed(prefs),
+            bypassChatBubbles = LightspeedPreferences.isAirlockChatBubblesBypassed(prefs)
         )
 
         if (evaluation.shouldClearPersistedGrace) {
@@ -378,8 +470,44 @@ object LightspeedConsciousAirlockOverlay {
         }
         lifecycleOwner = lifecycle
 
+        val performAbort = {
+            val now = SystemClock.elapsedRealtime()
+            sessionEngine.onAbort(targetPkg, now)
+            if (com.sbf.lightspeed.LightspeedAccessibilityService.lastAppPackage == targetPkg) {
+                com.sbf.lightspeed.LightspeedAccessibilityService.lastAppPackage = null
+            }
+            runtimePrefs(service).edit().remove("$KEY_GRACE_PREFIX$targetPkg").apply()
+            val abortMode = service.defaultPrefs().getString(
+                LightspeedPreferences.KEY_CONSCIOUS_AIRLOCK_ABORT_MODE,
+                LightspeedPreferences.AIRLOCK_ABORT_MODE_CLOSE_APP
+            ) ?: LightspeedPreferences.AIRLOCK_ABORT_MODE_CLOSE_APP
+            dismiss()
+            mainHandler.postDelayed({
+                if (abortMode == LightspeedPreferences.AIRLOCK_ABORT_MODE_GO_HOME) {
+                    service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+                } else {
+                    TopAppCloser.closePackageWithReturn(
+                        context = service,
+                        targetPkg = targetPkg,
+                        onFallbackHome = {
+                            service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+                        }
+                    )
+                }
+            }, ABORT_CLOSE_DISPATCH_DELAY_MS)
+        }
+
         val localOpensCount = recordAndCountLocalOpens24h(service, targetPkg, recordNow = true)
         val view = ComposeView(service).apply {
+            isFocusableInTouchMode = true
+            setOnKeyListener { _, keyCode, event ->
+                if (keyCode == android.view.KeyEvent.KEYCODE_BACK && event.action == android.view.KeyEvent.ACTION_UP) {
+                    performAbort()
+                    true
+                } else {
+                    false
+                }
+            }
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent {
                 LightspeedTheme {
@@ -399,29 +527,7 @@ object LightspeedConsciousAirlockOverlay {
                             runtimePrefs(service).edit().putLong("$KEY_GRACE_PREFIX$targetPkg", now).apply()
                             dismiss()
                         },
-                        onAbort = {
-                            val now = SystemClock.elapsedRealtime()
-                            sessionEngine.onAbort(targetPkg, now)
-                            runtimePrefs(service).edit().remove("$KEY_GRACE_PREFIX$targetPkg").apply()
-                            val abortMode = service.defaultPrefs().getString(
-                                LightspeedPreferences.KEY_CONSCIOUS_AIRLOCK_ABORT_MODE,
-                                LightspeedPreferences.AIRLOCK_ABORT_MODE_CLOSE_APP
-                            ) ?: LightspeedPreferences.AIRLOCK_ABORT_MODE_CLOSE_APP
-                            dismiss()
-                            mainHandler.postDelayed({
-                                if (abortMode == LightspeedPreferences.AIRLOCK_ABORT_MODE_GO_HOME) {
-                                    service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
-                                } else {
-                                    TopAppCloser.closePackageWithReturn(
-                                        context = service,
-                                        targetPkg = targetPkg,
-                                        onFallbackHome = {
-                                            service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
-                                        }
-                                    )
-                                }
-                            }, ABORT_CLOSE_DISPATCH_DELAY_MS)
-                        }
+                        onAbort = { performAbort() }
                     )
                 }
             }
@@ -457,6 +563,8 @@ object LightspeedConsciousAirlockOverlay {
             showingPackage = targetPkg
             pendingPackage = null
             sessionEngine.onOverlayShown(targetPkg, SystemClock.elapsedRealtime())
+            startForegroundLivenessWatchdog(service, targetPkg)
+            view.requestFocus()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 view.post {
                     try {
@@ -480,6 +588,8 @@ object LightspeedConsciousAirlockOverlay {
         pendingShowRunnable = null
         pendingDismissRunnable?.let { mainHandler.removeCallbacks(it) }
         pendingDismissRunnable = null
+        livenessCheckRunnable?.let { mainHandler.removeCallbacks(it) }
+        livenessCheckRunnable = null
         pendingPackage = null
         val removeNow = {
             val v = composeView

@@ -17,44 +17,34 @@ internal object TopAppCloser {
         Log.i(TAG, "closeTopApp() invoked")
         ElevatedTaskCloser.exemptHiddenApis()
 
-        val service = LightspeedAccessibilityService.instance
-        val activeWindowPkg = try { service?.rootInActiveWindow?.packageName?.toString() } catch (_: Exception) { null }
-        if (!activeWindowPkg.isNullOrBlank() && TaskInspector.isLauncherOrSystem(context, activeWindowPkg)) {
-            Log.i(TAG, "Current active window is launcher/system ($activeWindowPkg), nothing to close")
-            Handler(Looper.getMainLooper()).post {
-                Toast.makeText(context, "Nothing to close here", Toast.LENGTH_SHORT).show()
-            }
-            return
-        }
-
+        // Resolve the topmost visible closeable task first (prioritizing visible floating/freeform
+        // windows over both fullscreen apps and the Home screen — do NOT short-circuit on
+        // rootInActiveWindow being launcher/system when a floating window is open on top).
         val fgInfo = ElevatedTaskCloser.getTopForegroundTaskInfo(context)
-        val frontPkg = fgInfo.packageName ?: LightspeedAccessibilityService.lastAppPackage
+        val frontPkg = fgInfo.packageName
 
-        if (!frontPkg.isNullOrBlank() && TaskInspector.isLauncherOrSystem(context, frontPkg)) {
-            Log.i(TAG, "Foreground is launcher/system ($frontPkg), nothing to close")
+        if (frontPkg.isNullOrBlank() || TaskInspector.isLauncherOrSystem(context, frontPkg)) {
+            Log.i(TAG, "No closeable foreground or floating app (frontPkg=$frontPkg), nothing to close")
             Handler(Looper.getMainLooper()).post {
                 Toast.makeText(context, "Nothing to close here", Toast.LENGTH_SHORT).show()
             }
             return
         }
 
-        val assignedMethods = if (!frontPkg.isNullOrBlank()) {
-            ActionMethods.getAssignedMethodsForApp(context, "system:close_app", frontPkg)
-        } else {
-            emptySet()
-        }
+        val assignedMethods = ActionMethods.getAssignedMethodsForApp(context, "system:close_app", frontPkg)
 
         val methods = if (assignedMethods.isNotEmpty()) assignedMethods else ActionMethods.getSelected(context, "system:close_app")
         val auto = ActionMethods.AUTO in methods
         val a11yOnly = ShizukuGate.isAccessibilityOnly()
         val useShizuku = !a11yOnly && ElevatedTaskCloser.isShizukuActive && (auto || ActionMethods.SHIZUKU in methods)
         val useRecents = auto || ActionMethods.RECENTS_DISMISS in methods
-        Log.w(TAG, "close methods=$methods useShizuku=$useShizuku useRecents=$useRecents")
+        Log.w(TAG, "close target=$frontPkg taskId=${fgInfo.taskId} floating=${fgInfo.isFloating} methods=$methods useShizuku=$useShizuku useRecents=$useRecents")
 
         if (useShizuku) {
             val closedPkgHolder = arrayOfNulls<String>(1)
-            if (closeViaShizuku(context, closedPkgHolder)) {
+            if (closeViaShizuku(context, preResolved = fgInfo, outPkg = closedPkgHolder)) {
                 Log.i(TAG, "Task dismissed and evicted from Recents via Shizuku: ${closedPkgHolder[0]}")
+                com.sbf.lightspeed.system.display.LightspeedTelemetryHudOverlay.onAppClosed(context, closedPkgHolder[0])
                 com.sbf.lightspeed.system.display.LightspeedDisplayWellnessResetEngine.onAppClosedFromRecents(context, closedPkgHolder[0])
                 com.sbf.lightspeed.LightspeedAccessibilityService.instance?.scheduleGeometryResync()
                 return
@@ -64,8 +54,13 @@ internal object TopAppCloser {
         if (useRecents) {
             val service = com.sbf.lightspeed.LightspeedAccessibilityService.instance
             if (service != null) {
-                com.sbf.lightspeed.system.display.LightspeedDisplayWellnessResetEngine.onAppClosedFromRecents(context)
-                RecentsFallbackCloser.closeViaRecentsFallback(context, service)
+                com.sbf.lightspeed.system.display.LightspeedTelemetryHudOverlay.onAppClosed(context, frontPkg)
+                com.sbf.lightspeed.system.display.LightspeedDisplayWellnessResetEngine.onAppClosedFromRecents(context, frontPkg)
+                RecentsFallbackCloser.closeViaRecentsFallback(
+                    context = context,
+                    service = service,
+                    targetPkgOverride = frontPkg
+                )
             } else {
                 Handler(Looper.getMainLooper()).post {
                     val msg = if (ShizukuGate.isAccessibilityOnly()) "This needs Shizuku. Turn off \"Accessibility Service only\" in System Override." else if (!Shizuku.pingBinder()) "Shizuku isn't running. Start it, then try again." else "Authorize Lightspeed in your Shizuku app or fork"
@@ -101,6 +96,7 @@ internal object TopAppCloser {
             ElevatedTaskCloser.executor.execute {
                 val evicted = closeSpecificPackageViaShizuku(context, targetPkg)
                 if (evicted) {
+                    com.sbf.lightspeed.system.display.LightspeedTelemetryHudOverlay.onAppClosed(context, targetPkg)
                     com.sbf.lightspeed.system.display.LightspeedDisplayWellnessResetEngine.onAppClosedFromRecents(context, targetPkg)
                     com.sbf.lightspeed.LightspeedAccessibilityService.instance?.scheduleGeometryResync()
                 } else {
@@ -108,6 +104,7 @@ internal object TopAppCloser {
                     Handler(Looper.getMainLooper()).post {
                         val svc = com.sbf.lightspeed.LightspeedAccessibilityService.instance
                         if (svc != null) {
+                            com.sbf.lightspeed.system.display.LightspeedTelemetryHudOverlay.onAppClosed(context, targetPkg)
                             com.sbf.lightspeed.system.display.LightspeedDisplayWellnessResetEngine.onAppClosedFromRecents(context, targetPkg)
                             RecentsFallbackCloser.closeViaRecentsFallback(
                                 context = context,
@@ -319,87 +316,20 @@ internal object TopAppCloser {
         }
     }
 
-    private fun closeViaShizuku(context: Context, outPkg: Array<String?>? = null): Boolean {
+    private fun closeViaShizuku(
+        context: Context,
+        preResolved: TaskInspector.ForegroundTaskInfo? = null,
+        outPkg: Array<String?>? = null
+    ): Boolean {
         return try {
             val myPkg = context.packageName
-
-            var targetTaskId: Int? = null
-            var targetPkg: String? = null
-            var atm: Any? = null
-
-            // 1. Ultra-fast target resolution via direct IActivityTaskManager Binder (<2ms)
-            try {
-                atm = ElevatedTaskCloser.getActivityTaskManager()
-
-                if (atm != null) {
-                    val getRecentTasksMethod = atm.javaClass.methods.firstOrNull { it.name == "getRecentTasks" }
-                    if (getRecentTasksMethod != null) {
-                        val paramsCount = getRecentTasksMethod.parameterTypes.size
-                        val rawResult = when (paramsCount) {
-                            2 -> getRecentTasksMethod.invoke(atm, 5, 0x0002 /* RECENT_IGNORE_UNAVAILABLE */)
-                            3 -> getRecentTasksMethod.invoke(atm, 5, 0x0002, 0)
-                            else -> null
-                        }
-                        if (rawResult != null) {
-                            val getListMethod = rawResult.javaClass.getMethod("getList")
-                            val recentTasksList = getListMethod.invoke(rawResult) as? List<*>
-                            if (!recentTasksList.isNullOrEmpty()) {
-                                val topItem = recentTasksList[0]
-                                if (TaskInspector.isLauncherTask(context, topItem)) {
-                                    Log.i(TAG, "Top recent task is launcher/system, user is on home screen")
-                                    Handler(Looper.getMainLooper()).post {
-                                        Toast.makeText(context, "Nothing to close here", Toast.LENGTH_SHORT).show()
-                                    }
-                                    return true
-                                }
-                                val tId = topItem?.javaClass?.getField("taskId")?.getInt(topItem)
-                                val baseIntentField = try { topItem?.javaClass?.getField("baseIntent") } catch (_: Exception) { null }
-                                val intent = baseIntentField?.get(topItem) as? Intent
-                                val topActivityField = try { topItem?.javaClass?.getField("topActivity") } catch (_: Exception) { null }
-                                val topActivity = topActivityField?.get(topItem) as? ComponentName
-                                val realActivityField = try { topItem?.javaClass?.getField("realActivity") } catch (_: Exception) { null }
-                                val realActivity = realActivityField?.get(topItem) as? ComponentName
-                                val resolvedComp = realActivity ?: topActivity ?: intent?.component
-                                val pkg = resolvedComp?.packageName ?: intent?.`package`
-
-                                if (pkg != null && !TaskInspector.isLauncherOrSystem(context, pkg) && pkg != myPkg && tId != null && tId > 0) {
-                                    targetTaskId = tId
-                                    targetPkg = pkg
-                                }
-                            }
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                Log.d(TAG, "Fast binder task lookup failed", e)
-            }
-
-            // Fallback 1: Lightweight atomic topResumedActivity dump (~30ms)
-            if (targetTaskId == null && targetPkg == null) {
-                val actProcess = ElevatedTaskCloser.execShizuku("dumpsys activity activities 2>&1 | grep -E -m 1 'topResumedActivity|mResumedActivity' || dumpsys window 2>&1 | grep -m 1 'mFocusedApp=ActivityRecord'")
-                actProcess?.let { p ->
-                    val text = p.readTextOrKill().orEmpty()
-                    for (line in text.lineSequence()) {
-                        val parsed = TaskInspector.parseResumedActivityRecord(line)
-                        if (parsed != null) {
-                            val (pkg, _, tId) = parsed
-                            if (TaskInspector.isLauncherOrSystem(context, pkg) || pkg == myPkg) {
-                                Log.i(TAG, "topResumedActivity is launcher/system ($pkg), nothing to close")
-                                Handler(Looper.getMainLooper()).post {
-                                    Toast.makeText(context, "Nothing to close here", Toast.LENGTH_SHORT).show()
-                                }
-                                return true
-                            }
-                            targetTaskId = tId
-                            targetPkg = pkg
-                            break
-                        }
-                    }
-                }
-            }
+            val resolved = preResolved ?: TaskInspector.getTopForegroundTaskInfo(context)
+            val targetPkg = resolved.packageName
+            var targetTaskId = resolved.taskId
+            val atm = ElevatedTaskCloser.getActivityTaskManager()
 
             if (targetTaskId == null && targetPkg == null) {
-                Log.i(TAG, "No foreground non-system app found to evict")
+                Log.i(TAG, "No foreground or floating non-system app found to evict")
                 Handler(Looper.getMainLooper()).post {
                     Toast.makeText(context, "Nothing to close here", Toast.LENGTH_SHORT).show()
                 }
@@ -415,7 +345,14 @@ internal object TopAppCloser {
                 return true
             }
 
-            Log.i(TAG, "Targeting focused app: $targetPkg (TaskId: $targetTaskId)")
+            // If a floating window was identified via Accessibility windows without a binder taskId,
+            // resolve its taskId before calling removeTask so we evict the exact floating task.
+            if (targetTaskId == null || targetTaskId <= 0) {
+                targetTaskId = TaskInspector.findTaskIdForPackage(context, targetPkg, atm)
+                    ?: findTaskIdsViaDumpsys(targetPkg).firstOrNull()
+            }
+
+            Log.i(TAG, "Targeting focused/floating app: $targetPkg (TaskId: $targetTaskId, floating=${resolved.isFloating})")
             val success = evictTaskViaShizuku(targetPkg, targetTaskId, atm)
             if (success && outPkg != null && outPkg.isNotEmpty()) {
                 outPkg[0] = targetPkg

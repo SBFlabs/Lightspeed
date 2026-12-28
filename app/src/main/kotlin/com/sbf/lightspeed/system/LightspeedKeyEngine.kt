@@ -93,6 +93,10 @@ object LightspeedKeyEngine {
         // MODE C: POWER BUTTON ENGINE (Delegated)
         if (keyCode == KeyEvent.KEYCODE_POWER) {
             val now = android.os.SystemClock.uptimeMillis()
+            val pm = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+            if (event.action == KeyEvent.ACTION_DOWN && pm?.isInteractive != false) {
+                com.sbf.lightspeed.RefuelingPowerLogic.noteManualScreenOff(now)
+            }
             return LightspeedPowerKeyEngine.handlePowerKeyEvent(context, event, now)
         }
 

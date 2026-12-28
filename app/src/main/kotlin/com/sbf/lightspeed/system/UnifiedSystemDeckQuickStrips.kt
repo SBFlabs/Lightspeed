@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.BrightnessLow
 import androidx.compose.material.icons.filled.DoNotDisturbOn
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.GridOn
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NightlightRound
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -90,49 +91,72 @@ internal fun VistaQuickOpticsStrip(
         }
     }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        val stateOff = lsString(R.string.sdeck_state_off)
-        SystemQuickTogglePill(
-            label = lsString(R.string.vdeck_pill_extra_dim),
-            status = if (extraDimOn) "$extraDimLevel%" else stateOff,
-            icon = Icons.Default.BrightnessLow,
-            isActive = extraDimOn,
-            snapshot = snapshot,
-            modifier = Modifier.weight(1f)
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            val next = !extraDimOn
-            extraDimOn = next
-            LightspeedHapticEngine.tick(service)
-            LightspeedEyeCareEngine.applyExtraDim(service, next, extraDimLevel)
+            val stateOff = lsString(R.string.sdeck_state_off)
+            SystemQuickTogglePill(
+                label = lsString(R.string.vdeck_pill_extra_dim),
+                status = if (extraDimOn) "$extraDimLevel%" else stateOff,
+                icon = Icons.Default.BrightnessLow,
+                isActive = extraDimOn,
+                snapshot = snapshot,
+                modifier = Modifier.weight(1f)
+            ) {
+                val next = !extraDimOn
+                extraDimOn = next
+                LightspeedHapticEngine.tick(service)
+                LightspeedEyeCareEngine.applyExtraDim(service, next, extraDimLevel)
+            }
+            SystemQuickTogglePill(
+                label = lsString(R.string.vdeck_pill_smart_pixels),
+                status = if (smartPixelsOn) "$smartPixelsPct%" else stateOff,
+                icon = Icons.Default.GridOn,
+                isActive = smartPixelsOn,
+                snapshot = snapshot,
+                modifier = Modifier.weight(1f)
+            ) {
+                val next = !smartPixelsOn
+                smartPixelsOn = next
+                LightspeedHapticEngine.tick(service)
+                LightspeedSmartPixelsOverlay.setEnabled(service, next, smartPixelsPct)
+            }
+            SystemQuickTogglePill(
+                label = lsString(R.string.vdeck_pill_eye_care),
+                status = if (eyeCareOn) "${eyeCareTemp}K" else stateOff,
+                icon = Icons.Default.NightlightRound,
+                isActive = eyeCareOn,
+                snapshot = snapshot,
+                modifier = Modifier.weight(1f)
+            ) {
+                val next = !eyeCareOn
+                eyeCareOn = next
+                LightspeedHapticEngine.tick(service)
+                LightspeedEyeCareEngine.applyEyeCare(service, next, eyeCareTemp, updateTemperature = false)
+            }
         }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        val oledDimPref = prefs.getBoolean(LightspeedPreferences.KEY_TOUCH_LOCK_OLED_DIM, true)
+        val blackoutPref = prefs.getBoolean(LightspeedPreferences.KEY_TOUCH_LOCK_COMPLETE_BLACKOUT, false)
         SystemQuickTogglePill(
-            label = lsString(R.string.vdeck_pill_smart_pixels),
-            status = if (smartPixelsOn) "$smartPixelsPct%" else stateOff,
-            icon = Icons.Default.GridOn,
-            isActive = smartPixelsOn,
+            label = lsString(R.string.vdeck_pill_touch_lock),
+            status = when {
+                blackoutPref -> lsString(R.string.touch_lock_blackout_label)
+                oledDimPref -> lsString(R.string.touch_lock_oled_dim_on)
+                else -> lsString(R.string.touch_lock_oled_dim_off)
+            },
+            icon = Icons.Default.Lock,
+            isActive = false,
             snapshot = snapshot,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.fillMaxWidth()
         ) {
-            val next = !smartPixelsOn
-            smartPixelsOn = next
-            LightspeedHapticEngine.tick(service)
-            LightspeedSmartPixelsOverlay.setEnabled(service, next, smartPixelsPct)
-        }
-        SystemQuickTogglePill(
-            label = lsString(R.string.vdeck_pill_eye_care),
-            status = if (eyeCareOn) "${eyeCareTemp}K" else stateOff,
-            icon = Icons.Default.NightlightRound,
-            isActive = eyeCareOn,
-            snapshot = snapshot,
-            modifier = Modifier.weight(1f)
-        ) {
-            val next = !eyeCareOn
-            eyeCareOn = next
-            LightspeedHapticEngine.tick(service)
-            LightspeedEyeCareEngine.applyEyeCare(service, next, eyeCareTemp, updateTemperature = false)
+            LightspeedHapticEngine.deflectorClick(service)
+            VistaDeckManager.dismiss(service)
+            com.sbf.lightspeed.system.display.LightspeedTouchLockOverlay.show(service)
         }
     }
 }

@@ -45,15 +45,8 @@ object LightspeedHudRenderer {
     private val backdropBitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val canopyCardRect = RectF()
 
-    fun isFramelessShadeStyle(style: String?): Boolean = when (style) {
-        "signature_sonic_shade",
-        "signature_solar_shade",
-        "signature_chrono_shade",
-        "signature_thruster_shade",
-        "signature_media_shade",
-        "signature_gravity_shade" -> true
-        else -> false
-    }
+    fun isFramelessShadeStyle(style: String?): Boolean =
+        LightspeedPreferences.isFramelessShadeStyle(style)
 
     @Volatile
     private var overlayScreenX: Int = 0
@@ -317,7 +310,19 @@ object LightspeedHudRenderer {
         valueTextPaint.textAlign = Paint.Align.CENTER
         subTextPaint.textAlign = Paint.Align.CENTER
 
-        when (style) {
+        val effectiveStyle = if (style == "signature_auto") {
+            val lower = title.lowercase()
+            when {
+                lower.contains("volume") || lower.contains("sonic") || lower.contains("audio") -> "signature_sonic_shade"
+                lower.contains("bright") || lower.contains("lux") || lower.contains("dim") || lower.contains("tint") -> "signature_solar_shade"
+                lower.contains("timeout") || lower.contains("sleep") || lower.contains("chrono") -> "signature_chrono_shade"
+                lower.contains("gravity") || lower.contains("rotat") || lower.contains("orient") -> "signature_gravity_shade"
+                lower.contains("media") || lower.contains("track") -> "signature_media_shade"
+                else -> "signature_thruster_shade"
+            }
+        } else style
+
+        when (effectiveStyle) {
             "modern_symbol_pill" -> LightspeedHudModernRenderer.drawModernSymbolPill(
                 canvas, title, value, stepIndex, totalSteps, centerX, topY, primaryColor, density, useCentralTheme, colorMode
             )
@@ -332,7 +337,7 @@ object LightspeedHudRenderer {
             "signature_chrono_dial",
             "signature_kinetic_thruster",
             "signature_gravity_gyro" -> LightspeedHudSignatureRenderer.drawActionSignatureHud(
-                canvas, style, title, value, stepIndex, totalSteps, centerX, topY, primaryColor, density, useCentralTheme, colorMode
+                canvas, effectiveStyle, title, value, stepIndex, totalSteps, centerX, topY, primaryColor, density, useCentralTheme, colorMode
             )
             "signature_sonic_shade",
             "signature_solar_shade",
@@ -340,7 +345,7 @@ object LightspeedHudRenderer {
             "signature_thruster_shade",
             "signature_media_shade",
             "signature_gravity_shade" -> LightspeedHudShadeRenderer.drawActionShadeSignatureHud(
-                canvas, style, title, value, stepIndex, totalSteps, centerX, topY, primaryColor, density, useCentralTheme, colorMode
+                canvas, effectiveStyle, title, value, stepIndex, totalSteps, centerX, topY, primaryColor, density, useCentralTheme, colorMode
             )
             "cockpit_reticle" -> LightspeedHudReticleRenderer.drawCockpitReticle(
                 canvas, title, value, stepIndex, totalSteps, centerX, centerY, primaryColor, density, useCentralTheme, colorMode

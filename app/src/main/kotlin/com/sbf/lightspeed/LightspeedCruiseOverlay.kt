@@ -72,6 +72,7 @@ class LightspeedCruiseOverlay @JvmOverloads constructor(
     internal var currentBoundWidgetId2: Int = -1
     internal val cruiseAppWidgetHostViews = mutableMapOf<Int, android.appwidget.AppWidgetHostView>()
     internal val cruiseAppWidgetHostContainers = mutableMapOf<Int, ScrollableAppWidgetContainer>()
+    internal val widgetHostSyncState = CruiseWidgetHostSyncState()
     internal var widgetSettlePending: Boolean = false
     internal var lastWidgetCategorySwitchMs: Long = 0L
     internal val widgetSettleRunnable = Runnable {
@@ -174,6 +175,7 @@ class LightspeedCruiseOverlay @JvmOverloads constructor(
     internal var vitalsModalRect: android.graphics.RectF = android.graphics.RectF()
     internal var vitalsCloseRect: android.graphics.RectF = android.graphics.RectF()
     internal var vitalsTempUnitToggleRect: android.graphics.RectF = android.graphics.RectF()
+    internal var vitalsInlineTriadRect: android.graphics.RectF = android.graphics.RectF()
     internal var vitalsFastRailRect: android.graphics.RectF = android.graphics.RectF()
     internal val vitalsSpanPillRects = mutableMapOf<String, android.graphics.RectF>()
     internal val vitalsForceStopRects = mutableMapOf<String, android.graphics.RectF>()
@@ -223,6 +225,18 @@ class LightspeedCruiseOverlay @JvmOverloads constructor(
             invalidate()
         }
     }
+    internal val vitalsModalTelemetryRunnable: Runnable = object : Runnable {
+        override fun run() {
+            if (!isVitalsModalOpen) return
+            LightspeedCruiseHudPods.refreshTelemetryAsync(
+                context = context,
+                force = true,
+                activeModes = setOf(LightspeedCruiseHudPods.MODE_LS_BATTERY_SYSTEM),
+                includeUsage = false
+            )
+            uiHandler.postDelayed(this, 5_000L)
+        }
+    }
     internal var alertsHistoryWindowKey: String = "24H"
     internal var alertsHistorySelectedPkg: String? = null
     internal var alertsHistoryScrollOffset: Float = 0f
@@ -262,7 +276,6 @@ class LightspeedCruiseOverlay @JvmOverloads constructor(
 
     init {
         setWillNotDraw(false)
-        initAppWidgetHost()
     }
 
     internal val totalGearSetsCount: Int
@@ -440,6 +453,7 @@ class LightspeedCruiseOverlay @JvmOverloads constructor(
             currentLayer = CruiseLayer.CATEGORY
             categoryScrubbingEngaged = true
             entranceStartTime = android.os.SystemClock.uptimeMillis()
+            service?.updateWindowLayout(true)
             invalidate()
         }
     }
@@ -498,7 +512,7 @@ class LightspeedCruiseOverlay @JvmOverloads constructor(
     internal var pinnedMenuY = 0f
     internal var pinnedMenuCategoryMode = false
     internal var isEditModeOpen = false
-    internal var editModeTab = EditModeTab.PAGE
+    internal var editModeTab = EditModeTab.LIST
     internal var editModeCategories = mutableListOf<LightspeedDataBridge.CategoryNode>()
     internal var stickyPinLongPressRunnable: Runnable? = null
     internal var stickyPinLongPressFired = false
@@ -666,7 +680,6 @@ class LightspeedCruiseOverlay @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        ensureAppWidgetHostListening()
         instance = this
         cachedPrefs = prefs()
         cachedPrefs!!.registerOnSharedPreferenceChangeListener(prefChangeListener)
@@ -675,6 +688,11 @@ class LightspeedCruiseOverlay @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
+        isCurrentlyTouched = false
+        macroTrackingActive = false
+        LightspeedStatusBarOverlay.clearInwardSwipeProgress()
+        uiHandler.removeCallbacks(vitalsModalTelemetryRunnable)
+        LightspeedCruiseHudPods.onSnapshotUpdated = null
         uiHandler.removeCallbacksAndMessages(null)
         snapAnimator?.cancel()
         snapAnimator = null
@@ -702,9 +720,34 @@ class LightspeedCruiseOverlay @JvmOverloads constructor(
         super.onDetachedFromWindow()
     }
 
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (!hasWindowFocus && macroTrackingActive) {
+            isCurrentlyTouched = false
+            macroTrackingActive = false
+            uiHandler.removeCallbacks(holdTimerRunnable)
+            LightspeedStatusBarOverlay.clearInwardSwipeProgress()
+            if (currentDetectedGesture == MacroGesture.SCRUBBING) {
+                LightspeedStatusBarOverlay.dismissActionHud(0L)
+            }
+            currentDetectedGesture = MacroGesture.NONE
+        }
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (visibility != View.VISIBLE && (macroTrackingActive || isCurrentlyTouched)) {
+            isCurrentlyTouched = false
+            macroTrackingActive = false
+            uiHandler.removeCallbacks(holdTimerRunnable)
+            LightspeedStatusBarOverlay.clearInwardSwipeProgress()
+        }
+    }
+
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration?) {
         super.onConfigurationChanged(newConfig)
         post {
+            if (!isAttachedToWindow && parent == null) return@post
             updateMetricsDimensions()
             invalidate()
         }
@@ -717,7 +760,7 @@ class LightspeedCruiseOverlay @JvmOverloads constructor(
     private var hudInterceptDownY = 0f
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
-        if (isHudEditMode || isHudTuneModalOpen || isHudAddWidgetMenuOpen || isCategoryIconPickerOpen || isEditModeOpen || isAlertsHistoryModalOpen || isFirewallModalOpen || isVitalsModalOpen || isPrivacyScoreInfoBubbleOpen || allTipsOverlaySurface != null) {
+        if (isHudEditMode || isHudTuneModalOpen || isHudAddWidgetMenuOpen || isHudStyleModalOpen || isCategoryIconPickerOpen || isEditModeOpen || isAlertsHistoryModalOpen || isFirewallModalOpen || isVitalsModalOpen || isPrivacyScoreInfoBubbleOpen || allTipsOverlaySurface != null) {
             return true
         }
         val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
@@ -750,7 +793,7 @@ class LightspeedCruiseOverlay @JvmOverloads constructor(
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         val pinned = isStickyPinned || (!isCruising && currentLayer == CruiseLayer.STICKY_PIN)
-        val blocked = isHudEditMode || isHudTuneModalOpen || isHudAddWidgetMenuOpen ||
+        val blocked = isHudEditMode || isHudTuneModalOpen || isHudAddWidgetMenuOpen || isHudStyleModalOpen ||
             isCategoryIconPickerOpen || isEditModeOpen || isCountdownModalOpen ||
             isAlertsHistoryModalOpen || isFirewallModalOpen || isVitalsModalOpen ||
             isPrivacyScoreInfoBubbleOpen || isScreenTimeInfoBubbleOpen || isBatterySpanInfoBubbleOpen || isPinnedAppMenuOpen() ||

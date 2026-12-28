@@ -23,13 +23,29 @@ object SonicVoiceIsolationEngine {
 
     const val KEY_SONIC_PRESET = "pref_sonic_isolation_preset"
     const val KEY_SONIC_CUSTOM_PROFILES = "pref_sonic_isolation_custom_profiles"
-    const val PRESET_MAX = "max"
-    const val PRESET_CUSTOM = "custom"
+    const val FREE_CUSTOM_PROFILE_CAP = 1
 
-    // Legacy presets kept for backwards-compatibility resolution
     const val PRESET_CINEMA = "cinema"
     const val PRESET_PODCAST = "podcast"
     const val PRESET_GAMING = "gaming"
+    const val PRESET_MAX = "max"
+    const val PRESET_CUSTOM = "custom"
+
+    val BUILTIN_PRESET_IDS = setOf(
+        PRESET_CINEMA,
+        PRESET_PODCAST,
+        PRESET_GAMING,
+        PRESET_MAX,
+        PRESET_CUSTOM
+    )
+
+    internal fun resolveBuiltinPresetLevels(preset: String): Pair<Float, Float>? = when (preset) {
+        PRESET_CINEMA -> 0.60f to 0.85f
+        PRESET_PODCAST -> 0.75f to 0.92f
+        PRESET_GAMING -> 0.50f to 0.55f
+        PRESET_MAX -> 1.00f to 1.00f
+        else -> null
+    }
 
     @Volatile var isEnabled: Boolean = false
         private set
@@ -206,9 +222,27 @@ object SonicVoiceIsolationEngine {
         }
     }
 
-    fun saveCustomProfile(context: Context, name: String, boost: Float, muffle: Float) {
+    fun canSaveCustomProfile(
+        existingCount: Int,
+        isExistingName: Boolean,
+        isInfinityUnlocked: Boolean
+    ): Boolean = isInfinityUnlocked || isExistingName || existingCount < FREE_CUSTOM_PROFILE_CAP
+
+    fun canSaveCustomProfile(context: Context, name: String): Boolean {
+        val clean = name.trim()
+        if (clean.isBlank() || BUILTIN_PRESET_IDS.any { it.equals(clean, ignoreCase = true) }) return false
+        val current = getCustomProfiles(context)
+        val exists = current.keys.any { it.equals(clean, ignoreCase = true) }
+        val unlocked = com.sbf.lightspeed.system.LightspeedInfinityManager.isUnlocked(context)
+        return canSaveCustomProfile(current.size, exists, unlocked)
+    }
+
+    fun saveCustomProfile(context: Context, name: String, boost: Float, muffle: Float): Boolean {
+        val clean = name.trim()
+        if (!canSaveCustomProfile(context, clean)) return false
         val current = getCustomProfiles(context).toMutableMap()
-        current[name] = boost to muffle
+        val matchingKey = current.keys.firstOrNull { it.equals(clean, ignoreCase = true) } ?: clean
+        current[matchingKey] = boost to muffle
         val json = org.json.JSONObject()
         for ((k, v) in current) {
             val obj = org.json.JSONObject()
@@ -217,6 +251,7 @@ object SonicVoiceIsolationEngine {
             json.put(k, obj)
         }
         context.defaultPrefs().edit().putString(KEY_SONIC_CUSTOM_PROFILES, json.toString()).apply()
+        return true
     }
 
     fun deleteCustomProfile(context: Context, name: String) {
@@ -237,8 +272,7 @@ object SonicVoiceIsolationEngine {
 
     fun applyPreset(context: Context, preset: String) {
         activePreset = preset
-        val (boost, muffle) = when (preset) {
-            PRESET_MAX -> 1.00f to 1.00f
+        val (boost, muffle) = resolveBuiltinPresetLevels(preset) ?: when (preset) {
             PRESET_CUSTOM -> vocalBoostLevel to backgroundMuffleLevel
             else -> {
                 val customMap = getCustomProfiles(context)
@@ -331,6 +365,13 @@ object SonicVoiceIsolationEngine {
             userService?.setBackgroundMuffleLevel(backgroundMuffleLevel)
         } catch (e: Exception) {
             logSwallowed("SonicVoiceIsolationEngine", "setBackgroundMuffle", e)
+        }
+    }
+
+    fun teardownIfIdle(context: Context) {
+        val appCtx = context.applicationContext ?: context
+        if (!isEnabled && !needsPrivilegedServiceInBackground(appCtx)) {
+            teardown(appCtx)
         }
     }
 

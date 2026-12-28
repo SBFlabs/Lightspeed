@@ -254,7 +254,15 @@ fun HudExperimentalLabsSection(
                 onRefreshNeeded = onRefreshNeeded
             )
 
-            // 4. Core Cooling Schedule
+            // 4. GMD-Style 3-Finger Multi-Touch Gestures [Experimental]
+            ThreeFingerGestureLabSubSection(
+                context = context,
+                prefs = prefs,
+                cautionAmber = cautionAmber,
+                onRefreshNeeded = onRefreshNeeded
+            )
+
+            // 5. Core Cooling Schedule
             var isCoreCoolingExpanded by rememberSaveable { mutableStateOf(prefs.getBoolean(LightspeedPreferences.KEY_SUB_CORE_COOLING_LABS, false)) }
             CollapsibleSubSection(
                 title = lsString(R.string.sec_core_cooling_schedule),

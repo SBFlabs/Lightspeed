@@ -58,7 +58,11 @@ data class ActionItem(
     val completedDates: List<String> = emptyList(),
     val reminderAtMs: Long? = null,
     val updatedAt: Long = System.currentTimeMillis(),
-    val pinned: Boolean = false
+    val pinned: Boolean = false,
+    val notifIcon: String? = null,
+    val notifAccent: String? = null,
+    val notifBehavior: String? = null,
+    val notifCustomText: String? = null
 ) {
     fun effectiveRecurrence(): ActionRecurrenceMode =
         if (repeatDaily && recurrence == ActionRecurrenceMode.ONE_TIME) ActionRecurrenceMode.DAILY else recurrence
@@ -100,7 +104,11 @@ fun upsertActionItem(
     month: Int?,
     dayOfMonth: Int?,
     reminderMs: Long?,
-    nowMs: Long = System.currentTimeMillis()
+    nowMs: Long = System.currentTimeMillis(),
+    notifIcon: String? = null,
+    notifAccent: String? = null,
+    notifBehavior: String? = null,
+    notifCustomText: String? = null
 ): Pair<ActionItem, List<ActionItem>> {
     val existing = existingId?.let { id -> items.firstOrNull { it.id == id } }
     val id = existing?.id ?: "t_$nowMs"
@@ -118,7 +126,11 @@ fun upsertActionItem(
         completedDates = if (isDaily) (existing?.completedDates ?: emptyList()) else emptyList(),
         reminderAtMs = reminderMs,
         updatedAt = nowMs,
-        pinned = existing?.pinned ?: false
+        pinned = existing?.pinned ?: false,
+        notifIcon = notifIcon ?: existing?.notifIcon,
+        notifAccent = notifAccent ?: existing?.notifAccent,
+        notifBehavior = notifBehavior ?: existing?.notifBehavior,
+        notifCustomText = notifCustomText?.trim()?.takeIf { it.isNotBlank() } ?: if (notifCustomText != null) null else existing?.notifCustomText
     )
     val nextList = if (existing != null) {
         items.map { if (it.id == id) updated else it }
@@ -171,7 +183,11 @@ object ActionItemStore {
                 completedDates = dates,
                 reminderAtMs = if (o.has("reminderAtMs") && !o.isNull("reminderAtMs")) o.getLong("reminderAtMs") else null,
                 updatedAt = o.optLong("updatedAt", 0L),
-                pinned = o.optBoolean("pinned", false)
+                pinned = o.optBoolean("pinned", false),
+                notifIcon = o.optString("notifIcon", "").takeIf { it.isNotBlank() },
+                notifAccent = o.optString("notifAccent", "").takeIf { it.isNotBlank() },
+                notifBehavior = o.optString("notifBehavior", "").takeIf { it.isNotBlank() },
+                notifCustomText = o.optString("notifCustomText", "").takeIf { it.isNotBlank() }
             )
         }
 
@@ -193,6 +209,10 @@ object ActionItemStore {
                 if (item.reminderAtMs != null) put("reminderAtMs", item.reminderAtMs) else put("reminderAtMs", JSONObject.NULL)
                 put("updatedAt", item.updatedAt)
                 put("pinned", item.pinned)
+                if (!item.notifIcon.isNullOrBlank()) put("notifIcon", item.notifIcon)
+                if (!item.notifAccent.isNullOrBlank()) put("notifAccent", item.notifAccent)
+                if (!item.notifBehavior.isNullOrBlank()) put("notifBehavior", item.notifBehavior)
+                if (!item.notifCustomText.isNullOrBlank()) put("notifCustomText", item.notifCustomText)
             })
         }
         return arr

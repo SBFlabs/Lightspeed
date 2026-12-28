@@ -4,6 +4,7 @@ import android.app.Activity
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
 import android.os.Bundle
 import android.view.MotionEvent
@@ -61,8 +62,69 @@ class ScrollableAppWidgetContainer(
     private var lastX = 0f
     private var isDraggingStack = false
     private var isVerticalScroll = false
+    private var gridAxisResolved = false
     private var velocityTracker: VelocityTracker? = null
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+
+    private var appliedCornerRadiusPx: Float = -1f
+    private val reusableClipRect = android.graphics.Rect()
+    private var appliedClipTop: Int = -1
+    private var appliedClipBottom: Int = -1
+    private var appliedClipWidth: Int = -1
+    private var isClipApplied: Boolean = false
+
+    private val roundRectOutlineProvider = object : android.view.ViewOutlineProvider() {
+        override fun getOutline(view: View, outline: android.graphics.Outline) {
+            outline.setRoundRect(0, 0, view.width, view.height, appliedCornerRadiusPx.coerceAtLeast(0f))
+        }
+    }
+
+    internal fun applyRoundedCornerOutline(radiusPx: Float) {
+        val clamped = radiusPx.coerceAtLeast(0f)
+        if (clamped > 0f) {
+            val radiusChanged = abs(appliedCornerRadiusPx - clamped) > 0.25f
+            appliedCornerRadiusPx = clamped
+            if (outlineProvider !== roundRectOutlineProvider) {
+                outlineProvider = roundRectOutlineProvider
+            } else if (radiusChanged) {
+                invalidateOutline()
+            }
+            if (!clipToOutline) {
+                clipToOutline = true
+            }
+        } else {
+            appliedCornerRadiusPx = 0f
+            if (clipToOutline) {
+                clipToOutline = false
+            }
+            if (outlineProvider != null) {
+                outlineProvider = null
+            }
+        }
+    }
+
+    internal fun applyVerticalClipWindow(clipTop: Int, clipBottom: Int, targetW: Int, targetH: Int) {
+        if (clipTop > 0 || clipBottom < targetH) {
+            if (!isClipApplied ||
+                appliedClipTop != clipTop ||
+                appliedClipBottom != clipBottom ||
+                appliedClipWidth != targetW
+            ) {
+                reusableClipRect.set(0, clipTop, targetW, clipBottom)
+                clipBounds = reusableClipRect
+                appliedClipTop = clipTop
+                appliedClipBottom = clipBottom
+                appliedClipWidth = targetW
+                isClipApplied = true
+            }
+        } else if (isClipApplied) {
+            clipBounds = null
+            appliedClipTop = -1
+            appliedClipBottom = -1
+            appliedClipWidth = -1
+            isClipApplied = false
+        }
+    }
 
     private fun hasHorizontalScrollableChild(v: View): Boolean {
         // Only consider scrollable if the view actually has horizontal overflow
@@ -179,6 +241,7 @@ class ScrollableAppWidgetContainer(
                 startX = ev.x
                 startY = ev.y
                 isVerticalScroll = false
+                gridAxisResolved = false
                 // Only block parent intercept upfront if a child actually overflows right now;
                 // non-scrollable widgets must allow Refueling Grid / Cruise HUD to scroll over them.
                 val hasScrollableContent =
@@ -186,17 +249,19 @@ class ScrollableAppWidgetContainer(
                 parent?.requestDisallowInterceptTouchEvent(hasScrollableContent)
             }
             MotionEvent.ACTION_MOVE -> {
-                val rawDx = ev.x - startX
-                val rawDy = ev.y - startY
-                val dx = abs(rawDx)
-                val dy = abs(rawDy)
-                if (!isVerticalScroll) {
+                if (!gridAxisResolved) {
+                    val rawDx = ev.x - startX
+                    val rawDy = ev.y - startY
+                    val dx = abs(rawDx)
+                    val dy = abs(rawDy)
                     if (dy > dx && dy > touchSlop) {
+                        gridAxisResolved = true
                         isVerticalScroll = true
                         val scrollDir = if (rawDy < 0f) 1 else -1
                         val canScrollY = hasVerticalScrollableChild(this, scrollDir)
                         parent?.requestDisallowInterceptTouchEvent(canScrollY)
                     } else if (dx > dy && dx > touchSlop) {
+                        gridAxisResolved = true
                         val canScrollX = hasHorizontalScrollableChild(this)
                         parent?.requestDisallowInterceptTouchEvent(canScrollX)
                     }
@@ -204,10 +269,55 @@ class ScrollableAppWidgetContainer(
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 isVerticalScroll = false
+                gridAxisResolved = false
                 parent?.requestDisallowInterceptTouchEvent(false)
             }
         }
         return super.dispatchTouchEvent(ev)
+    }
+}
+
+internal object RefuelingWidgetHostViewCache {
+    private val cache = java.util.WeakHashMap<AppWidgetHost, MutableMap<Int, AppWidgetHostView>>()
+
+    fun getOrCreate(
+        host: AppWidgetHost,
+        context: Context,
+        widgetId: Int,
+        info: AppWidgetProviderInfo
+    ): AppWidgetHostView {
+        val hostMap = synchronized(cache) {
+            cache.getOrPut(host) { mutableMapOf() }
+        }
+        val existing = synchronized(hostMap) { hostMap[widgetId] }
+        if (existing != null) {
+            (existing.parent as? ViewGroup)?.removeView(existing)
+            return existing
+        }
+        val created = host.createView(context, widgetId, info)
+        created.setAppWidget(widgetId, info)
+        synchronized(hostMap) {
+            hostMap[widgetId] = created
+        }
+        return created
+    }
+
+    fun evictWidget(host: AppWidgetHost?, widgetId: Int) {
+        if (host == null) return
+        val hostMap = synchronized(cache) { cache[host] } ?: return
+        val removed = synchronized(hostMap) { hostMap.remove(widgetId) }
+        (removed?.parent as? ViewGroup)?.removeView(removed)
+    }
+
+    fun clearHost(host: AppWidgetHost?) {
+        if (host == null) return
+        val removedMap = synchronized(cache) { cache.remove(host) } ?: return
+        val views = synchronized(removedMap) {
+            val copy = removedMap.values.toList()
+            removedMap.clear()
+            copy
+        }
+        views.forEach { v -> (v.parent as? ViewGroup)?.removeView(v) }
     }
 }
 
@@ -220,6 +330,7 @@ fun AppWidgetContainerView(
     modifier: Modifier = Modifier,
     isEditMode: Boolean = false,
     isStackMode: Boolean = true,
+    isActivePage: Boolean = true,
     onSwipeDelta: ((Float) -> Unit)? = null,
     onSwipeEnd: ((Float, Float) -> Unit)? = null
 ) {
@@ -227,16 +338,16 @@ fun AppWidgetContainerView(
     val pendingRestore = remember(widgetId, restoreVer) {
         LightspeedHostedWidgetBackupHelper.getPendingRestore(activity, widgetId)
     }
-    key(widgetId, restoreVer) {
-        val appWidgetInfo = remember(widgetId, restoreVer) {
-            try {
-                appWidgetManager.getAppWidgetInfo(widgetId)
-            } catch (_: Exception) {
-                null
-            }
+    val appWidgetInfo = remember(widgetId, restoreVer) {
+        try {
+            appWidgetManager.getAppWidgetInfo(widgetId)
+        } catch (_: Exception) {
+            null
         }
-
-        if (pendingRestore != null && (appWidgetInfo == null || pendingRestore.needsConfigure)) {
+    }
+    val isPendingRestore = pendingRestore != null && (appWidgetInfo == null || pendingRestore.needsConfigure)
+    key(widgetId, isPendingRestore, appWidgetInfo?.provider) {
+        if (isPendingRestore && pendingRestore != null) {
             val lsColors = LightspeedStyle.colors
             val cardShape = RoundedCornerShape(14.dp)
             Box(
@@ -286,8 +397,12 @@ fun AppWidgetContainerView(
                                 onSwipeDelta = onSwipeDelta,
                                 onSwipeEnd = onSwipeEnd
                             )
-                            val hostView = appWidgetHost.createView(ctx, widgetId, appWidgetInfo)
-                            hostView.setAppWidget(widgetId, appWidgetInfo)
+                            val hostView = RefuelingWidgetHostViewCache.getOrCreate(
+                                host = appWidgetHost,
+                                context = ctx,
+                                widgetId = widgetId,
+                                info = appWidgetInfo
+                            )
                             syncWidgetHostSize(hostView, widthDp, heightDp)
                             container.addView(
                                 hostView,
@@ -309,10 +424,32 @@ fun AppWidgetContainerView(
                             view.isStackMode = isStackMode
                             view.onSwipeDelta = onSwipeDelta
                             view.onSwipeEnd = onSwipeEnd
-                            val hostView = view.getChildAt(0) as? AppWidgetHostView
+                            var hostView = view.getChildAt(0) as? AppWidgetHostView
+                            if (hostView == null && isActivePage) {
+                                try {
+                                    hostView = RefuelingWidgetHostViewCache.getOrCreate(
+                                        host = appWidgetHost,
+                                        context = view.context,
+                                        widgetId = widgetId,
+                                        info = appWidgetInfo
+                                    )
+                                    view.addView(
+                                        hostView,
+                                        FrameLayout.LayoutParams(
+                                            FrameLayout.LayoutParams.MATCH_PARENT,
+                                            FrameLayout.LayoutParams.MATCH_PARENT
+                                        )
+                                    )
+                                } catch (_: Exception) {}
+                            }
                             if (hostView != null) {
                                 syncWidgetHostSize(hostView, widthDp, heightDp)
                             }
+                        }
+                    },
+                    onRelease = { view ->
+                        if (view is ViewGroup) {
+                            view.removeAllViews()
                         }
                     }
                 )

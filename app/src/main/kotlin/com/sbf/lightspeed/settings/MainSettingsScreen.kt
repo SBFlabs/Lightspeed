@@ -24,6 +24,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
@@ -70,7 +72,14 @@ fun MainSettingsScreen(
         }
     }
 
-    var showGuidebook by remember { mutableStateOf(false) }
+    var showGuidebook by remember { mutableStateOf(GuidebookSessionMemory.consumeOpenOnLaunch()) }
+    var jumpedFromGuidebook by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        CentralCommandTabNavigator.openGuidebookChannel.receiveAsFlow().collect {
+            jumpedFromGuidebook = false
+            showGuidebook = true
+        }
+    }
     var showTypographyDialog by remember { mutableStateOf(false) }
     var typographyRootTopLeft by remember { mutableStateOf(Offset.Zero) }
     var typographyIconWindowCenter by remember { mutableStateOf(Offset.Zero) }
@@ -121,19 +130,28 @@ fun MainSettingsScreen(
         mutableStateOf(false)
     }
     var slideSettled by remember { mutableStateOf(false) }
+    var isDismissing by remember { mutableStateOf(false) }
     val entrySlideFraction = remember { Animatable(1f) }
+    // Keep native Window background blur & dim locked frame-for-frame to the panel's open/close curve
+    // (0f -> 1f on open, 1f -> 0f on close) so blur never pops in early or lingers after fade-out.
+    LaunchedEffect(Unit) {
+        snapshotFlow { (1f - entrySlideFraction.value).coerceIn(0f, 1f) }
+            .collect { progress ->
+                CentralCommandActivity.updateAnyActiveWindowTransition(progress)
+            }
+    }
     LaunchedEffect(isVisible) {
-        if (isVisible) {
-            entrySlideFraction.animateTo(
-                targetValue = 0f,
-                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
-            )
-            slideSettled = true
-        } else if (slideSettled) {
-            entrySlideFraction.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = 180, easing = FastOutLinearInEasing)
-            )
+        if (isVisible && !isDismissing) {
+            // Let heavy first-frame tab composition & measure finish off-animation before starting
+            // the GPU entrance so Samsung/Mali never drops the opening frames.
+            repeat(2) { withFrameNanos { } }
+            if (!isDismissing) {
+                entrySlideFraction.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(durationMillis = 210, easing = FastOutSlowInEasing)
+                )
+                slideSettled = true
+            }
         }
     }
     // Pre-warm Central Command silently in the background while Welcome or Core Setup is open
@@ -197,38 +215,67 @@ fun MainSettingsScreen(
     }
     var targetJumpTab by remember { mutableIntStateOf(initialTargetTab) }
     var targetJumpSection by remember { mutableStateOf<String?>(initialTargetSection) }
+    var targetJumpTrigger by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        CentralCommandTabNavigator.sectionJumpChannel.receiveAsFlow().collect { (tabIdx, secKey) ->
+            targetJumpTab = tabIdx
+            targetJumpSection = secKey
+            targetJumpTrigger++
+        }
+    }
     var isAllExpanded by remember { mutableStateOf(false) }
     var activeTabIndex by remember { mutableIntStateOf(if (initialTargetTab in 0..2) initialTargetTab else 1) }
     var isBlueprintOpen by remember { mutableStateOf(false) }
 
     val dismissAction = {
-        isVisible = false
-        prefs.edit()
-            .putBoolean(LightspeedPreferences.KEY_STATUSBAR_PREVIEW, false)
-            .putBoolean(LightspeedPreferences.KEY_SIDEBAR_RIGHT_PREVIEW, false)
-            .putBoolean(LightspeedPreferences.KEY_SIDEBAR_LEFT_PREVIEW, false)
-            .putBoolean(LightspeedPreferences.KEY_NOTCH_TEST_BEACON, false)
-            .putBoolean(LightspeedPreferences.KEY_HORIZON_RAIL_PREVIEW, false)
-            .putBoolean(LightspeedPreferences.KEY_SECTION_SENSOR_DECK_EXPANDED, false)
-            .putBoolean(LightspeedPreferences.KEY_SECTION_TELEMETRY_EXPANDED, false)
-            .putBoolean(LightspeedPreferences.KEY_SUB_HORIZON_RAIL_GEOM, false)
-            .putBoolean(LightspeedPreferences.KEY_SUB_HORIZON_RAIL_COLOR, false)
-            .putBoolean(LightspeedPreferences.KEY_SUB_HORIZON_RAIL_TEXT, false)
-            .putBoolean(LightspeedPreferences.KEY_SUB_HORIZON_RAIL_CUSTOM, false)
-            .apply()
-        safeReloadPreferences()
-        scope.launch {
-            delay(200)
-            if (onDismissHost != null) {
-                onDismissHost()
-            } else {
-                (context as? Activity)?.finishAndRemoveTask()
+        if (!isDismissing) {
+            isDismissing = true
+            isVisible = false
+            prefs.edit()
+                .putBoolean(LightspeedPreferences.KEY_STATUSBAR_PREVIEW, false)
+                .putBoolean(LightspeedPreferences.KEY_SIDEBAR_RIGHT_PREVIEW, false)
+                .putBoolean(LightspeedPreferences.KEY_SIDEBAR_LEFT_PREVIEW, false)
+                .putBoolean(LightspeedPreferences.KEY_NOTCH_TEST_BEACON, false)
+                .putBoolean(LightspeedPreferences.KEY_HORIZON_RAIL_PREVIEW, false)
+                .putBoolean(LightspeedPreferences.KEY_SECTION_SENSOR_DECK_EXPANDED, false)
+                .putBoolean(LightspeedPreferences.KEY_SECTION_TELEMETRY_EXPANDED, false)
+                .putBoolean(LightspeedPreferences.KEY_SUB_HORIZON_RAIL_GEOM, false)
+                .putBoolean(LightspeedPreferences.KEY_SUB_HORIZON_RAIL_COLOR, false)
+                .putBoolean(LightspeedPreferences.KEY_SUB_HORIZON_RAIL_TEXT, false)
+                .putBoolean(LightspeedPreferences.KEY_SUB_HORIZON_RAIL_CUSTOM, false)
+                .apply()
+            safeReloadPreferences()
+            scope.launch {
+                val remaining = (1f - entrySlideFraction.value).coerceIn(0f, 1f)
+                if (remaining > 0.01f) {
+                    val durationMs = (140f * remaining).toInt().coerceIn(50, 140)
+                    entrySlideFraction.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = durationMs, easing = FastOutLinearInEasing)
+                    )
+                } else {
+                    entrySlideFraction.snapTo(1f)
+                }
+                CentralCommandActivity.updateAnyActiveWindowTransition(0f)
+                withFrameNanos { }
+                if (onDismissHost != null) {
+                    onDismissHost()
+                } else {
+                    (context as? Activity)?.finishAndRemoveTask()
+                }
             }
         }
     }
 
+    SyncComposeAccessibilityThrottle()
+
     BackHandler {
-        dismissAction()
+        if (jumpedFromGuidebook && !showGuidebook) {
+            jumpedFromGuidebook = false
+            showGuidebook = true
+        } else {
+            dismissAction()
+        }
     }
 
     val snapshot = LocalDeckTheme.current
@@ -238,17 +285,14 @@ fun MainSettingsScreen(
     val hasActiveBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
         (CentralCommandActivity.isCrossWindowBlurActive || CentralCommandBackdropBlur.backdropBitmap != null)
 
-    val animatedScrimAlpha by animateFloatAsState(
-        targetValue = when {
-            !isVisible -> 0f
-            hasActiveBlur -> (effectiveBackdropOpacity * 0.85f).coerceIn(0f, 0.92f)
-            else -> effectiveBackdropOpacity
-        },
-        animationSpec = tween(durationMillis = if (liveBackdropOverride != null) 45 else 300),
-        label = "scrim_alpha"
-    )
+    val targetScrimOpacity = if (hasActiveBlur) {
+        (effectiveBackdropOpacity * 0.85f).coerceIn(0f, 0.92f)
+    } else {
+        effectiveBackdropOpacity
+    }
 
     val isBoundedWindowBlur = CentralCommandActivity.isBoundedWindowBlurActive
+    val entranceSlidePx = with(androidx.compose.ui.platform.LocalDensity.current) { 18.dp.toPx() }
 
     Box(
         modifier = Modifier.fillMaxSize()
@@ -257,7 +301,11 @@ fun MainSettingsScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = animatedScrimAlpha))
+                    .graphicsLayer {
+                        val enterProgress = (1f - entrySlideFraction.value).coerceIn(0f, 1f)
+                        alpha = (targetScrimOpacity * enterProgress).coerceIn(0f, 0.95f)
+                    }
+                    .background(Color.Black)
                     .overlayScrimDismiss(
                         context = context,
                         onTapOutside = { dismissAction() }
@@ -285,13 +333,15 @@ fun MainSettingsScreen(
                         .fillMaxHeight(0.94f)
                 })
                     .graphicsLayer {
-                        if (isBoundedWindowBlur) {
-                            // Keep bounded-blur window stationary so Compose never clips/slides inside a pre-blurred box
-                            translationY = 0f
-                            alpha = if (!isVisible && isCapturingBackdrop) 0f else (1f - entrySlideFraction.value).coerceIn(0f, 1f)
+                        val enterT = (1f - entrySlideFraction.value).coerceIn(0f, 1f)
+                        alpha = enterT
+                        if (!isBoundedWindowBlur) {
+                            translationY = (1f - enterT) * entranceSlidePx
+                            val s = 0.94f + 0.06f * enterT
+                            scaleX = s
+                            scaleY = s
                         } else {
-                            translationY = size.height * entrySlideFraction.value
-                            alpha = if (!isVisible && isCapturingBackdrop) 0f else 1f
+                            translationY = 0f
                         }
                     }
                     .onGloballyPositioned { coords ->
@@ -301,11 +351,22 @@ fun MainSettingsScreen(
             ) {
                     var refreshKey by remember { mutableStateOf(0) }
                     var toggleAllTrigger by remember { mutableStateOf(0) }
-                    val hideMatrixDeck = showWhatsNewMorph || launchGatePhase != "READY"
+                    val hideMatrixDeck = showWhatsNewMorph || showCentralCommandDeck || showGuidebook || launchGatePhase != "READY"
                     val deckAlpha by animateFloatAsState(
                         targetValue = if (hideMatrixDeck) 0.005f else 1f,
-                        animationSpec = tween(durationMillis = 180),
+                        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
                         label = "cc_morph_alpha"
+                    )
+                    val deckScale by animateFloatAsState(
+                        targetValue = if (hideMatrixDeck) 0.965f else 1f,
+                        animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
+                        label = "cc_morph_scale"
+                    )
+                    val activeDropdownCount by DeckDropdownBlurTracker.activeCount.collectAsState()
+                    val dropdownBehindBlurDp by animateDpAsState(
+                        targetValue = if (activeDropdownCount > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && snapshot.windowBlurRadiusPx > 0) 10.dp else 0.dp,
+                        animationSpec = tween(durationMillis = 160),
+                        label = "dropdown_behind_blur"
                     )
 
                     val openFlightControlDeckCallback = remember {
@@ -314,10 +375,11 @@ fun MainSettingsScreen(
                     val navigateToTrackpadStylesCallback = remember {
                         { CentralCommandTabNavigator.triggerTrackpadShowcase() }
                     }
-                    val navigateToConfigVaultCallback = remember {
+                    val navigateToConfigVaultCallback: () -> Unit = remember {
                         {
                             targetJumpTab = 1
                             targetJumpSection = "config_vault"
+                            targetJumpTrigger += 1
                         }
                     }
                     val openWhatsNewCallback = remember {
@@ -363,12 +425,34 @@ fun MainSettingsScreen(
                         LocalTestWarmupGate provides testWarmupGateCallback
                     ) {
                         if (mountMatrixDeck) {
+                            val needsDeckAlphaLayer = hideMatrixDeck || deckAlpha < 0.999f || deckScale < 0.999f
+                            val typographyBehindBlurDp by animateDpAsState(
+                                targetValue = if (showTypographyDialog && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && snapshot.windowBlurRadiusPx > 0) 10.dp else 0.dp,
+                                animationSpec = tween(durationMillis = 180),
+                                label = "typography_behind_blur"
+                            )
+                            val matrixBlurDp = maxOf(typographyBehindBlurDp, dropdownBehindBlurDp)
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .graphicsLayer {
-                                        alpha = deckAlpha
-                                    }
+                                    .then(
+                                        if (matrixBlurDp > 0.dp) {
+                                            Modifier.blur(matrixBlurDp, BlurredEdgeTreatment.Unbounded)
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                                    .then(
+                                        if (needsDeckAlphaLayer) {
+                                            Modifier.graphicsLayer {
+                                                alpha = deckAlpha
+                                                scaleX = deckScale
+                                                scaleY = deckScale
+                                            }
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
                             ) {
                                 FloatingOverlayContainer(
                         title = com.sbf.lightspeed.system.LightspeedLanguageEngine.resolve(com.sbf.lightspeed.system.LightspeedVocabulary.Key.CENTRAL_COMMAND, langMode),
@@ -437,13 +521,49 @@ fun MainSettingsScreen(
                                 activeTabIndex == 2 -> CentralCommandTipWindow.RIGHT_TAB
                                 else -> CentralCommandTipWindow.HUD_STRIP_TAB
                             }
-                            CentralCommandFooter(
-                                context = context,
-                                tipWindow = activeTipWindow,
-                                onVersionClick = {
-                                    showWhatsNewMorph = true
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                if (jumpedFromGuidebook && !showGuidebook) {
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(colorScheme.primary.copy(alpha = 0.16f))
+                                            .clickable {
+                                                jumpedFromGuidebook = false
+                                                showGuidebook = true
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = "◀ ${lsString(R.string.gb_back_to_guidebook)}",
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colorScheme.primary
+                                        )
+                                        Text(
+                                            text = "×",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colorScheme.primary.copy(alpha = 0.78f),
+                                            modifier = Modifier
+                                                .clickable { jumpedFromGuidebook = false }
+                                                .padding(horizontal = 4.dp)
+                                        )
+                                    }
                                 }
-                            )
+                                CentralCommandFooter(
+                                    context = context,
+                                    tipWindow = activeTipWindow,
+                                    onVersionClick = {
+                                        showWhatsNewMorph = true
+                                    }
+                                )
+                            }
                         }
                     ) {
                         CentralCommandMatrixFields(
@@ -452,6 +572,7 @@ fun MainSettingsScreen(
                             toggleAllTrigger = toggleAllTrigger,
                             jumpTargetTab = targetJumpTab,
                             jumpTargetSection = targetJumpSection,
+                            jumpTrigger = targetJumpTrigger,
                             onRefreshNeeded = { /* Local state reacts immediately */ },
                             onWindowStateChanged = { tabIdx, blueprintActive ->
                                 activeTabIndex = tabIdx
@@ -474,28 +595,64 @@ fun MainSettingsScreen(
                         onDismiss = { showTypographyDialog = false }
                     )
 
-                    if (showCentralCommandDeck) {
+                    AnimatedVisibility(
+                        visible = showCentralCommandDeck,
+                        enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                            scaleIn(tween(220, easing = FastOutSlowInEasing), initialScale = 0.955f),
+                        exit = fadeOut(tween(160, easing = FastOutSlowInEasing)) +
+                            scaleOut(tween(160, easing = FastOutSlowInEasing), targetScale = 0.965f),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(
+                                if (dropdownBehindBlurDp > 0.dp) {
+                                    Modifier.blur(dropdownBehindBlurDp, BlurredEdgeTreatment.Unbounded)
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .blockScrimPassthrough()
+                    ) {
                         CentralCommandDeckDialog(
                             context = context,
                             prefs = prefs,
                             onDismiss = { showCentralCommandDeck = false },
-                            onRefreshNeeded = { /* Local state reacts immediately */ }
+                            onRefreshNeeded = { /* Local state reacts immediately */ },
+                            useOwnWindow = false
                         )
                     }
 
-                    if (showGuidebook) {
+                    AnimatedVisibility(
+                        visible = showGuidebook,
+                        enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                            scaleIn(tween(220, easing = FastOutSlowInEasing), initialScale = 0.955f),
+                        exit = fadeOut(tween(160, easing = FastOutSlowInEasing)) +
+                            scaleOut(tween(160, easing = FastOutSlowInEasing), targetScale = 0.965f),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(
+                                if (dropdownBehindBlurDp > 0.dp) {
+                                    Modifier.blur(dropdownBehindBlurDp, BlurredEdgeTreatment.Unbounded)
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .blockScrimPassthrough()
+                    ) {
                         GuidebookBottomSheet(
                             onDismiss = { showGuidebook = false },
                             onNavigateToSection = { tabIdx, secKey ->
                                 targetJumpTab = tabIdx
                                 targetJumpSection = secKey
+                                targetJumpTrigger++
+                                jumpedFromGuidebook = true
                                 showGuidebook = false
                             },
                             onReplayWelcome = {
                                 showGuidebook = false
                                 replayWelcomeFromGuidebook = true
                                 showWhatsNewMorph = true
-                            }
+                            },
+                            inWindowMorph = true
                         )
                     }
 

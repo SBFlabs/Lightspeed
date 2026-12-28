@@ -46,6 +46,7 @@ import com.sbf.lightspeed.system.sync.SafSyncGranularVaultLogic.SyncGroupId
 import com.sbf.lightspeed.system.sync.SafSyncGranularVaultLogic.VaultSlice
 import com.sbf.lightspeed.system.sync.SafSyncMergeLogic.SyncCategory
 import com.sbf.lightspeed.system.sync.SafSyncMergeLogic.SyncScope
+import com.sbf.lightspeed.system.sync.SafSyncMergeLogic.SyncTriggerConfig
 import com.sbf.lightspeed.ui.theme.LightspeedStyle
 
 /**
@@ -56,9 +57,11 @@ import com.sbf.lightspeed.ui.theme.LightspeedStyle
 @Composable
 internal fun SafSyncGranularAccordionsBlock(
     scopeState: SyncScope,
+    triggerConfig: SyncTriggerConfig,
     enabledSlices: Set<String>,
     gearSetIds: List<String>,
     onToggleCategory: (SyncCategory, Boolean) -> Unit,
+    onUpdateTriggers: ((SyncTriggerConfig) -> SyncTriggerConfig) -> Unit,
     onToggleSlice: (String, Boolean) -> Unit
 ) {
     val context = LocalContext.current
@@ -71,6 +74,46 @@ internal fun SafSyncGranularAccordionsBlock(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
+        // 0. Sync Triggers (Fleet-synced automatic trigger toggles)
+        SyncSubAccordion(
+            groupId = SyncGroupId.SYNC_TRIGGERS,
+            title = lsString(R.string.saf_sync_group_triggers),
+            onCount = triggerConfig.enabledCount,
+            totalCount = 4,
+            prefs = prefs
+        ) {
+            GranularSliceToggleRow(
+                title = lsString(R.string.saf_sync_trig_app_open),
+                subtitle = lsString(R.string.saf_sync_trig_app_open_sub),
+                checked = triggerConfig.appOpen,
+                onCheckedChange = { enabled -> onUpdateTriggers { it.copy(appOpen = enabled) } }
+            )
+            GranularSliceToggleRow(
+                title = lsString(R.string.saf_sync_trig_screen_unlock),
+                subtitle = lsString(R.string.saf_sync_trig_screen_unlock_sub),
+                checked = triggerConfig.screenUnlock,
+                onCheckedChange = { enabled -> onUpdateTriggers { it.copy(screenUnlock = enabled) } }
+            )
+            GranularSliceToggleRow(
+                title = lsString(R.string.saf_sync_trig_on_edit),
+                subtitle = lsString(R.string.saf_sync_trig_on_edit_sub),
+                checked = triggerConfig.onEdit,
+                onCheckedChange = { enabled -> onUpdateTriggers { it.copy(onEdit = enabled) } }
+            )
+            GranularSliceToggleRow(
+                title = lsString(R.string.saf_sync_trig_folder_watcher),
+                subtitle = lsString(R.string.saf_sync_trig_folder_watcher_sub),
+                checked = triggerConfig.folderWatcher,
+                onCheckedChange = { enabled -> onUpdateTriggers { it.copy(folderWatcher = enabled) } }
+            )
+            Text(
+                text = lsString(R.string.saf_sync_trig_fleet_note),
+                fontSize = 10.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+            )
+        }
+
         // 1. Notes & Actions
         val notesActionsOn = (if (scopeState.notes) 1 else 0) + (if (scopeState.actions) 1 else 0)
         SyncSubAccordion(
@@ -288,6 +331,12 @@ internal fun SafSyncGranularAccordionsBlock(
                 onCheckedChange = { onToggleSlice(VaultSlice.CC_BACK_TAP.id, it) }
             )
             GranularSliceToggleRow(
+                title = lsString(R.string.lab_3f_title),
+                subtitle = null,
+                checked = VaultSlice.CC_THREE_FINGER_GESTURES.id in enabledSlices,
+                onCheckedChange = { onToggleSlice(VaultSlice.CC_THREE_FINGER_GESTURES.id, it) }
+            )
+            GranularSliceToggleRow(
                 title = lsString(R.string.saf_sync_slice_synthetic_gravity),
                 subtitle = null,
                 checked = VaultSlice.CC_SYNTHETIC_GRAVITY.id in enabledSlices,
@@ -310,6 +359,18 @@ internal fun SafSyncGranularAccordionsBlock(
                 subtitle = null,
                 checked = VaultSlice.CC_THEMES_PRISM.id in enabledSlices,
                 onCheckedChange = { onToggleSlice(VaultSlice.CC_THEMES_PRISM.id, it) }
+            )
+            GranularSliceToggleRow(
+                title = lsString(R.string.saf_sync_slice_my_lists),
+                subtitle = null,
+                checked = VaultSlice.CC_MY_LISTS.id in enabledSlices,
+                onCheckedChange = { onToggleSlice(VaultSlice.CC_MY_LISTS.id, it) }
+            )
+            GranularSliceToggleRow(
+                title = lsString(R.string.saf_sync_slice_trackpad_macros),
+                subtitle = null,
+                checked = VaultSlice.CC_TRACKPAD_MACROS.id in enabledSlices,
+                onCheckedChange = { onToggleSlice(VaultSlice.CC_TRACKPAD_MACROS.id, it) }
             )
         }
 

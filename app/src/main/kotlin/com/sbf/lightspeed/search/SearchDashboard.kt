@@ -30,7 +30,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -96,6 +99,7 @@ fun SearchDashboardMorphLayer(
     onCaptureNote: () -> Unit,
     onCaptureScratchpad: () -> Unit = {},
     addTaskSignal: Int,
+    addTaskSeedTitle: String = "",
     agendaRefreshSignal: Int,
     tasksRefreshSignal: Int,
     onRequestMoveToHabit: (AgendaEvent) -> Unit,
@@ -147,6 +151,7 @@ fun SearchDashboardMorphLayer(
                 activeTab = activeTab,
                 onSelectTab = onSelectTab,
                 addTaskSignal = addTaskSignal,
+                addTaskSeedTitle = addTaskSeedTitle,
                 agendaRefreshSignal = agendaRefreshSignal,
                 tasksRefreshSignal = tasksRefreshSignal,
                 onRequestMoveToHabit = onRequestMoveToHabit,
@@ -245,6 +250,7 @@ private fun SearchDashboardPagerBody(
     activeTab: Int,
     onSelectTab: (Int) -> Unit,
     addTaskSignal: Int,
+    addTaskSeedTitle: String,
     agendaRefreshSignal: Int,
     tasksRefreshSignal: Int,
     onRequestMoveToHabit: (AgendaEvent) -> Unit,
@@ -267,18 +273,31 @@ private fun SearchDashboardPagerBody(
     ) { SEARCH_PAGER_VIRTUAL_COUNT }
     val latestActiveTab by rememberUpdatedState(activeTab)
     val latestOnSelectTab by rememberUpdatedState(onSelectTab)
+    var mountedSynced by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
 
-    LaunchedEffect(pagerState) {
-        snapshotFlow { wrapTabIndex(pagerState.currentPage) }
+    LaunchedEffect(Unit) {
+        val cur = wrapTabIndex(pagerState.currentPage)
+        val desired = latestActiveTab.coerceIn(0, SEARCH_TAB_COUNT - 1)
+        if (cur != desired) {
+            val delta = shortestTabDelta(cur, desired)
+            pagerState.scrollToPage(pagerState.currentPage + delta)
+        }
+        mountedSynced = true
+    }
+
+    LaunchedEffect(pagerState, mountedSynced) {
+        if (!mountedSynced) return@LaunchedEffect
+        snapshotFlow { pagerState.isScrollInProgress to wrapTabIndex(pagerState.settledPage) }
             .distinctUntilChanged()
-            .collect { tab ->
-                if (tab != latestActiveTab) {
+            .collect { (scrolling, tab) ->
+                if (!scrolling && tab != latestActiveTab) {
                     LightspeedHapticEngine.searchHubTick(context)
                     latestOnSelectTab(tab)
                 }
             }
     }
-    LaunchedEffect(activeTab) {
+    LaunchedEffect(activeTab, mountedSynced) {
+        if (!mountedSynced) return@LaunchedEffect
         val cur = wrapTabIndex(pagerState.currentPage)
         if (cur != activeTab) {
             val delta = shortestTabDelta(cur, activeTab)
@@ -316,6 +335,7 @@ private fun SearchDashboardPagerBody(
                         )
                         1 -> SearchTasksTab(
                             openAddSignal = addTaskSignal,
+                            seedTitle = addTaskSeedTitle,
                             refreshSignal = tasksRefreshSignal
                         )
                         else -> SearchNotesTab(

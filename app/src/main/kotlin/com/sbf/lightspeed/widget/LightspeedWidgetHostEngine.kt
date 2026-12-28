@@ -11,6 +11,7 @@ import android.content.IntentFilter
 import android.graphics.PixelFormat
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.Gravity
 import android.view.WindowManager
@@ -74,12 +75,36 @@ object LightspeedWidgetHostEngine {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
                 Intent.ACTION_SCREEN_ON -> sync(context)
-                Intent.ACTION_SCREEN_OFF -> {
-                    // Host view keeps its cached RemoteViews; no unnecessary updates while screen is asleep
-                }
+                Intent.ACTION_SCREEN_OFF -> pauseListening()
             }
         }
     }
+
+    /** Screen asleep: stop receiving hosted-widget updates entirely (cached RemoteViews are kept). */
+    private fun pauseListening() {
+        mainHandler.post {
+            pendingNotifyRunnable?.let { mainHandler.removeCallbacks(it) }
+            pendingNotifyRunnable = null
+            if (isListening) {
+                try { host?.stopListening() } catch (e: Exception) {
+                    logSwallowed("LightspeedWidgetHostEngine", "pauseListening", e)
+                }
+                isListening = false
+            }
+        }
+    }
+
+    private fun hasPlacedStackWidget(context: Context): Boolean = try {
+        AppWidgetManager.getInstance(context)
+            .getAppWidgetIds(android.content.ComponentName(context, LightspeedStackWidgetProvider::class.java))
+            .isNotEmpty()
+    } catch (e: Exception) {
+        logSwallowed("LightspeedWidgetHostEngine", "hasPlacedStackWidget", e)
+        true
+    }
+
+    private fun isScreenInteractive(context: Context): Boolean =
+        (context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager)?.isInteractive != false
 
     fun startIfNeeded(context: Context) {
         if (!NightlyFeatures.isWidgetStackEnabled) return
@@ -97,21 +122,24 @@ object LightspeedWidgetHostEngine {
         val app = context.applicationContext
         mainHandler.post {
             val hostedIds = LightspeedPreferences.getRefuelingStackWidgetIds(app)
-            if (hostedIds.isEmpty()) {
+            if (hostedIds.isEmpty() || !hasPlacedStackWidget(app)) {
                 stop()
                 return@post
             }
 
             registerScreenReceiver(app)
+            // Never start hosting while the screen is asleep; SCREEN_ON re-runs sync().
+            if (!isScreenInteractive(app)) return@post
 
             if (host == null) {
-                host = CapturingWidgetHost(app).also {
-                    try {
-                        it.startListening()
-                        isListening = true
-                    } catch (e: Exception) {
-                        logSwallowed("LightspeedWidgetHostEngine", "startListening", e)
-                    }
+                host = CapturingWidgetHost(app)
+            }
+            if (!isListening) {
+                try {
+                    host?.startListening()
+                    isListening = true
+                } catch (e: Exception) {
+                    logSwallowed("LightspeedWidgetHostEngine", "startListening", e)
                 }
             }
 
@@ -167,13 +195,25 @@ object LightspeedWidgetHostEngine {
         }
     }
 
+    private const val MIN_NOTIFY_INTERVAL_MS = 5_000L
+    private var lastNotifyAtMs = 0L
+
+    /**
+     * Throttled (leading-edge schedule, max one stack re-render per [MIN_NOTIFY_INTERVAL_MS]).
+     * Hosted widgets that tick/animate previously re-rendered the whole stack on the main thread
+     * continuously, starving broadcasts (SCREEN_OFF ANR).
+     */
     private fun onHostedWidgetChanged(context: Context) {
-        pendingNotifyRunnable?.let { mainHandler.removeCallbacks(it) }
+        if (pendingNotifyRunnable != null) return
+        val app = context.applicationContext
+        val wait = (MIN_NOTIFY_INTERVAL_MS - (SystemClock.elapsedRealtime() - lastNotifyAtMs)).coerceAtLeast(120L)
         val r = Runnable {
-            LightspeedStackWidgetProvider.notifyStackDataChanged(context)
+            pendingNotifyRunnable = null
+            lastNotifyAtMs = SystemClock.elapsedRealtime()
+            LightspeedStackWidgetProvider.notifyStackDataChanged(app)
         }
         pendingNotifyRunnable = r
-        mainHandler.postDelayed(r, 120L)
+        mainHandler.postDelayed(r, wait)
     }
 
     private fun attachOverlay(context: Context) {

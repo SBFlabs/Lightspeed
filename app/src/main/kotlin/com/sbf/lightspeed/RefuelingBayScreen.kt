@@ -11,9 +11,12 @@ import android.app.AlarmManager
 import android.os.BatteryManager
 import android.os.Build
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.blur
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.BorderStroke
@@ -26,6 +29,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.core.content.ContextCompat
@@ -33,7 +37,9 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.ui.Alignment
+import com.sbf.lightspeed.settings.resolveOpticalColors
 import com.sbf.lightspeed.ui.theme.DeckTheme
+import com.sbf.lightspeed.ui.theme.LocalDeckTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -123,15 +129,16 @@ fun RefuelingBayScreen(
         }
     }
 
-    // Style, Sleep & Resizable Split Settings
-    var batteryStyle by remember { mutableStateOf(prefs.getString(LightspeedPreferences.KEY_REFUELING_BATTERY_STYLE, "halo") ?: "halo") }
+    // Style, Sleep & Resizable Split Settings (v1.6.2 defaults: Aegis Prism + Backdrop + Last Charge)
+    var batteryStyle by remember { mutableStateOf(prefs.getString(LightspeedPreferences.KEY_REFUELING_BATTERY_STYLE, "stealth_diamond") ?: "stealth_diamond") }
     var gaugeScale by remember { mutableFloatStateOf(prefs.getFloat(LightspeedPreferences.KEY_REFUELING_GAUGE_SCALE, 1.0f).coerceIn(0.75f, 1.45f)) }
-    var graphMode by remember { mutableStateOf(prefs.getString(LightspeedPreferences.KEY_REFUELING_GRAPH_MODE, "strip") ?: "strip") }
+    var graphMode by remember { mutableStateOf(prefs.getString(LightspeedPreferences.KEY_REFUELING_GRAPH_MODE, "backdrop") ?: "backdrop") }
     var graphSpan by remember { mutableStateOf(prefs.getString(LightspeedPreferences.KEY_REFUELING_GRAPH_SPAN, "charge") ?: "charge") }
-    var graphUnpluggedMode by remember { mutableStateOf(prefs.getString(LightspeedPreferences.KEY_REFUELING_GRAPH_UNPLUGGED_MODE, "live_15m") ?: "live_15m") }
+    var graphUnpluggedMode by remember { mutableStateOf(prefs.getString(LightspeedPreferences.KEY_REFUELING_GRAPH_UNPLUGGED_MODE, "last_charge") ?: "last_charge") }
     var showGraphLabels by remember { mutableStateOf(prefs.getBoolean(LightspeedPreferences.KEY_REFUELING_GRAPH_LABELS, true)) }
+    var showPrevCharge by remember { mutableStateOf(prefs.getBoolean(LightspeedPreferences.KEY_REFUELING_GRAPH_SHOW_PREV, true)) }
+    var stayOpenOnUnplug by remember { mutableStateOf(prefs.getBoolean(LightspeedPreferences.KEY_REFUELING_STAY_OPEN_ON_UNPLUG, false)) }
     var sleepTimeoutSetting by remember { mutableStateOf(prefs.getString(LightspeedPreferences.KEY_REFUELING_SLEEP_TIMEOUT, "60s") ?: "60s") }
-    var sleepAction by remember { mutableStateOf(prefs.getString(LightspeedPreferences.KEY_REFUELING_SLEEP_ACTION, "overlay") ?: "overlay") }
     var splitRatioPortrait by remember { mutableFloatStateOf(prefs.getFloat(LightspeedPreferences.KEY_REFUELING_SPLIT_RATIO_PORTRAIT, 0.52f).coerceIn(0.3f, 0.7f)) }
     var splitRatioLandscape by remember { mutableFloatStateOf(prefs.getFloat(LightspeedPreferences.KEY_REFUELING_SPLIT_RATIO_LANDSCAPE, 0.44f).coerceIn(0.3f, 0.7f)) }
     var clockFormat by remember { mutableStateOf(prefs.getString(LightspeedPreferences.KEY_REFUELING_CLOCK_FORMAT, "24h_sec") ?: "24h_sec") }
@@ -154,9 +161,67 @@ fun RefuelingBayScreen(
     }
     val sleepTimeoutMsLatest by rememberUpdatedState(sleepTimeoutMs)
 
-    // OLED Burn-In Sleep Shield States
+    // OLED Burn-In Sleep Shield & Pocket / Touch Lock States
     var isSleeping by remember { mutableStateOf(false) }
+    var isPocketLockOptionEnabled by remember {
+        mutableStateOf(prefs.getBoolean(LightspeedPreferences.KEY_REFUELING_POCKET_LOCK, false))
+    }
+    var isProximityCovered by remember { mutableStateOf(false) }
+    var isManualTouchLocked by remember { mutableStateOf(false) }
+    var isTouchLockOledDimOn by remember { mutableStateOf(false) }
+    var touchLockDimBrightness by remember {
+        mutableFloatStateOf(
+            prefs.getFloat(LightspeedPreferences.KEY_TOUCH_LOCK_BRIGHTNESS, DEFAULT_TOUCH_LOCK_BRIGHTNESS)
+                .coerceIn(0f, 1f)
+        )
+    }
+    var isTouchLockBlackoutOn by remember { mutableStateOf(false) }
+    var isTouchLockOverlayRevealed by remember { mutableStateOf(false) }
     var lastInteractionTimestamp by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    DisposableEffect(isPocketLockOptionEnabled) {
+        if (!isPocketLockOptionEnabled) {
+            isProximityCovered = false
+            return@DisposableEffect onDispose {}
+        }
+        val sm = context.getSystemService(Context.SENSOR_SERVICE) as? android.hardware.SensorManager
+        val proxSensor = sm?.getDefaultSensor(android.hardware.Sensor.TYPE_PROXIMITY)
+        if (sm == null || proxSensor == null || proxSensor.maximumRange <= 0f) {
+            isProximityCovered = false
+            return@DisposableEffect onDispose {}
+        }
+        val nearThreshold = minOf(proxSensor.maximumRange, 5.0f)
+        val listener = object : android.hardware.SensorEventListener {
+            override fun onSensorChanged(event: android.hardware.SensorEvent?) {
+                val dist = event?.values?.firstOrNull() ?: return
+                isProximityCovered = dist < nearThreshold
+            }
+            override fun onAccuracyChanged(sensor: android.hardware.Sensor?, accuracy: Int) {}
+        }
+        sm.registerListener(listener, proxSensor, android.hardware.SensorManager.SENSOR_DELAY_NORMAL)
+        onDispose {
+            try { sm.unregisterListener(listener) } catch (_: Exception) {}
+            isProximityCovered = false
+        }
+    }
+
+    val targetTouchLockWindowBrightness = when {
+        isProximityCovered -> REFUELING_OLED_DIM_BRIGHTNESS
+        isManualTouchLocked -> resolveTouchLockWindowBrightness(
+            oledDimEnabled = isTouchLockOledDimOn,
+            completeBlackoutEnabled = isTouchLockBlackoutOn,
+            dimBrightness = touchLockDimBrightness,
+            isOverlayRevealed = isTouchLockOverlayRevealed
+        )
+        else -> WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+    }
+    LaunchedEffect(targetTouchLockWindowBrightness) {
+        val lp = activity.window.attributes
+        if (lp.screenBrightness != targetTouchLockWindowBrightness) {
+            lp.screenBrightness = targetTouchLockWindowBrightness
+            activity.window.attributes = lp
+        }
+    }
 
     DisposableEffect(prefs) {
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -165,8 +230,14 @@ fun RefuelingBayScreen(
                     sleepTimeoutSetting = prefs.getString(key, "60s") ?: "60s"
                     lastInteractionTimestamp = System.currentTimeMillis()
                 }
-                LightspeedPreferences.KEY_REFUELING_SLEEP_ACTION -> {
-                    sleepAction = prefs.getString(key, "overlay") ?: "overlay"
+                LightspeedPreferences.KEY_REFUELING_POCKET_LOCK -> {
+                    isPocketLockOptionEnabled = prefs.getBoolean(key, false)
+                }
+                LightspeedPreferences.KEY_REFUELING_STAY_OPEN_ON_UNPLUG -> {
+                    stayOpenOnUnplug = prefs.getBoolean(key, false)
+                }
+                LightspeedPreferences.KEY_REFUELING_GRAPH_SHOW_PREV -> {
+                    showPrevCharge = prefs.getBoolean(key, true)
                 }
             }
         }
@@ -174,9 +245,40 @@ fun RefuelingBayScreen(
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
 
-    // Smart Stack Memory State
+    // Smart Stack Memory, Endless Cycle & Pin-Default States
     var isStackMemoryEnabled by remember {
         mutableStateOf(LightspeedPreferences.isRefuelingStackMemoryEnabled(context))
+    }
+    var isStackLoopEnabled by remember {
+        mutableStateOf(LightspeedPreferences.isRefuelingStackLoopEnabled(context))
+    }
+    var pinnedStackWidgetId by remember {
+        mutableIntStateOf(LightspeedPreferences.getRefuelingStackPinnedWidgetId(context))
+    }
+    var activeStackWidgetId by remember {
+        mutableStateOf<Int?>(widgetIds.firstOrNull())
+    }
+    var hasPendingDeleteDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(widgetIds) {
+        if (pinnedStackWidgetId > 0 && pinnedStackWidgetId !in widgetIds) {
+            pinnedStackWidgetId = -1
+            LightspeedPreferences.setRefuelingStackPinnedWidgetId(context, -1)
+        }
+        if (activeStackWidgetId == null || activeStackWidgetId !in widgetIds) {
+            activeStackWidgetId = widgetIds.firstOrNull()
+        }
+    }
+
+    val isInteractiveEditOrModalOpen = isEditMode ||
+        showTacticalWidgetPicker ||
+        showCustomizationModal ||
+        dockedWidgetTune != null ||
+        hasPendingDeleteDialog
+    val isInteractiveEditOrModalOpenLatest by rememberUpdatedState(isInteractiveEditOrModalOpen)
+
+    LaunchedEffect(isInteractiveEditOrModalOpen) {
+        lastInteractionTimestamp = System.currentTimeMillis()
     }
 
     LaunchedEffect(externalInteractionTimestamp) {
@@ -264,25 +366,16 @@ fun RefuelingBayScreen(
                 }
             }
 
-            // Ensure FLAG_KEEP_SCREEN_ON is held continuously until custom sleep timer triggers with "screen_off"
-            if (!isSleeping || sleepAction != "screen_off") {
-                (activity as? LightspeedRefuelingActivity)?.enforceKeepScreenOn()
-            }
+            // Keep FLAG_KEEP_SCREEN_ON held continuously so OLED Shield curtain stays active without OS lock
+            (activity as? LightspeedRefuelingActivity)?.enforceKeepScreenOn()
 
-            // Check auto-sleep timeout
-            val idleDuration = System.currentTimeMillis() - lastInteractionTimestamp
-            if (sleepTimeoutMsLatest < Long.MAX_VALUE && idleDuration >= sleepTimeoutMsLatest && !isSleeping) {
-                LightspeedAccessibilityService.noteBayDark()
-                if (sleepAction == "screen_off") {
-                    lastInteractionTimestamp = System.currentTimeMillis()
-                    (activity as? LightspeedRefuelingActivity)?.clearKeepScreenOnForCustomSleep()
-                    if (com.sbf.lightspeed.system.ElevatedTaskCloser.isShizukuActive) {
-                        LightspeedRefuelingActivity.shizukuPanelOff = true
-                        com.sbf.lightspeed.system.ElevatedTaskCloser.execShizuku("cmd display power-off 0")
-                    } else {
-                        com.sbf.lightspeed.system.ActionDispatcher.execute(context, "system:lock_screen")
-                    }
-                } else {
+            // Check auto-sleep timeout (paused while Edit Mode, Widget Picker, Tune, or Studio panels are open)
+            if (isInteractiveEditOrModalOpenLatest) {
+                lastInteractionTimestamp = System.currentTimeMillis()
+            } else {
+                val idleDuration = System.currentTimeMillis() - lastInteractionTimestamp
+                if (sleepTimeoutMsLatest < Long.MAX_VALUE && idleDuration >= sleepTimeoutMsLatest && !isSleeping) {
+                    LightspeedAccessibilityService.noteBayDark()
                     isSleeping = true
                     (activity as? LightspeedRefuelingActivity)?.enforceKeepScreenOn()
                     val window = activity.window
@@ -296,20 +389,42 @@ fun RefuelingBayScreen(
         }
     }
 
-    // Sync System Bars & Accessibility Overlay Sleep Blackout with Sleep State
+    // Function to wake up from OLED sleep shield
+    fun wakeShield() {
+        val window = activity.window
+        (activity as? LightspeedRefuelingActivity)?.enforceKeepScreenOn()
+        isSleeping = false
+        val insetsController = WindowCompat.getInsetsController(window, window.decorView)
+        insetsController.show(WindowInsetsCompat.Type.systemBars())
+        val lp = window.attributes
+        lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        window.attributes = lp
+        lastInteractionTimestamp = System.currentTimeMillis()
+    }
+
+    // Sync System Bars & Accessibility Overlay Sleep Blackout with Sleep / Touch-Lock Complete Blackout State
+    val isTouchLockCompleteBlackoutActive = isManualTouchLocked && isTouchLockBlackoutOn && !isTouchLockOverlayRevealed
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    LaunchedEffect(isSleeping) {
+    LaunchedEffect(isSleeping, isTouchLockCompleteBlackoutActive) {
         val window = activity.window
         val insetsController = WindowCompat.getInsetsController(window, window.decorView)
         insetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        if (isSleeping) {
+        val needBlackoutCurtain = isSleeping || isTouchLockCompleteBlackoutActive
+        if (needBlackoutCurtain) {
             insetsController.hide(WindowInsetsCompat.Type.systemBars())
-            val isBlackoutEnabled = prefs.getBoolean(LightspeedPreferences.KEY_REFUELING_SLEEP_BLACKOUT, true)
+            val isBlackoutEnabled = isTouchLockCompleteBlackoutActive ||
+                prefs.getBoolean(LightspeedPreferences.KEY_REFUELING_SLEEP_BLACKOUT, true)
             try {
                 if (isBlackoutEnabled && LightspeedRefuelingActivity.isActive) {
-                    LightspeedAccessibilityService.instance?.showBaySleepBlackout()
+                    val useTouchToWake = isSleeping && !isTouchLockCompleteBlackoutActive
+                    LightspeedAccessibilityService.instance?.showBaySleepBlackout(
+                        touchToWake = useTouchToWake,
+                        onWake = if (useTouchToWake) {
+                            { activity.runOnUiThread { wakeShield() } }
+                        } else null
+                    )
                 }
-                while (isSleeping && LightspeedRefuelingActivity.isActive) {
+                while ((isSleeping || isTouchLockCompleteBlackoutActive) && LightspeedRefuelingActivity.isActive) {
                     if (!lifecycleOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
                         break
                     }
@@ -328,27 +443,24 @@ fun RefuelingBayScreen(
         }
     }
 
-    // Function to wake up from sleep shield
-    fun wakeShield() {
-        val window = activity.window
-        (activity as? LightspeedRefuelingActivity)?.isCustomSleepScreenOffTriggered = false
-        (activity as? LightspeedRefuelingActivity)?.enforceKeepScreenOn()
-        if (sleepAction == "screen_off" && com.sbf.lightspeed.system.ElevatedTaskCloser.isShizukuActive) {
-            com.sbf.lightspeed.system.ElevatedTaskCloser.execShizuku("cmd display power-on 0")
-        }
-        isSleeping = false
-        val insetsController = WindowCompat.getInsetsController(window, window.decorView)
-        insetsController.show(WindowInsetsCompat.Type.systemBars())
-        val lp = window.attributes
-        lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-        window.attributes = lp
-        lastInteractionTimestamp = System.currentTimeMillis()
-    }
-
     val animatedContentAlpha by animateFloatAsState(
         targetValue = if (isSleeping) 0f else 1f,
         animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
         label = "sleep_fade"
+    )
+    val activeDeckTheme = LocalDeckTheme.current
+    val shouldBlurFullBay = (showTacticalWidgetPicker || hasPendingDeleteDialog) &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+        activeDeckTheme.windowBlurRadiusPx > 0
+    val targetFullBayBlurDp = if (shouldBlurFullBay) {
+        activeDeckTheme.inAppBlurRadiusDp.coerceAtLeast(16f).dp
+    } else {
+        0.dp
+    }
+    val animatedFullBayBlurDp by animateDpAsState(
+        targetValue = targetFullBayBlurDp,
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+        label = "refueling_modal_blur"
     )
 
     // True Black OLED Root Box
@@ -359,9 +471,15 @@ fun RefuelingBayScreen(
     ) {
         // 1. Dashboard Content Layer (active only when awake or animating)
         if (!isSleeping || animatedContentAlpha > 0.01f) {
+            val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && animatedFullBayBlurDp > 0.5.dp) {
+                Modifier.blur(animatedFullBayBlurDp)
+            } else {
+                Modifier
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .then(blurModifier)
                     .pointerInput(Unit) {
                         detectTapGestures(
                             onTap = {
@@ -416,6 +534,7 @@ fun RefuelingBayScreen(
                             graphSpan = graphSpan,
                             graphUnpluggedMode = graphUnpluggedMode,
                             showGraphLabels = showGraphLabels,
+                            showPrevCharge = showPrevCharge,
                             dynamicArcColor = dynamicArcColor,
                             thermalBadgeColor = thermalBadgeColor,
                             currentTimeStr = currentTimeStr,
@@ -429,6 +548,13 @@ fun RefuelingBayScreen(
                                 val nextSpan = nextRefuelingGraphSpan(graphSpan)
                                 graphSpan = nextSpan
                                 prefs.edit().putString(LightspeedPreferences.KEY_REFUELING_GRAPH_SPAN, nextSpan).apply()
+                                com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(context)
+                            },
+                            onTogglePrevCharge = {
+                                val nextPrev = !showPrevCharge
+                                showPrevCharge = nextPrev
+                                prefs.edit().putBoolean(LightspeedPreferences.KEY_REFUELING_GRAPH_SHOW_PREV, nextPrev).apply()
+                                com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(context)
                             },
                             onUserInteraction = { lastInteractionTimestamp = System.currentTimeMillis() },
                             onDismiss = onDismiss,
@@ -447,14 +573,18 @@ fun RefuelingBayScreen(
                             appWidgetManager = appWidgetManager,
                             reorderVersion = reorderVersion,
                             isStackMemoryEnabled = isStackMemoryEnabled,
+                            isStackLoopEnabled = isStackLoopEnabled,
+                            pinnedStackWidgetId = pinnedStackWidgetId,
+                            activeStackWidgetId = activeStackWidgetId,
                             batteryStyle = batteryStyle,
                             gaugeScale = gaugeScale,
                             graphMode = graphMode,
                             graphSpan = graphSpan,
                             graphUnpluggedMode = graphUnpluggedMode,
                             showGraphLabels = showGraphLabels,
+                            showPrevCharge = showPrevCharge,
+                            stayOpenOnUnplug = stayOpenOnUnplug,
                             sleepTimeout = sleepTimeoutSetting,
-                            sleepAction = sleepAction,
                             splitRatio = if (isLandscape) splitRatioLandscape else splitRatioPortrait,
                             clockFormat = clockFormat,
                             dateFormat = dateFormat,
@@ -465,16 +595,64 @@ fun RefuelingBayScreen(
                                 dockedWidgetTune = tune
                                 if (tune != null) showCustomizationModal = false
                             },
+                            onActiveStackWidgetChange = { activeStackWidgetId = it },
+                            onDeleteDialogOpenChange = { hasPendingDeleteDialog = it },
                             onToggleLayoutMode = onToggleLayoutMode,
                             onToggleEditMode = onToggleEditMode,
                             onAddWidget = { showTacticalWidgetPicker = true },
-                            onRemoveWidget = onRemoveWidget,
+                            onRemoveWidget = { removedId ->
+                                if (removedId == pinnedStackWidgetId) {
+                                    pinnedStackWidgetId = -1
+                                    LightspeedPreferences.setRefuelingStackPinnedWidgetId(context, -1)
+                                }
+                                onRemoveWidget(removedId)
+                            },
                             onReorderWidget = onReorderWidget,
                             onReconfigureWidget = onReconfigureWidget,
                             onToggleStackMemory = {
-                                val newVal = !isStackMemoryEnabled
-                                isStackMemoryEnabled = newVal
-                                LightspeedPreferences.setRefuelingStackMemoryEnabled(context, newVal)
+                                val (nextMem, nextPinned) = toggleRefuelingStackMemoryState(
+                                    currentMemoryEnabled = isStackMemoryEnabled,
+                                    currentPinnedWidgetId = pinnedStackWidgetId
+                                )
+                                isStackMemoryEnabled = nextMem
+                                pinnedStackWidgetId = nextPinned
+                                LightspeedPreferences.setRefuelingStackMemoryEnabled(context, nextMem)
+                                LightspeedPreferences.setRefuelingStackPinnedWidgetId(context, nextPinned)
+                                com.sbf.lightspeed.system.LightspeedHapticEngine.tick(context)
+                                Toast.makeText(
+                                    context,
+                                    lsString(if (nextMem) R.string.ref_bay_stack_mem_toast_on else R.string.ref_bay_stack_mem_toast_off),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            },
+                            onToggleStackPin = {
+                                val targetId = activeStackWidgetId ?: widgetIds.firstOrNull() ?: return@RefuelingSecondaryPane
+                                val (nextMem, nextPinned) = toggleRefuelingStackPinState(
+                                    currentMemoryEnabled = isStackMemoryEnabled,
+                                    currentPinnedWidgetId = pinnedStackWidgetId,
+                                    activeWidgetId = targetId
+                                )
+                                isStackMemoryEnabled = nextMem
+                                pinnedStackWidgetId = nextPinned
+                                LightspeedPreferences.setRefuelingStackMemoryEnabled(context, nextMem)
+                                LightspeedPreferences.setRefuelingStackPinnedWidgetId(context, nextPinned)
+                                com.sbf.lightspeed.system.LightspeedHapticEngine.tick(context)
+                                Toast.makeText(
+                                    context,
+                                    lsString(if (nextPinned == targetId) R.string.ref_bay_stack_pin_toast_on else R.string.ref_bay_stack_pin_toast_off),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            },
+                            onToggleStackLoop = {
+                                val nextLoop = !isStackLoopEnabled
+                                isStackLoopEnabled = nextLoop
+                                LightspeedPreferences.setRefuelingStackLoopEnabled(context, nextLoop)
+                                com.sbf.lightspeed.system.LightspeedHapticEngine.tick(context)
+                                Toast.makeText(
+                                    context,
+                                    lsString(if (nextLoop) R.string.ref_bay_stack_loop_toast_on else R.string.ref_bay_stack_loop_toast_off),
+                                    Toast.LENGTH_SHORT
+                                ).show()
                             },
                             onBatteryStyleChange = {
                                 batteryStyle = it
@@ -499,14 +677,22 @@ fun RefuelingBayScreen(
                             onShowGraphLabelsChange = {
                                 showGraphLabels = it
                                 prefs.edit().putBoolean(LightspeedPreferences.KEY_REFUELING_GRAPH_LABELS, it).apply()
+                                com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(context)
+                            },
+                            onShowPrevChargeChange = {
+                                showPrevCharge = it
+                                prefs.edit().putBoolean(LightspeedPreferences.KEY_REFUELING_GRAPH_SHOW_PREV, it).apply()
+                                com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(context)
+                            },
+                            onStayOpenOnUnplugChange = {
+                                stayOpenOnUnplug = it
+                                prefs.edit().putBoolean(LightspeedPreferences.KEY_REFUELING_STAY_OPEN_ON_UNPLUG, it).apply()
+                                com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(context)
                             },
                             onSleepTimeoutChange = {
                                 sleepTimeoutSetting = it
                                 prefs.edit().putString(LightspeedPreferences.KEY_REFUELING_SLEEP_TIMEOUT, it).apply()
-                            },
-                            onSleepActionChange = {
-                                sleepAction = it
-                                prefs.edit().putString(LightspeedPreferences.KEY_REFUELING_SLEEP_ACTION, it).apply()
+                                com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(context)
                             },
                             onSplitRatioChange = { newRatio ->
                                 if (isLandscape) {
@@ -542,7 +728,7 @@ fun RefuelingBayScreen(
         }
 
         // 2. Full-Screen Sleep Shield Layer (TOPMOST)
-        if (isSleeping) {
+        if (isSleeping && !isProximityCovered) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -564,6 +750,97 @@ fun RefuelingBayScreen(
                         )
                     }
             )
+        }
+
+        // 2b. Refined Tactical HUD Touch-Lock Button (low-profile, blends cleanly with OLED Refueling Bay)
+        if (!isSleeping && !isProximityCovered && !isManualTouchLocked && !showTacticalWidgetPicker && !showCustomizationModal) {
+            val hudSnapshot = LocalDeckTheme.current
+            val hudOptical = hudSnapshot.resolveOpticalColors()
+            val lockCorner = (hudSnapshot.cornerRadiusDp * 0.42f).coerceIn(10f, 14f).dp
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .safeDrawingPadding()
+                    .padding(top = 6.dp, end = 8.dp)
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(lockCorner))
+                    .clickable {
+                        com.sbf.lightspeed.system.LightspeedHapticEngine.centralCommandClick(context)
+                        isTouchLockOledDimOn = false
+                        isTouchLockBlackoutOn = false
+                        isTouchLockOverlayRevealed = false
+                        isManualTouchLocked = true
+                    }
+                    .zIndex(9000f),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(lockCorner))
+                        .background(hudOptical.panelColor.copy(alpha = 0.54f))
+                        .border(0.8.dp, hudOptical.borderColor.copy(alpha = 0.30f), RoundedCornerShape(lockCorner)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Lock,
+                        contentDescription = lsString(R.string.act_touch_lock),
+                        tint = LightspeedStyle.colors.textPrimary.copy(alpha = 0.80f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
+
+        // 2c. Manual Touch-Lock Shield (clear bay, adjustable OLED Dim, or Complete Blackout curtain)
+        if (isManualTouchLocked && !isProximityCovered) {
+            RefuelingTouchLockOverlay(
+                context = context,
+                onUnlocked = {
+                    isManualTouchLocked = false
+                    isTouchLockOledDimOn = false
+                    isTouchLockBlackoutOn = false
+                    isTouchLockOverlayRevealed = false
+                    lastInteractionTimestamp = System.currentTimeMillis()
+                },
+                oledDimEnabled = isTouchLockOledDimOn,
+                onToggleOledDim = { isTouchLockOledDimOn = it },
+                dimBrightness = touchLockDimBrightness,
+                onDimBrightnessChange = { next ->
+                    val clamped = next.coerceIn(0f, 1f)
+                    touchLockDimBrightness = clamped
+                    prefs.edit().putFloat(LightspeedPreferences.KEY_TOUCH_LOCK_BRIGHTNESS, clamped).apply()
+                },
+                completeBlackoutEnabled = isTouchLockBlackoutOn,
+                onToggleCompleteBlackout = { isTouchLockBlackoutOn = it },
+                onRevealStateChanged = { isTouchLockOverlayRevealed = it }
+            )
+        }
+
+        // 2d. Automatic Proximity Pocket-Lock Shield (true black, swallows 100% of touches while occluded)
+        if (isPocketLockOptionEnabled && isProximityCovered) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
+                    .zIndex(10000f)
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                event.changes.forEach { it.consume() }
+                            }
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = lsString(R.string.ref_bay_pocket_locked),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = LightspeedStyle.colors.textSecondary.copy(alpha = 0.35f)
+                )
+            }
         }
 
         // 3. Tactical In-App Widget Picker Modal

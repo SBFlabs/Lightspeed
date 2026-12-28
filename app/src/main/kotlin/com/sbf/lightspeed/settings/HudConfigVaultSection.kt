@@ -1,7 +1,6 @@
 package com.sbf.lightspeed.settings
 
 import android.net.Uri
-import android.text.format.DateUtils
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -43,6 +42,7 @@ import com.sbf.lightspeed.R
 import com.sbf.lightspeed.system.LightspeedHapticEngine
 import com.sbf.lightspeed.system.LightspeedInfinityManager
 import com.sbf.lightspeed.system.LightspeedLanguageEngine
+import com.sbf.lightspeed.system.LightspeedLocaleEngine
 import com.sbf.lightspeed.system.LightspeedPreferences
 import com.sbf.lightspeed.system.LightspeedVocabulary
 import com.sbf.lightspeed.system.defaultPrefs
@@ -68,8 +68,10 @@ fun HudConfigVaultSection(
     val canStartTrial = remember(unlockEpoch) { LightspeedInfinityManager.canStartTrial(context) }
     val syncStatus by LightspeedSafSyncEngine.status.collectAsState()
     val remoteInventory by LightspeedSafSyncEngine.remoteInventory.collectAsState()
+    val syncDataEpoch by LightspeedSafSyncEngine.syncDataEpoch.collectAsState()
     var showInfinityDialog by remember { mutableStateOf(false) }
     var syncScope by remember { mutableStateOf(LightspeedSafSyncEngine.getSyncScope(context)) }
+    var triggerConfig by remember { mutableStateOf(LightspeedSafSyncEngine.getSyncTriggers(context)) }
     var enabledVaultSlices by remember { mutableStateOf(LightspeedSafSyncEngine.getEnabledVaultSlices(context)) }
     var gearSetIds by remember { mutableStateOf(LightspeedSafSyncEngine.discoverGearSetIds(context)) }
     var pendingGateFolderName by remember { mutableStateOf<String?>(null) }
@@ -85,9 +87,10 @@ fun HudConfigVaultSection(
         mutableStateOf(prefs.getBoolean(LightspeedPreferences.KEY_LIVE_SYNC_CARD_AT_BOTTOM, false))
     }
 
-    LaunchedEffect(isExpanded) {
+    LaunchedEffect(isExpanded, syncDataEpoch) {
         if (isExpanded) {
             syncScope = LightspeedSafSyncEngine.getSyncScope(context)
+            triggerConfig = LightspeedSafSyncEngine.getSyncTriggers(context)
             gearSetIds = LightspeedSafSyncEngine.discoverGearSetIds(context)
             enabledVaultSlices = LightspeedSafSyncEngine.getEnabledVaultSlices(context, gearSetIds)
             val status = LightspeedSafSyncEngine.refreshStatus(context)
@@ -165,101 +168,94 @@ fun HudConfigVaultSection(
                             treePickerLauncher.launch(null)
                         }
                     }
-                    .padding(14.dp),
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                val subText = when {
+                    !isInfinityUnlocked -> lsString(R.string.saf_sync_desc_locked)
+                    syncStatus.state == LightspeedSafSyncEngine.SyncState.NEEDS_RECONNECT ->
+                        syncStatus.detail?.takeIf { it.isNotBlank() }?.let {
+                            "${lsString(R.string.saf_sync_status_reconnect)}: $it"
+                        } ?: lsString(R.string.saf_sync_status_reconnect)
+                    syncStatus.state == LightspeedSafSyncEngine.SyncState.SYNCING ->
+                        lsString(R.string.saf_sync_status_syncing)
+                    syncStatus.state == LightspeedSafSyncEngine.SyncState.SYNCED && syncStatus.lastSyncMs > 0L -> {
+                        val rel = formatLocalizedRelativeSyncTime(
+                            lastSyncMs = syncStatus.lastSyncMs,
+                            nowMs = System.currentTimeMillis(),
+                            language = LightspeedLocaleEngine.state.primary
+                        )
+                        lsString(R.string.saf_sync_status_synced, syncStatus.folderLabel ?: "Folder", rel)
+                    }
+                    syncStatus.state == LightspeedSafSyncEngine.SyncState.READY ->
+                        lsString(R.string.saf_sync_status_ready, syncStatus.folderLabel ?: "Folder")
+                    syncStatus.state == LightspeedSafSyncEngine.SyncState.ERROR ->
+                        syncStatus.detail?.takeIf { it.isNotBlank() }?.let {
+                            "$it — ${lsString(R.string.saf_sync_retry_hint)}"
+                        } ?: lsString(R.string.saf_sync_status_error)
+                    else -> lsString(R.string.saf_sync_desc)
+                }
+
+                // Clean top-aligned header row: Icon + 1-line Title & Inline Badges + Position/Collapse buttons
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
                             .background(lsColors.accentGold.copy(alpha = 0.16f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.CloudSync,
                             contentDescription = null,
-                            tint = lsColors.accentGold
+                            tint = lsColors.accentGold,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
                         Text(
                             text = lsString(R.string.saf_sync_title),
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.5.sp,
+                            fontSize = 14.sp,
                             color = lsColors.textPrimary,
-                            maxLines = 2,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        @OptIn(ExperimentalLayoutApi::class)
-                        FlowRow(
+                        Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = "BETA",
-                                fontSize = 9.5.sp,
+                                fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(RoundedCornerShape(5.dp))
                                     .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    .padding(horizontal = 5.5.dp, vertical = 1.5.dp)
                             )
                             if (!isInfinityUnlocked) {
                                 Text(
                                     text = "INFINITY",
-                                    fontSize = 9.5.sp,
+                                    fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = lsColors.accentGold,
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
+                                        .clip(RoundedCornerShape(5.dp))
                                         .background(lsColors.accentGold.copy(alpha = 0.14f))
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        .padding(horizontal = 5.5.dp, vertical = 1.5.dp)
                                 )
                             }
                         }
-                        val subText = when {
-                            !isInfinityUnlocked -> lsString(R.string.saf_sync_desc_locked)
-                            syncStatus.state == LightspeedSafSyncEngine.SyncState.NEEDS_RECONNECT ->
-                                syncStatus.detail?.takeIf { it.isNotBlank() }?.let {
-                                    "${lsString(R.string.saf_sync_status_reconnect)}: $it"
-                                } ?: lsString(R.string.saf_sync_status_reconnect)
-                            syncStatus.state == LightspeedSafSyncEngine.SyncState.SYNCING ->
-                                lsString(R.string.saf_sync_status_syncing)
-                            syncStatus.state == LightspeedSafSyncEngine.SyncState.SYNCED && syncStatus.lastSyncMs > 0L -> {
-                                val rel = DateUtils.getRelativeTimeSpanString(
-                                    syncStatus.lastSyncMs,
-                                    System.currentTimeMillis(),
-                                    DateUtils.MINUTE_IN_MILLIS
-                                )
-                                lsString(R.string.saf_sync_status_synced, syncStatus.folderLabel ?: "Folder", rel.toString())
-                            }
-                            syncStatus.state == LightspeedSafSyncEngine.SyncState.READY ->
-                                lsString(R.string.saf_sync_status_ready, syncStatus.folderLabel ?: "Folder")
-                            syncStatus.state == LightspeedSafSyncEngine.SyncState.ERROR ->
-                                syncStatus.detail?.takeIf { it.isNotBlank() }?.let {
-                                    "$it — ${lsString(R.string.saf_sync_retry_hint)}"
-                                } ?: lsString(R.string.saf_sync_status_error)
-                            else -> lsString(R.string.saf_sync_desc)
-                        }
-                        Text(
-                            text = subText,
-                            fontSize = 12.sp,
-                            maxLines = if (isLiveSyncCollapsed) 2 else 3,
-                            overflow = TextOverflow.Ellipsis,
-                            color = when (syncStatus.state) {
-                                LightspeedSafSyncEngine.SyncState.NEEDS_RECONNECT -> lsColors.accentWarn
-                                LightspeedSafSyncEngine.SyncState.ERROR -> lsColors.accentDanger
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
-                            }
-                        )
                     }
-                    Spacer(modifier = Modifier.width(4.dp))
                     Box(
                         modifier = Modifier
                             .size(28.dp)
@@ -297,6 +293,21 @@ fun HudConfigVaultSection(
                         )
                     }
                 }
+
+                // Full-width description spanning cleanly beneath the header row (no narrow column squeeze)
+                Text(
+                    text = subText,
+                    fontSize = 11.8.sp,
+                    lineHeight = 16.sp,
+                    maxLines = if (isLiveSyncCollapsed) 2 else 3,
+                    overflow = TextOverflow.Ellipsis,
+                    color = when (syncStatus.state) {
+                        LightspeedSafSyncEngine.SyncState.NEEDS_RECONNECT -> lsColors.accentWarn
+                        LightspeedSafSyncEngine.SyncState.ERROR -> lsColors.accentDanger
+                        else -> lsColors.textSecondary.copy(alpha = 0.88f)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
 
                 if (!isInfinityUnlocked && !isLiveSyncCollapsed && canStartTrial) {
                     Row(
@@ -395,7 +406,10 @@ fun HudConfigVaultSection(
                                 text = primaryLabel,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
 
@@ -410,7 +424,10 @@ fun HudConfigVaultSection(
                                 Text(
                                     text = lsString(R.string.saf_sync_btn_change),
                                     fontSize = 12.sp,
-                                    color = lsColors.textPrimary
+                                    color = lsColors.textPrimary,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             Box(
@@ -423,7 +440,10 @@ fun HudConfigVaultSection(
                                 Text(
                                     text = lsString(R.string.saf_sync_btn_disconnect),
                                     fontSize = 12.sp,
-                                    color = lsColors.accentDanger
+                                    color = lsColors.accentDanger,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -438,12 +458,16 @@ fun HudConfigVaultSection(
                         )
                         SafSyncGranularAccordionsBlock(
                             scopeState = syncScope,
+                            triggerConfig = triggerConfig,
                             enabledSlices = enabledVaultSlices,
                             gearSetIds = gearSetIds,
                             onToggleCategory = { cat, enabled ->
                                 val next = syncScope.withCategory(cat, enabled)
                                 syncScope = next
                                 LightspeedSafSyncEngine.setCategoryEnabled(context, cat, enabled)
+                            },
+                            onUpdateTriggers = { transform ->
+                                triggerConfig = LightspeedSafSyncEngine.updateSyncTriggers(context, transform)
                             },
                             onToggleSlice = { sliceId, enabled ->
                                 LightspeedSafSyncEngine.setVaultSliceEnabled(context, sliceId, enabled)
@@ -693,4 +717,96 @@ fun HudConfigVaultSection(
             onDismiss = { showClearRemoteDialog = false }
         )
     }
+}
+
+internal enum class RelativePluralForm { ONE, DUAL, ONE_PLURAL, FEW, MANY }
+
+/**
+ * Pure plural-form classifier for localized Live Sync relative timestamps across EN, AR, ES, PT, RU.
+ */
+internal fun selectRelativePluralForm(
+    count: Int,
+    language: LightspeedLocaleEngine.AppLanguage
+): RelativePluralForm {
+    if (count <= 1) return RelativePluralForm.ONE
+    return when (language) {
+        LightspeedLocaleEngine.AppLanguage.AR -> when {
+            count == 2 -> RelativePluralForm.DUAL
+            count % 100 in 3..10 -> RelativePluralForm.FEW
+            else -> RelativePluralForm.MANY
+        }
+        LightspeedLocaleEngine.AppLanguage.RU -> {
+            val mod100 = count % 100
+            val mod10 = count % 10
+            when {
+                mod10 == 1 && mod100 != 11 -> RelativePluralForm.ONE_PLURAL
+                mod10 in 2..4 && mod100 !in 12..14 -> RelativePluralForm.FEW
+                else -> RelativePluralForm.MANY
+            }
+        }
+        else -> RelativePluralForm.MANY
+    }
+}
+
+private fun resolveRelativeUnit(
+    count: Int,
+    language: LightspeedLocaleEngine.AppLanguage,
+    oneRes: Int,
+    dualRes: Int,
+    onePluralRes: Int,
+    fewRes: Int,
+    manyRes: Int
+): String = when (selectRelativePluralForm(count, language)) {
+    RelativePluralForm.ONE -> lsString(oneRes)
+    RelativePluralForm.DUAL -> lsString(dualRes)
+    RelativePluralForm.ONE_PLURAL -> lsString(onePluralRes, count)
+    RelativePluralForm.FEW -> lsString(fewRes, count)
+    RelativePluralForm.MANY -> lsString(manyRes, count)
+}
+
+/**
+ * Formats a relative sync timestamp using Lightspeed's active in-app locale ([LightspeedLocaleEngine])
+ * instead of Android's system-locale `DateUtils`, preventing English fallbacks in AR/RU/ES/PT.
+ */
+internal fun formatLocalizedRelativeSyncTime(
+    lastSyncMs: Long,
+    nowMs: Long = System.currentTimeMillis(),
+    language: LightspeedLocaleEngine.AppLanguage = LightspeedLocaleEngine.state.primary
+): String {
+    val elapsedMs = (nowMs - lastSyncMs).coerceAtLeast(0L)
+    val minutes = elapsedMs / 60_000L
+    if (minutes < 1L) return lsString(R.string.saf_sync_rel_just_now)
+    if (minutes < 60L) {
+        return resolveRelativeUnit(
+            count = minutes.toInt(),
+            language = language,
+            oneRes = R.string.saf_sync_rel_min_one,
+            dualRes = R.string.saf_sync_rel_min_dual,
+            onePluralRes = R.string.saf_sync_rel_min_one_plural,
+            fewRes = R.string.saf_sync_rel_min_few,
+            manyRes = R.string.saf_sync_rel_min_many
+        )
+    }
+    val hours = minutes / 60L
+    if (hours < 24L) {
+        return resolveRelativeUnit(
+            count = hours.toInt(),
+            language = language,
+            oneRes = R.string.saf_sync_rel_hour_one,
+            dualRes = R.string.saf_sync_rel_hour_dual,
+            onePluralRes = R.string.saf_sync_rel_hour_one_plural,
+            fewRes = R.string.saf_sync_rel_hour_few,
+            manyRes = R.string.saf_sync_rel_hour_many
+        )
+    }
+    val days = (hours / 24L).coerceAtLeast(1L)
+    return resolveRelativeUnit(
+        count = days.toInt(),
+        language = language,
+        oneRes = R.string.saf_sync_rel_day_one,
+        dualRes = R.string.saf_sync_rel_day_dual,
+        onePluralRes = R.string.saf_sync_rel_day_one_plural,
+        fewRes = R.string.saf_sync_rel_day_few,
+        manyRes = R.string.saf_sync_rel_day_many
+    )
 }

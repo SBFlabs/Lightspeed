@@ -20,11 +20,12 @@ internal fun LightspeedAccessibilityService.handleDisplayOrientationChange() {
     val isLandscape = rotation == Surface.ROTATION_90 || rotation == Surface.ROTATION_270
 
     if (policy == "portrait_only" && isLandscape) {
-        setOverlaysVisible(false)
+        updateOverlaysVisibility()
     } else {
         updateOverlaysVisibility()
         resyncOverlayMetrics()
     }
+    com.sbf.lightspeed.system.display.LightspeedTelemetryHudOverlay.onConfigurationChanged(this)
 
     // Check if landscape dock charging trigger activates upon rotating to landscape
     val trigger = prefs.getString(LightspeedPreferences.KEY_REFUELING_BAY_TRIGGER, "disabled") ?: "disabled"
@@ -63,46 +64,38 @@ internal fun LightspeedAccessibilityService.registerSystemStateReceiver() {
 
             when (action) {
                 Intent.ACTION_DREAMING_STARTED -> {
+                    com.sbf.lightspeed.system.display.LightspeedEyeCareEngine.onScreenStateChanged(this@registerSystemStateReceiver, false)
                     if (!LightspeedRefuelingActivity.isActive) {
                         updateOverlaysVisibility(isLocked = true, currentPkg = null)
                     }
                 }
                 Intent.ACTION_SCREEN_OFF -> {
+                    com.sbf.lightspeed.system.display.LightspeedEyeCareEngine.onScreenStateChanged(this@registerSystemStateReceiver, false)
                     com.sbf.lightspeed.system.bot.LightspeedBotEngine.cancelAllAutomationAndRecording(this@registerSystemStateReceiver)
+                    com.sbf.lightspeed.system.display.LightspeedTouchLockOverlay.dismiss()
                     hideBaySleepBlackout()
                     com.sbf.lightspeed.system.LightspeedOrientationManager.onScreenOff(this@registerSystemStateReceiver)
                     com.sbf.lightspeed.system.LightspeedPowerKeyEngine.onScreenOff(this@registerSystemStateReceiver)
+                    com.sbf.lightspeed.system.LightspeedThreeFingerEngine.onScreenOff()
                     com.sbf.lightspeed.system.LightspeedVolumeKeyEngine.onScreenOff()
                     com.sbf.lightspeed.system.LightspeedTimeoutEngine.onScreenOff()
                     com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.setScreenInteractive(this@registerSystemStateReceiver, false)
                     com.sbf.lightspeed.system.display.LightspeedDisplayWellnessResetEngine.onScreenOff(this@registerSystemStateReceiver)
-                    if (LightspeedRefuelingActivity.shizukuPanelOff) {
-                        // The panel was blanked by Shizuku without a real sleep, so this broadcast is the
-                        // user's first power press. Wait for the sleep transition to finish, then wake immediately
-                        // and re-show Refueling Bay so one press resumes instead of two.
-                        LightspeedRefuelingActivity.shizukuPanelOff = false
-                        handler.postDelayed({
-                            if (com.sbf.lightspeed.system.ElevatedTaskCloser.isShizukuActive) {
-                                com.sbf.lightspeed.system.ElevatedTaskCloser.execShizuku(
-                                    "cmd display power-on 0; input keyevent KEYCODE_WAKEUP"
-                                )
-                            }
-                            launchRefuelingActivity()
-                        }, 250L)
-                        return
-                    }
-                    if (!LightspeedRefuelingActivity.isActive) {
+                    val wasRefuelingActive = LightspeedRefuelingActivity.isActive
+                    val wasLocked = (getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.isKeyguardLocked == true
+                    if (!wasRefuelingActive) {
                         updateOverlaysVisibility(isLocked = true, currentPkg = null)
                     }
-                    if (prefs.getString(LightspeedPreferences.KEY_REFUELING_DISMISS_BEHAVIOR, "session") == "screen_off") {
-                        LightspeedRefuelingActivity.isChargingSessionDismissed = false
-                    }
-                    checkScreenOffRefuelingTrigger(prefs)
-                    com.sbf.lightspeed.system.display.LightspeedEyeCareEngine.onScreenStateChanged(this@registerSystemStateReceiver, false)
+                    checkScreenOffRefuelingTrigger(
+                        prefs = prefs,
+                        wasRefuelingActive = wasRefuelingActive,
+                        wasLocked = wasLocked
+                    )
                     com.sbf.lightspeed.system.display.LightspeedTelemetryHudOverlay.onScreenStateChanged(this@registerSystemStateReceiver, false)
                     com.sbf.lightspeed.system.display.LightspeedSmartPixelsOverlay.onScreenStateChanged(this@registerSystemStateReceiver, false)
                 }
                 Intent.ACTION_SCREEN_ON -> {
+                    RefuelingPowerLogic.noteScreenOn()
                     if (!LightspeedRefuelingActivity.isActive) {
                         hideBaySleepBlackout()
                     }
@@ -110,6 +103,8 @@ internal fun LightspeedAccessibilityService.registerSystemStateReceiver() {
                     com.sbf.lightspeed.system.display.LightspeedTelemetryHudOverlay.onScreenStateChanged(this@registerSystemStateReceiver, true)
                     com.sbf.lightspeed.system.display.LightspeedSmartPixelsOverlay.onScreenStateChanged(this@registerSystemStateReceiver, true)
                     com.sbf.lightspeed.system.LightspeedPowerKeyEngine.onScreenOn(this@registerSystemStateReceiver)
+                    com.sbf.lightspeed.system.LightspeedThreeFingerEngine.onScreenOn(this@registerSystemStateReceiver)
+                    com.sbf.lightspeed.system.LightspeedTimeoutEngine.syncStayOnWhileChargingState(this@registerSystemStateReceiver, forceScreenInteractive = true)
                     val keyguardManager = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
                     val isLocked = keyguardManager?.isKeyguardLocked == true
                     if (!isLocked) {
@@ -130,12 +125,16 @@ internal fun LightspeedAccessibilityService.registerSystemStateReceiver() {
                     }
                 }
                 Intent.ACTION_DREAMING_STOPPED, Intent.ACTION_USER_PRESENT -> {
+                    RefuelingPowerLogic.noteUserActivity()
                     if (!LightspeedRefuelingActivity.isActive) {
                         hideBaySleepBlackout()
                     }
                     com.sbf.lightspeed.system.LightspeedPowerKeyEngine.onScreenOn(this@registerSystemStateReceiver)
+                    com.sbf.lightspeed.system.LightspeedThreeFingerEngine.onScreenOn(this@registerSystemStateReceiver)
+                    com.sbf.lightspeed.system.LightspeedTimeoutEngine.syncStayOnWhileChargingState(this@registerSystemStateReceiver, forceScreenInteractive = true)
                     val keyguardManager = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
                     val isLocked = keyguardManager?.isKeyguardLocked == true
+                    com.sbf.lightspeed.system.display.LightspeedEyeCareEngine.onScreenStateChanged(this@registerSystemStateReceiver, true)
 
                     updateOverlaysVisibility(isLocked, null)
                     ensureOverlaysAttached()
@@ -145,8 +144,7 @@ internal fun LightspeedAccessibilityService.registerSystemStateReceiver() {
                     com.sbf.lightspeed.system.display.LightspeedTelemetryHudOverlay.refreshState(this@registerSystemStateReceiver)
 
                     com.sbf.lightspeed.system.LightspeedOrientationManager.onDeviceUnlocked(this@registerSystemStateReceiver)
-                    com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.setScreenInteractive(this@registerSystemStateReceiver, true)
-                    com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleAutoPull(this@registerSystemStateReceiver)
+                    com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.onScreenUnlocked(this@registerSystemStateReceiver)
 
                     val activePkg = rootInActiveWindow?.packageName?.toString()
                         ?: com.sbf.lightspeed.system.LightspeedOrientationEngine.getDefaultLauncherPackage(this@registerSystemStateReceiver)
@@ -162,6 +160,7 @@ internal fun LightspeedAccessibilityService.registerSystemStateReceiver() {
                     }, 250L)
                 }
                 Intent.ACTION_POWER_CONNECTED -> {
+                    com.sbf.lightspeed.system.LightspeedTimeoutEngine.syncStayOnWhileChargingState(this@registerSystemStateReceiver)
                     RefuelingTelemetryHistoryBuffer.sampleBatteryNow(
                         context = this@registerSystemStateReceiver,
                         forceChargingState = true,
@@ -171,6 +170,7 @@ internal fun LightspeedAccessibilityService.registerSystemStateReceiver() {
                     checkPowerConnectedRefuelingTrigger(prefs)
                 }
                 Intent.ACTION_POWER_DISCONNECTED -> {
+                    com.sbf.lightspeed.system.LightspeedTimeoutEngine.syncStayOnWhileChargingState(this@registerSystemStateReceiver)
                     stopChargeTelemetrySampling()
                     RefuelingTelemetryHistoryBuffer.sampleBatteryNow(
                         context = this@registerSystemStateReceiver,
@@ -240,6 +240,7 @@ internal fun LightspeedAccessibilityService.stopChargeTelemetrySampling() {
 internal fun LightspeedAccessibilityService.teardown() {
     stopChargeTelemetrySampling()
     LightspeedKeyEngine.reset()
+    com.sbf.lightspeed.system.LightspeedThreeFingerEngine.stopMonitor()
     com.sbf.lightspeed.system.LightspeedBackTapEngine.destroy()
     com.sbf.lightspeed.system.LightspeedOrientationManager.stopActiveSensorPortraitDriver()
     com.sbf.lightspeed.system.display.LightspeedTelemetryHudOverlay.detachOverlay()
@@ -255,6 +256,7 @@ internal fun LightspeedAccessibilityService.teardown() {
         try { contentResolver.unregisterContentObserver(it) } catch (e: Exception) { logSwallowed("LightspeedAccessibilityReceiver", "teardown:notifAccess", e) }
         notificationAccessObserver = null
     }
+    unregisterOverlayTelemetryLifecycle()
     com.sbf.lightspeed.system.LightspeedMediaManager.onAccessibilityServiceDestroyed()
     systemStateReceiver?.let {
         try { unregisterReceiver(it) } catch (e: Exception) { logSwallowed("LightspeedAccessibilityReceiver", "teardown:149", e) }
@@ -316,6 +318,7 @@ internal fun LightspeedAccessibilityService.teardown() {
     com.sbf.lightspeed.system.display.LightspeedEyeRestOverlay.dismiss()
     com.sbf.lightspeed.system.display.LightspeedDisplayWellnessResetEngine.clearVideoOverride(this)
     com.sbf.lightspeed.system.display.LightspeedConsciousAirlockOverlay.dismiss()
+    com.sbf.lightspeed.system.display.LightspeedTouchLockOverlay.dismiss()
     com.sbf.lightspeed.system.LightspeedSpacePodOverlay.hide()
     com.sbf.lightspeed.settings.CentralCommandBackdropBlur.clearBitmap()
     com.sbf.lightspeed.settings.CentralCommandBackdropBlur.onHudHidden()

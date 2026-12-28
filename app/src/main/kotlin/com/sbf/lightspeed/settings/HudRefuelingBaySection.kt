@@ -410,6 +410,24 @@ fun HudRefuelingBaySection(
                 onChanged = { onRefreshNeeded() }
             )
 
+            PrefToggleRow(
+                prefs = prefs,
+                prefKey = LightspeedPreferences.KEY_REFUELING_POCKET_LOCK,
+                defaultVal = false,
+                title = lsString(R.string.ref_pocket_lock_title),
+                subtitle = lsString(R.string.ref_pocket_lock_sub),
+                onChanged = { onRefreshNeeded() }
+            )
+
+            PrefToggleRow(
+                prefs = prefs,
+                prefKey = LightspeedPreferences.KEY_REFUELING_STAY_OPEN_ON_UNPLUG,
+                defaultVal = false,
+                title = lsString(R.string.ref_stay_open_unplug_title),
+                subtitle = lsString(R.string.ref_stay_open_unplug_sub),
+                onChanged = { onRefreshNeeded() }
+            )
+
             Button(
                 onClick = {
                     val intent = Intent(context, com.sbf.lightspeed.LightspeedRefuelingActivity::class.java).apply {

@@ -791,7 +791,7 @@ internal fun LightspeedCruiseOverlay.drawCategoryTopHudStrip(
     canvas.restoreToCount(hudLayerCount)
 
     if (!widgetSettlePending) {
-        updateCategoryAppWidgetView()
+        syncCategoryAppWidgetsFromDrawIfNeeded(catId)
     }
 }
 

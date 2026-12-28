@@ -54,20 +54,30 @@ object SonicAppVolumeEngine {
 
     fun setAppVolume(context: Context, packageName: String, volume: Float) {
         val clamped = volume.coerceIn(0.0f, 2.0f)
-        packageVolumeCache[packageName] = clamped
-        context.defaultPrefs().edit()
-            .putBoolean(LightspeedPreferences.KEY_SONIC_DECK_ENABLED, true)
-            .putFloat(LightspeedPreferences.KEY_PER_APP_VOLUME_PREFIX + packageName, clamped)
-            .apply()
-        if (kotlin.math.abs(clamped - 1.0f) > 0.01f || SonicVoiceIsolationEngine.needsPrivilegedServiceInBackground(context)) {
+        val isUnity = kotlin.math.abs(clamped - 1.0f) <= 0.01f
+        val effective = if (isUnity) 1.0f else clamped
+        packageVolumeCache[packageName] = effective
+        val editor = context.defaultPrefs().edit()
+        if (isUnity) {
+            editor.remove(LightspeedPreferences.KEY_PER_APP_VOLUME_PREFIX + packageName)
+        } else {
+            editor
+                .putBoolean(LightspeedPreferences.KEY_SONIC_DECK_ENABLED, true)
+                .putFloat(LightspeedPreferences.KEY_PER_APP_VOLUME_PREFIX + packageName, effective)
+        }
+        editor.apply()
+        if (!isUnity || SonicVoiceIsolationEngine.needsPrivilegedServiceInBackground(context)) {
             SonicVoiceIsolationEngine.ensureBound(context)
         }
         try {
-            SonicVoiceIsolationEngine.userService?.setPackageVolume(packageName, clamped)
+            SonicVoiceIsolationEngine.userService?.setPackageVolume(packageName, effective)
         } catch (e: Exception) {
             logSwallowed("SonicAppVolumeEngine", "setAppVolume:userService", e)
         }
-        applyVolumeToPackage(packageName, clamped)
+        applyVolumeToPackage(packageName, effective)
+        if (isUnity && !com.sbf.lightspeed.system.UnifiedSystemDeckHost.isShowing()) {
+            SonicVoiceIsolationEngine.teardownIfIdle(context)
+        }
     }
 
     fun reapplyAllVolumesToUserService(context: Context) {
@@ -215,6 +225,9 @@ object SonicAppVolumeEngine {
         if (removed) ed.apply()
         packageVolumeCache.clear()
         resetAllAppVolumesToUnity()
+        if (!com.sbf.lightspeed.system.UnifiedSystemDeckHost.isShowing()) {
+            SonicVoiceIsolationEngine.teardownIfIdle(context)
+        }
     }
 
     fun resetAllAppVolumesToUnity() {

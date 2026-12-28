@@ -15,6 +15,9 @@ object ScreenTimeExclusions {
     const val GROUP_LS_SEARCH = "ls_search"
     const val GROUP_LS_COCKPIT = "ls_cockpit"
     const val GROUP_LS_WIDGETS = "ls_widgets"
+    const val GROUP_BROWSER_CUSTOM_TABS = "browser_custom_tabs"
+    const val GROUP_BROWSER_PWAS = "browser_pwas"
+    const val GROUP_CHAT_BUBBLES = "chat_bubbles"
     const val GROUP_LAUNCHER = "launcher"
     const val GROUP_SYSTEMUI = "systemui"
     const val GROUP_SETTINGS = "settings"
@@ -25,6 +28,9 @@ object ScreenTimeExclusions {
         GROUP_LS_SEARCH,
         GROUP_LS_COCKPIT,
         GROUP_LS_WIDGETS,
+        GROUP_BROWSER_CUSTOM_TABS,
+        GROUP_BROWSER_PWAS,
+        GROUP_CHAT_BUBBLES,
         GROUP_LAUNCHER,
         GROUP_SYSTEMUI,
         GROUP_SETTINGS
@@ -89,6 +95,9 @@ object ScreenTimeExclusions {
                 "com.sbf.lightspeed.settings.SpacePodLongClickActivity"
             )
         ),
+        RecommendedGroup(id = GROUP_BROWSER_CUSTOM_TABS),
+        RecommendedGroup(id = GROUP_BROWSER_PWAS),
+        RecommendedGroup(id = GROUP_CHAT_BUBBLES),
         RecommendedGroup(id = GROUP_LAUNCHER, packages = setOfNotNull(launcherPackage)),
         RecommendedGroup(id = GROUP_SYSTEMUI, packages = setOf("com.android.systemui")),
         RecommendedGroup(id = GROUP_SETTINGS, packages = setOf("com.android.settings"))
@@ -221,4 +230,24 @@ object ScreenTimeExclusions {
 
     fun excludedActivityClasses(context: Context, prefs: SharedPreferences): Set<String> =
         computeEffectiveActivityClasses(recommendedGroups(context), excludedGroupIds(prefs))
+
+    fun excludedEventPredicate(prefs: SharedPreferences): ((String, String?) -> Boolean)? {
+        val ids = excludedGroupIds(prefs)
+        val excludeCustomTabs = GROUP_BROWSER_CUSTOM_TABS in ids
+        val excludePwas = GROUP_BROWSER_PWAS in ids
+        val excludeChatBubbles = GROUP_CHAT_BUBBLES in ids
+        if (!excludeCustomTabs && !excludePwas && !excludeChatBubbles) return null
+        return { pkg, cls ->
+            BrowserSurfaceClassifier.shouldExcludeFromScreenTime(
+                packageName = pkg,
+                className = cls,
+                excludeCustomTabs = excludeCustomTabs,
+                excludePwas = excludePwas
+            ) || ChatBubbleSurfaceClassifier.shouldExcludeFromScreenTime(
+                packageName = pkg,
+                className = cls,
+                excludeChatBubbles = excludeChatBubbles
+            )
+        }
+    }
 }

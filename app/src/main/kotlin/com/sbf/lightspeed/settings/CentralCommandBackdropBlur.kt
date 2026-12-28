@@ -175,6 +175,7 @@ object CentralCommandBackdropBlur {
         val wm = context.getSystemService(android.content.Context.WINDOW_SERVICE) as? WindowManager ?: return
         val mode = BackdropBlurModeManager.getMode(context)
         if (!BackdropBlurModeManager.shouldUseScreenshotBlur(wm, mode)) return
+        if (DeckThemeManager.snapshotFlow.value.windowBlurRadiusPx <= 0) return
         val now = android.os.SystemClock.uptimeMillis()
         if (hudQuarterBackdropBitmap != null && (now - lastHudCaptureTimeMs) < CAPTURE_COOLDOWN_MS) return
         if (isHudCapturing || isCapturing) return
@@ -329,9 +330,11 @@ object CentralCommandBackdropBlur {
         }
         val service = LightspeedAccessibilityService.instance
         val mode = if (service != null) BackdropBlurModeManager.getMode(service) else BackdropBlurModeManager.modeFlow.value
-        val activeThemeBlur = DeckThemeManager.snapshotFlow.value.windowBlurRadiusPx
+        val activeSnapshot = DeckThemeManager.snapshotFlow.value
+        val activeThemeBlur = activeSnapshot.windowBlurRadiusPx
+        val isOpaquePanel = activeSnapshot.panelAlpha >= 0.99f
         val shouldScreenshot = BackdropBlurModeManager.shouldUseScreenshotBlur(windowManager, mode) &&
-            (ignoreZeroThemeBlur || activeThemeBlur > 0)
+            (ignoreZeroThemeBlur || (activeThemeBlur > 0 && !isOpaquePanel))
 
         if (!shouldScreenshot) {
             pendingRetryAfterCooldown = false
@@ -383,15 +386,20 @@ object CentralCommandBackdropBlur {
         pendingRetryAfterCooldown = false
         mainHandler.removeCallbacks(retryRunnable)
         isCapturing = true
-        mainHandler.removeCallbacks(timeoutRunnable)
-        mainHandler.postDelayed(timeoutRunnable, CAPTURE_TIMEOUT_MS + settleDelayMs.coerceAtLeast(0L))
-
         val effectiveHideHosts = hideActiveHosts || CentralCommandCaptureMaskHelper.hasVisibleHostSurfaces()
+        val expectedSettleBudgetMs = if (effectiveHideHosts) {
+            maxOf(settleDelayMs.coerceAtLeast(0L), CentralCommandCaptureMaskHelper.MIN_SURFACE_FLINGER_SETTLE_MS) + 120L
+        } else {
+            settleDelayMs.coerceAtLeast(0L)
+        }
+        mainHandler.removeCallbacks(timeoutRunnable)
+        mainHandler.postDelayed(timeoutRunnable, CAPTURE_TIMEOUT_MS + expectedSettleBudgetMs)
+
         CentralCommandCaptureMaskHelper.runMaskedCapture(
             mainHandler = mainHandler,
             hideActiveHosts = effectiveHideHosts,
             extraPreDelayMs = settleDelayMs.coerceAtLeast(0L),
-            frameWaitCount = 2
+            frameWaitCount = CentralCommandCaptureMaskHelper.DEFAULT_MASKED_VSYNC_FRAMES
         ) { restoreMask ->
             try {
                 val currentService = LightspeedAccessibilityService.instance ?: run {

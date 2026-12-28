@@ -10,7 +10,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.HourglassBottom
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LockClock
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -76,6 +79,27 @@ fun HudAstrogationAirlockSection(
     var airlockGraceMinutes by remember {
         mutableIntStateOf(LightspeedPreferences.getAirlockGraceMinutes(prefs))
     }
+    var airlockBypassCustomTabs by remember {
+        mutableStateOf(LightspeedPreferences.isAirlockCustomTabsBypassed(prefs))
+    }
+    var airlockBypassPwas by remember {
+        mutableStateOf(LightspeedPreferences.isAirlockPwasBypassed(prefs))
+    }
+    var airlockBypassChatBubbles by remember {
+        mutableStateOf(LightspeedPreferences.isAirlockChatBubblesBypassed(prefs))
+    }
+    var airlockStyle by remember {
+        mutableStateOf(
+            LightspeedPreferences.getAirlockStyle(
+                prefs,
+                isInfinityUnlocked = com.sbf.lightspeed.system.LightspeedInfinityManager.isUnlocked(context)
+            )
+        )
+    }
+    var airlockDurationSeconds by remember {
+        mutableIntStateOf(LightspeedPreferences.getAirlockDurationSeconds(prefs))
+    }
+    var showAirlockInfinityDialog by remember { mutableStateOf(false) }
     var eyeRestEnabled by remember {
         mutableStateOf(prefs.getBoolean(LightspeedPreferences.KEY_EYE_REST_REMINDER_ENABLED, false))
     }
@@ -122,6 +146,7 @@ fun HudAstrogationAirlockSection(
 
             if (airlockEnabled) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // 1. Scope: pick gated apps or jump to Digital Wellbeing
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -147,50 +172,67 @@ fun HudAstrogationAirlockSection(
                         )
                     }
 
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = lsString(R.string.airlock_grace_period_title),
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = lsColors.textPrimary
-                                )
-                                Text(
-                                    text = lsString(R.string.airlock_grace_period_sub),
-                                    fontSize = 9.5.sp,
-                                    color = lsColors.textSecondary.copy(alpha = 0.8f)
-                                )
-                            }
-                            DeckSwitch(
-                                checked = airlockGraceEnabled,
-                                onCheckedChange = { enabled ->
-                                    airlockGraceEnabled = enabled
-                                    prefs.edit().putBoolean(LightspeedPreferences.KEY_CONSCIOUS_AIRLOCK_GRACE_ENABLED, enabled).apply()
-                                    com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(context)
-                                },
-                                modifier = Modifier.height(24.dp)
-                            )
-                        }
-                        if (airlockGraceEnabled) {
-                            DeckSegmentedRow(
-                                options = LightspeedPreferences.AIRLOCK_GRACE_PRESET_MINUTES.map { mins ->
-                                    mins.toString() to lsString(R.string.airlock_grace_min_short, mins)
-                                },
-                                selectedKey = airlockGraceMinutes.toString(),
-                                onSelect = { raw ->
-                                    val nextMins = raw.toIntOrNull() ?: LightspeedPreferences.DEFAULT_AIRLOCK_GRACE_MINUTES
-                                    airlockGraceMinutes = nextMins
-                                    prefs.edit().putInt(LightspeedPreferences.KEY_CONSCIOUS_AIRLOCK_GRACE_MINUTES, nextMins).apply()
+                    HorizontalDivider(color = lsColors.textPrimary.copy(alpha = 0.07f))
+
+                    // 2. Interlock Experience: Style, Countdown Duration, Abort Action & Color Engine
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = lsString(R.string.airlock_style_title),
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = lsColors.textSecondary
+                        )
+                        DeckSegmentedRow(
+                            options = LightspeedPreferences.AIRLOCK_STYLE_SPECS.map { spec ->
+                                val label = lsString(spec.labelRes)
+                                spec.id to if (spec.freeTier || com.sbf.lightspeed.system.LightspeedInfinityManager.isUnlocked(context)) {
+                                    label
+                                } else {
+                                    "$label ★"
+                                }
+                            },
+                            selectedKey = airlockStyle,
+                            onSelect = { nextId ->
+                                val spec = LightspeedPreferences.AIRLOCK_STYLE_SPECS.firstOrNull { it.id == nextId }
+                                if (spec != null && !spec.freeTier && !com.sbf.lightspeed.system.LightspeedInfinityManager.isUnlocked(context)) {
+                                    showAirlockInfinityDialog = true
+                                } else {
+                                    airlockStyle = nextId
+                                    prefs.edit().putString(LightspeedPreferences.KEY_CONSCIOUS_AIRLOCK_STYLE, nextId).apply()
                                     com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(context)
                                 }
-                            )
-                        }
+                            }
+                        )
                     }
+
+                    DeckSignatureSliderRow(
+                        title = lsString(R.string.airlock_duration_title),
+                        sliderKey = LightspeedPreferences.KEY_CONSCIOUS_AIRLOCK_DURATION_SECONDS,
+                        value = airlockDurationSeconds.toFloat(),
+                        valueDisplayText = "${airlockDurationSeconds}s",
+                        currentValueForDialog = "$airlockDurationSeconds",
+                        defaultValueDisplay = "${LightspeedPreferences.DEFAULT_AIRLOCK_DURATION_SECONDS}",
+                        valueRange = LightspeedPreferences.MIN_AIRLOCK_DURATION_SECONDS.toFloat()..LightspeedPreferences.MAX_AIRLOCK_DURATION_SECONDS.toFloat(),
+                        steps = LightspeedPreferences.MAX_AIRLOCK_DURATION_SECONDS - LightspeedPreferences.MIN_AIRLOCK_DURATION_SECONDS - 1,
+                        precisionStep = 1f,
+                        onValueChange = { raw ->
+                            val clamped = raw.roundToInt().coerceIn(
+                                LightspeedPreferences.MIN_AIRLOCK_DURATION_SECONDS,
+                                LightspeedPreferences.MAX_AIRLOCK_DURATION_SECONDS
+                            )
+                            airlockDurationSeconds = clamped
+                            prefs.edit().putInt(LightspeedPreferences.KEY_CONSCIOUS_AIRLOCK_DURATION_SECONDS, clamped).apply()
+                            com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(context)
+                        },
+                        onResetToDefault = {
+                            airlockDurationSeconds = LightspeedPreferences.DEFAULT_AIRLOCK_DURATION_SECONDS
+                            prefs.edit().putInt(
+                                LightspeedPreferences.KEY_CONSCIOUS_AIRLOCK_DURATION_SECONDS,
+                                LightspeedPreferences.DEFAULT_AIRLOCK_DURATION_SECONDS
+                            ).apply()
+                            com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(context)
+                        }
+                    )
 
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
@@ -254,6 +296,211 @@ fun HudAstrogationAirlockSection(
                                 prefs.edit().putString(LightspeedPreferences.KEY_CONSCIOUS_AIRLOCK_COLOR_MODE, mode).apply()
                             }
                         )
+                    }
+
+                    HorizontalDivider(color = lsColors.textPrimary.copy(alpha = 0.07f))
+
+                    // 3. Re-entry Timing & Smart Surface Bypasses
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = lsString(R.string.airlock_grace_period_title),
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = lsColors.textPrimary
+                                )
+                                Text(
+                                    text = lsString(R.string.airlock_grace_period_sub),
+                                    fontSize = 9.5.sp,
+                                    color = lsColors.textSecondary.copy(alpha = 0.8f)
+                                )
+                            }
+                            DeckSwitch(
+                                checked = airlockGraceEnabled,
+                                onCheckedChange = { enabled ->
+                                    airlockGraceEnabled = enabled
+                                    prefs.edit().putBoolean(LightspeedPreferences.KEY_CONSCIOUS_AIRLOCK_GRACE_ENABLED, enabled).apply()
+                                    com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(context)
+                                },
+                                modifier = Modifier.height(24.dp)
+                            )
+                        }
+                        if (airlockGraceEnabled) {
+                            DeckSegmentedRow(
+                                options = LightspeedPreferences.AIRLOCK_GRACE_PRESET_MINUTES.map { mins ->
+                                    mins.toString() to lsString(R.string.airlock_grace_min_short, mins)
+                                },
+                                selectedKey = airlockGraceMinutes.toString(),
+                                onSelect = { raw ->
+                                    val nextMins = raw.toIntOrNull() ?: LightspeedPreferences.DEFAULT_AIRLOCK_GRACE_MINUTES
+                                    airlockGraceMinutes = nextMins
+                                    prefs.edit().putInt(LightspeedPreferences.KEY_CONSCIOUS_AIRLOCK_GRACE_MINUTES, nextMins).apply()
+                                    com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(context)
+                                }
+                            )
+                        }
+                    }
+
+                    // Compact sub-accordion tucking browser/PWA/chat-bubble bypasses neatly at the end
+                    var showBrowserBypassToggles by remember { mutableStateOf(false) }
+                    val activeBypassCount = (if (airlockBypassCustomTabs) 1 else 0) +
+                        (if (airlockBypassPwas) 1 else 0) +
+                        (if (airlockBypassChatBubbles) 1 else 0)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(lsColors.textPrimary.copy(alpha = 0.045f))
+                            .border(0.6.dp, lsColors.borderSubtle.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showBrowserBypassToggles = !showBrowserBypassToggles },
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Settings,
+                                contentDescription = lsString(R.string.airlock_browser_toggles_header),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = lsString(R.string.airlock_browser_toggles_header),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = lsColors.textPrimary
+                                )
+                                Text(
+                                    text = lsString(R.string.airlock_browser_toggles_summary, activeBypassCount),
+                                    fontSize = 9.5.sp,
+                                    color = lsColors.textSecondary.copy(alpha = 0.8f)
+                                )
+                            }
+                            Icon(
+                                imageVector = if (showBrowserBypassToggles) {
+                                    Icons.Default.KeyboardArrowUp
+                                } else {
+                                    Icons.Default.KeyboardArrowDown
+                                },
+                                contentDescription = null,
+                                tint = lsColors.textSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = showBrowserBypassToggles,
+                            enter = androidx.compose.animation.expandVertically(
+                                animationSpec = androidx.compose.animation.core.tween(135)
+                            ) + androidx.compose.animation.fadeIn(
+                                animationSpec = androidx.compose.animation.core.tween(135)
+                            ),
+                            exit = androidx.compose.animation.shrinkVertically(
+                                animationSpec = androidx.compose.animation.core.tween(110)
+                            ) + androidx.compose.animation.fadeOut(
+                                animationSpec = androidx.compose.animation.core.tween(110)
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(top = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = lsString(R.string.airlock_bypass_custom_tabs_title),
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = lsColors.textPrimary
+                                        )
+                                        Text(
+                                            text = lsString(R.string.airlock_bypass_custom_tabs_sub),
+                                            fontSize = 9.5.sp,
+                                            color = lsColors.textSecondary.copy(alpha = 0.8f)
+                                        )
+                                    }
+                                    DeckSwitch(
+                                        checked = airlockBypassCustomTabs,
+                                        onCheckedChange = { enabled ->
+                                            airlockBypassCustomTabs = enabled
+                                            prefs.edit().putBoolean(LightspeedPreferences.KEY_CONSCIOUS_AIRLOCK_BYPASS_CUSTOM_TABS, enabled).apply()
+                                            com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(context)
+                                        },
+                                        modifier = Modifier.height(24.dp)
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = lsString(R.string.airlock_bypass_pwas_title),
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = lsColors.textPrimary
+                                        )
+                                        Text(
+                                            text = lsString(R.string.airlock_bypass_pwas_sub),
+                                            fontSize = 9.5.sp,
+                                            color = lsColors.textSecondary.copy(alpha = 0.8f)
+                                        )
+                                    }
+                                    DeckSwitch(
+                                        checked = airlockBypassPwas,
+                                        onCheckedChange = { enabled ->
+                                            airlockBypassPwas = enabled
+                                            prefs.edit().putBoolean(LightspeedPreferences.KEY_CONSCIOUS_AIRLOCK_BYPASS_PWAS, enabled).apply()
+                                            com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(context)
+                                        },
+                                        modifier = Modifier.height(24.dp)
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = lsString(R.string.airlock_bypass_chat_bubbles_title),
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = lsColors.textPrimary
+                                        )
+                                        Text(
+                                            text = lsString(R.string.airlock_bypass_chat_bubbles_sub),
+                                            fontSize = 9.5.sp,
+                                            color = lsColors.textSecondary.copy(alpha = 0.8f)
+                                        )
+                                    }
+                                    DeckSwitch(
+                                        checked = airlockBypassChatBubbles,
+                                        onCheckedChange = { enabled ->
+                                            airlockBypassChatBubbles = enabled
+                                            prefs.edit().putBoolean(LightspeedPreferences.KEY_CONSCIOUS_AIRLOCK_BYPASS_CHAT_BUBBLES, enabled).apply()
+                                            com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(context)
+                                        },
+                                        modifier = Modifier.height(24.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -346,6 +593,14 @@ fun HudAstrogationAirlockSection(
             prefs = prefs,
             onDismissRequest = { showAirlockPicker = false },
             onSelectionChanged = { updated -> airlockApps = updated }
+        )
+    }
+
+    if (showAirlockInfinityDialog) {
+        LightspeedInfinityDialog(
+            context = context,
+            onDismiss = { showAirlockInfinityDialog = false },
+            featureContext = lsString(R.string.airlock_style_title)
         )
     }
 }

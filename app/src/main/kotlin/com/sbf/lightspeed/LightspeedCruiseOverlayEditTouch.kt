@@ -71,8 +71,13 @@ internal fun LightspeedCruiseOverlay.handleEditModeTap(x: Float, y: Float) {
     val btnRowTop = bounds.bottom - actualRowH
 
     if (y < tabRowBottom) {
-        val midX = bounds.left + (bounds.width() / 2f)
-        val selectedTab = if (x < midX) EditModeTab.PAGE else EditModeTab.HUD
+        val tabW = bounds.width() / 3f
+        val relX = x - bounds.left
+        val selectedTab = when {
+            relX < tabW -> EditModeTab.LIST
+            relX < tabW * 2f -> EditModeTab.GRID
+            else -> EditModeTab.CRUISE
+        }
         if (editModeTab != selectedTab) {
             triggerHardwareHaptic(20, 80)
             editModeTab = selectedTab
@@ -84,7 +89,7 @@ internal fun LightspeedCruiseOverlay.handleEditModeTap(x: Float, y: Float) {
     if (y >= btnRowTop) {
         val btnW = bounds.width() / 4f
         val relX = x - bounds.left
-        if (editModeTab == EditModeTab.PAGE) {
+        if (editModeTab == EditModeTab.LIST) {
             when {
                 relX < btnW -> {
                     // "A-Z"
@@ -116,44 +121,44 @@ internal fun LightspeedCruiseOverlay.handleEditModeTap(x: Float, y: Float) {
                 }
             }
         } else {
-            if (relX >= btnW * 3f) {
-                // "Save"
-                triggerHardwareHaptic(20, 80)
-                saveAndApplyEditModeOrder()
-                closeEditMode()
-                invalidate()
-            }
+            // Full-width "Save" button on Grid & Cruise tabs
+            triggerHardwareHaptic(20, 80)
+            saveAndApplyEditModeOrder()
+            closeEditMode()
+            invalidate()
         }
         return
     }
 
-    if (editModeTab == EditModeTab.PAGE) {
-        val row = ((y - tabRowBottom) / actualRowH).toInt().coerceIn(0, numCategories - 1)
-        val upLeft = bounds.right - 56f * dp
-        val upRight = bounds.right - 28f * dp
-        val downRight = bounds.right
+    when (editModeTab) {
+        EditModeTab.LIST -> {
+            val row = ((y - tabRowBottom) / actualRowH).toInt().coerceIn(0, numCategories - 1)
+            val upLeft = bounds.right - 56f * dp
+            val upRight = bounds.right - 28f * dp
+            val downRight = bounds.right
 
-        if (x in upLeft..upRight) {
-            if (row > 0) {
-                triggerHardwareHaptic(20, 100)
-                val item = editModeCategories.removeAt(row)
-                editModeCategories.add(row - 1, item)
-                invalidate()
-            }
-        } else if (x in upRight..downRight) {
-            if (row < numCategories - 1) {
-                triggerHardwareHaptic(20, 100)
-                val item = editModeCategories.removeAt(row)
-                editModeCategories.add(row + 1, item)
-                invalidate()
+            if (x in upLeft..upRight) {
+                if (row > 0) {
+                    triggerHardwareHaptic(20, 100)
+                    val item = editModeCategories.removeAt(row)
+                    editModeCategories.add(row - 1, item)
+                    invalidate()
+                }
+            } else if (x in upRight..downRight) {
+                if (row < numCategories - 1) {
+                    triggerHardwareHaptic(20, 100)
+                    val item = editModeCategories.removeAt(row)
+                    editModeCategories.add(row + 1, item)
+                    invalidate()
+                }
             }
         }
-    } else if (editModeTab == EditModeTab.HUD) {
-        handleHudTabTap(x, y, bounds, tabRowBottom, btnRowTop)
+        EditModeTab.GRID -> handleGridTabTap(x, y, bounds, tabRowBottom, btnRowTop)
+        EditModeTab.CRUISE -> handleCruiseTabTap(x, y, bounds, tabRowBottom, btnRowTop)
     }
 }
 
-private fun LightspeedCruiseOverlay.handleHudTabTap(
+private fun LightspeedCruiseOverlay.handleGridTabTap(
     x: Float,
     y: Float,
     bounds: RectF,
@@ -161,15 +166,7 @@ private fun LightspeedCruiseOverlay.handleHudTabTap(
     btnRowTop: Float
 ) {
     val dp = resources.displayMetrics.density
-    val layout = computeHudStyleTabLayout(bounds, tabRowBottom, btnRowTop, dp)
-
-    if (layout.openInPlaceRect.contains(x, y)) {
-        triggerHardwareHaptic(22, 110)
-        closeEditMode()
-        isHudEditMode = true
-        invalidate()
-        return
-    }
+    val layout = computeGridTabLayout(bounds, tabRowBottom, btnRowTop, dp)
 
     for ((modeId, rect) in layout.colorPills) {
         if (rect.contains(x, y)) {
@@ -177,40 +174,6 @@ private fun LightspeedCruiseOverlay.handleHudTabTap(
             context.defaultPrefs().edit()
                 .putString(LightspeedPreferences.KEY_CATEGORY_CRUISE_COLOR_MODE, modeId)
                 .apply()
-            invalidate()
-            return
-        }
-    }
-
-    for ((spacingPct, rect) in layout.spacingPills) {
-        if (rect.contains(x, y)) {
-            triggerHardwareHaptic(20, 100)
-            context.defaultPrefs().edit()
-                .putInt(LightspeedPreferences.KEY_CATEGORY_CRUISE_SPACING_PERCENT, spacingPct)
-                .apply()
-            invalidate()
-            return
-        }
-    }
-
-    for ((feelProfile, rect) in layout.feelPills) {
-        if (rect.contains(x, y)) {
-            triggerHardwareHaptic(20, 100)
-            context.defaultPrefs().edit()
-                .putString(LightspeedPreferences.KEY_CATEGORY_CRUISE_PHYSICS_PROFILE, feelProfile)
-                .apply()
-            invalidate()
-            return
-        }
-    }
-
-    for ((radiusDp, rect) in layout.radiusPills) {
-        if (rect.contains(x, y)) {
-            triggerHardwareHaptic(20, 100)
-            context.defaultPrefs().edit()
-                .putInt(LightspeedPreferences.KEY_CATEGORY_HUD_CORNER_RADIUS_DP, radiusDp)
-                .apply()
-            updateCategoryAppWidgetView()
             invalidate()
             return
         }
@@ -234,6 +197,39 @@ private fun LightspeedCruiseOverlay.handleHudTabTap(
             uiHandler.postDelayed(cancelTask, 300L)
             invalidate()
             postInvalidateOnAnimation()
+            return
+        }
+    }
+}
+
+private fun LightspeedCruiseOverlay.handleCruiseTabTap(
+    x: Float,
+    y: Float,
+    bounds: RectF,
+    tabRowBottom: Float,
+    btnRowTop: Float
+) {
+    val dp = resources.displayMetrics.density
+    val layout = computeCruiseTabLayout(bounds, tabRowBottom, btnRowTop, dp)
+
+    for ((spacingPct, rect) in layout.spacingPills) {
+        if (rect.contains(x, y)) {
+            triggerHardwareHaptic(20, 100)
+            context.defaultPrefs().edit()
+                .putInt(LightspeedPreferences.KEY_CATEGORY_CRUISE_SPACING_PERCENT, spacingPct)
+                .apply()
+            invalidate()
+            return
+        }
+    }
+
+    for ((feelProfile, rect) in layout.feelPills) {
+        if (rect.contains(x, y)) {
+            triggerHardwareHaptic(20, 100)
+            context.defaultPrefs().edit()
+                .putString(LightspeedPreferences.KEY_CATEGORY_CRUISE_PHYSICS_PROFILE, feelProfile)
+                .apply()
+            invalidate()
             return
         }
     }

@@ -99,6 +99,32 @@ object SafSyncMergeLogic {
         val airlockWindowMode: String = ""
     )
 
+    data class SyncTriggerConfig(
+        val appOpen: Boolean = true,
+        val screenUnlock: Boolean = true,
+        val onEdit: Boolean = true,
+        val folderWatcher: Boolean = true,
+        val updatedAtMs: Long = 0L
+    ) {
+        fun sameFlagsAs(other: SyncTriggerConfig): Boolean =
+            appOpen == other.appOpen &&
+                screenUnlock == other.screenUnlock &&
+                onEdit == other.onEdit &&
+                folderWatcher == other.folderWatcher
+
+        val enabledCount: Int
+            get() = (if (appOpen) 1 else 0) +
+                (if (screenUnlock) 1 else 0) +
+                (if (onEdit) 1 else 0) +
+                (if (folderWatcher) 1 else 0)
+    }
+
+    data class SyncTriggerMergeResult(
+        val config: SyncTriggerConfig,
+        val changedLocal: Boolean,
+        val changedRemote: Boolean
+    )
+
     enum class SyncCategory {
         NOTES,
         ACTIONS,
@@ -639,5 +665,67 @@ object SafSyncMergeLogic {
             updatedAtMs = maxOf(localUpdatedAt, remoteUpdatedAt),
             airlockWindowMode = winnerAirlockWindow
         )
+    }
+
+    /**
+     * Last-Write-Wins merge for Fleet Sync trigger preferences (`sync_triggers.json`).
+     * Converges cleanly with zero ping-pong across phones and tablets.
+     */
+    fun mergeSyncTriggerConfig(
+        local: SyncTriggerConfig,
+        remote: SyncTriggerConfig?
+    ): SyncTriggerMergeResult {
+        if (remote == null) {
+            return SyncTriggerMergeResult(
+                config = local,
+                changedLocal = false,
+                changedRemote = true
+            )
+        }
+        if (local.sameFlagsAs(remote)) {
+            val maxTs = maxOf(local.updatedAtMs, remote.updatedAtMs)
+            return SyncTriggerMergeResult(
+                config = local.copy(updatedAtMs = maxTs),
+                changedLocal = maxTs != local.updatedAtMs,
+                changedRemote = false
+            )
+        }
+        return when {
+            remote.updatedAtMs > local.updatedAtMs -> SyncTriggerMergeResult(
+                config = remote,
+                changedLocal = true,
+                changedRemote = false
+            )
+            local.updatedAtMs > remote.updatedAtMs -> SyncTriggerMergeResult(
+                config = local,
+                changedLocal = false,
+                changedRemote = true
+            )
+            else -> SyncTriggerMergeResult(
+                config = remote,
+                changedLocal = true,
+                changedRemote = false
+            )
+        }
+    }
+
+    /**
+     * Pure gate deciding whether a screen-unlock or auto-pull sync should dispatch now.
+     * Bypasses cooldown when [hasPendingDirty] is true (e.g. a notification "Mark Done" happened
+     * while the device was locked) while always respecting [inFlightGuardMs] to avoid burst loops.
+     */
+    fun shouldDispatchAutoPull(
+        triggerEnabled: Boolean,
+        hasPendingDirty: Boolean,
+        nowMs: Long,
+        lastSuccessMs: Long,
+        lastDispatchMs: Long,
+        cooldownMs: Long,
+        inFlightGuardMs: Long
+    ): Boolean {
+        if (!triggerEnabled) return false
+        if (nowMs - lastDispatchMs < inFlightGuardMs) return false
+        if (!hasPendingDirty && nowMs - lastSuccessMs < cooldownMs) return false
+        return true
     }
 }

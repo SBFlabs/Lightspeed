@@ -3,9 +3,12 @@ package com.sbf.lightspeed.system.display
 import android.content.Context
 import android.content.res.Configuration
 import android.os.SystemClock
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -17,22 +20,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,22 +41,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sbf.lightspeed.LightspeedCruiseHudPods
 import com.sbf.lightspeed.R
 import com.sbf.lightspeed.settings.DeckThemeManager
 import com.sbf.lightspeed.settings.resolveCanvasPalette
+import com.sbf.lightspeed.system.LightspeedInfinityManager
 import com.sbf.lightspeed.system.LightspeedLocaleEngine
-import com.sbf.lightspeed.system.LightspeedPermissionIntents
 import com.sbf.lightspeed.system.LightspeedPreferences
 import com.sbf.lightspeed.system.LightspeedUsageStats
 import com.sbf.lightspeed.system.defaultPrefs
@@ -67,6 +68,7 @@ import com.sbf.lightspeed.ui.theme.LightspeedStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.sin
 
@@ -94,6 +96,9 @@ private val READY_PROMPT_RES_IDS = intArrayOf(
     R.string.airlock_prompt_ready_3
 )
 
+internal fun formatAirlockCountdownLabel(secondsLeft: Int): String =
+    String.format(Locale.US, "%02ds", secondsLeft.coerceAtLeast(0))
+
 @Composable
 internal fun ConsciousAirlockContent(
     service: Context,
@@ -105,12 +110,21 @@ internal fun ConsciousAirlockContent(
     onAbort: () -> Unit
 ) {
     val lsColors = LightspeedStyle.colors
+    val prefs = remember { service.defaultPrefs() }
     val colorMode = remember {
-        service.defaultPrefs().getString(
+        prefs.getString(
             LightspeedPreferences.KEY_CONSCIOUS_AIRLOCK_COLOR_MODE,
             LightspeedPreferences.COCKPIT_COLOR_MODE_THEME_12
         ) ?: LightspeedPreferences.COCKPIT_COLOR_MODE_THEME_12
     }
+    val airlockStyle = remember {
+        LightspeedPreferences.getAirlockStyle(
+            prefs = prefs,
+            isInfinityUnlocked = LightspeedInfinityManager.isUnlocked(service)
+        )
+    }
+    val isMeditative = airlockStyle == LightspeedPreferences.AIRLOCK_STYLE_MEDITATIVE
+    val totalPauseSeconds = remember { LightspeedPreferences.getAirlockDurationSeconds(prefs) }
     val deckSnapshot = remember { DeckThemeManager.getSnapshot(service) }
     val resolvedPalette = remember(deckSnapshot, colorMode) {
         deckSnapshot.resolveCanvasPalette(service, colorMode)
@@ -130,7 +144,8 @@ internal fun ConsciousAirlockContent(
     ).copy(alpha = 0.92f)
     val proceedTextColor = if (airlockAccent.luminance() > 0.5f) Color.Black else Color.White
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    var secondsLeft by remember { mutableIntStateOf(5) }
+    var secondsLeft by remember(totalPauseSeconds) { mutableIntStateOf(totalPauseSeconds) }
+    val isReady = secondsLeft <= 0
     val appLabel = remember(packageName) {
         try {
             val pm = service.packageManager
@@ -145,7 +160,7 @@ internal fun ConsciousAirlockContent(
     val isArabic = localeState.primary == LightspeedLocaleEngine.AppLanguage.AR
     val hasUsageAccess = remember { LightspeedUsageStats.hasUsageAccess(service) }
     var isRolling24h by remember {
-        val savedMode = service.defaultPrefs().getString(
+        val savedMode = prefs.getString(
             LightspeedPreferences.KEY_CONSCIOUS_AIRLOCK_WINDOW_MODE,
             LightspeedPreferences.AIRLOCK_WINDOW_MODE_ROLLING_24H
         )
@@ -159,7 +174,7 @@ internal fun ConsciousAirlockContent(
     }
     var isTelemetryLoaded by remember(packageName) { mutableStateOf(false) }
     var flipTick by remember { mutableIntStateOf(0) }
-    var isFlipPhaseActive by remember(packageName) { mutableStateOf(true) }
+    var isFlipPhaseActive by remember(packageName) { mutableStateOf(!isMeditative) }
     val promptCycleIdx = remember(packageName) { airlockPromptCycleCounter.getAndIncrement() }
     val waitPromptResId = WAIT_PROMPT_RES_IDS[promptCycleIdx % WAIT_PROMPT_RES_IDS.size]
     val readyPromptResId = READY_PROMPT_RES_IDS[promptCycleIdx % READY_PROMPT_RES_IDS.size]
@@ -182,7 +197,11 @@ internal fun ConsciousAirlockContent(
         isTelemetryLoaded = true
     }
 
-    LaunchedEffect(packageName) {
+    LaunchedEffect(packageName, isMeditative) {
+        if (isMeditative) {
+            isFlipPhaseActive = false
+            return@LaunchedEffect
+        }
         val startUptime = SystemClock.uptimeMillis()
         while (!isTelemetryLoaded || (SystemClock.uptimeMillis() - startUptime) < 380L) {
             delay(16L)
@@ -192,22 +211,35 @@ internal fun ConsciousAirlockContent(
     }
 
     val categoryTitle = telemetry.categoryTitle
-    val appTimeText = if (isFlipPhaseActive && flipTick >= 0) {
+    val appTimeText = if (!isMeditative && isFlipPhaseActive && flipTick >= 0) {
         LightspeedCruiseHudPods.scrambleDigits(telemetry.appTimeFormatted, seedOffset = 1)
     } else {
         telemetry.appTimeFormatted
     }
-    val sectorTimeText = if (isFlipPhaseActive && flipTick >= 0) {
+    val sectorTimeText = if (!isMeditative && isFlipPhaseActive && flipTick >= 0) {
         LightspeedCruiseHudPods.scrambleDigits(telemetry.sectorTimeFormatted, seedOffset = 2)
     } else {
         telemetry.sectorTimeFormatted
     }
     val openCount24h = telemetry.openCount24h
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(totalPauseSeconds) {
         while (secondsLeft > 0) {
             delay(1000L)
             secondsLeft -= 1
+        }
+    }
+
+    val calmProgress = remember(totalPauseSeconds) { Animatable(0f) }
+    LaunchedEffect(totalPauseSeconds, isMeditative) {
+        if (isMeditative) {
+            calmProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = totalPauseSeconds * 1000,
+                    easing = LinearEasing
+                )
+            )
         }
     }
 
@@ -220,6 +252,20 @@ internal fun ConsciousAirlockContent(
             repeatMode = RepeatMode.Restart
         ),
         label = "starPhase"
+    )
+    val calmBreath by infiniteTransition.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "calmBreath"
+    )
+    val scarsAlpha by animateFloatAsState(
+        targetValue = if (!isMeditative || isReady) 1f else 0f,
+        animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
+        label = "scarsAlpha"
     )
 
     Box(
@@ -273,13 +319,17 @@ internal fun ConsciousAirlockContent(
                 .background(airlockCardBg)
                 .border(1.2.dp, airlockBorder.copy(alpha = 0.45f), RoundedCornerShape(22.dp))
         ) {
-            AirlockClawScarsLayer(
-                openCount = openCount24h,
-                lowColor = airlockAccent,
-                mediumColor = lsColors.accentWarn,
-                highColor = lsColors.accentDanger,
-                modifier = Modifier.matchParentSize()
-            )
+            if (scarsAlpha > 0.01f) {
+                AirlockClawScarsLayer(
+                    openCount = openCount24h,
+                    lowColor = airlockAccent,
+                    mediumColor = lsColors.accentWarn,
+                    highColor = lsColors.accentDanger,
+                    modifier = Modifier
+                        .matchParentSize()
+                        .alpha(scarsAlpha)
+                )
+            }
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -294,7 +344,10 @@ internal fun ConsciousAirlockContent(
                     color = airlockAccent,
                     fontWeight = FontWeight.Bold,
                     fontSize = 11.sp,
-                    letterSpacing = if (isArabic) 0.sp else 1.8.sp
+                    letterSpacing = if (isArabic) 0.sp else 1.8.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
 
                 if (showInfoHint) {
@@ -314,174 +367,41 @@ internal fun ConsciousAirlockContent(
                     )
                 }
 
-                if (isLandscape) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = appLabel.uppercase(),
-                                color = Color.White,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 16.sp
-                            )
-                            if (!hasUsageAccess) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(lsColors.accentDanger.copy(alpha = 0.15f))
-                                        .border(1.dp, lsColors.accentDanger.copy(alpha = 0.65f), RoundedCornerShape(6.dp))
-                                        .clickable {
-                                            LightspeedPermissionIntents.openUsageAccessSettings(service)
-                                        }
-                                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                                ) {
-                                    Text(
-                                        text = lsString(R.string.airlock_usage_needed),
-                                        color = lsColors.accentDanger,
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                        contentDescription = null,
-                                        tint = lsColors.accentDanger,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                }
-                            } else {
-                                Column(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable(onClick = toggleWindowMode)
-                                        .padding(vertical = 2.dp)
-                                ) {
-                                    Text(
-                                        text = lsString(R.string.airlock_app_time, appTimeText),
-                                        color = lsColors.accentWarn,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Text(
-                                        text = lsString(R.string.airlock_sector_time, categoryTitle, sectorTimeText),
-                                        color = airlockAccent,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
-                            }
-                            Text(
-                                text = if (secondsLeft > 0) lsString(waitPromptResId) else lsString(readyPromptResId),
-                                color = lsColors.textSecondary,
-                                fontSize = 10.5.sp
-                            )
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color.White.copy(alpha = 0.06f))
-                                .border(1.dp, airlockBorder.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
-                                .padding(horizontal = 18.dp, vertical = 10.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = if (secondsLeft > 0) "0${secondsLeft}s" else lsString(R.string.airlock_ready),
-                                color = airlockAccent,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                } else {
-                    Text(
-                        text = appLabel.uppercase(),
-                        color = Color.White,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 18.sp,
-                        textAlign = TextAlign.Center
+                if (isMeditative) {
+                    MeditativeAirlockBody(
+                        service = service,
+                        isReady = isReady,
+                        isLandscape = isLandscape,
+                        calmProgress = calmProgress.value,
+                        calmBreath = calmBreath,
+                        waitPromptText = lsString(waitPromptResId),
+                        readyPromptText = lsString(readyPromptResId),
+                        appLabel = appLabel,
+                        hasUsageAccess = hasUsageAccess,
+                        appTimeText = appTimeText,
+                        categoryTitle = categoryTitle,
+                        sectorTimeText = sectorTimeText,
+                        openCount24h = openCount24h,
+                        airlockAccent = airlockAccent,
+                        airlockBorder = airlockBorder,
+                        onToggleWindowMode = toggleWindowMode
                     )
-
-                    if (!hasUsageAccess) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(lsColors.accentDanger.copy(alpha = 0.15f))
-                                .border(1.dp, lsColors.accentDanger.copy(alpha = 0.65f), RoundedCornerShape(6.dp))
-                                .clickable {
-                                    LightspeedPermissionIntents.openUsageAccessSettings(service)
-                                }
-                                .padding(horizontal = 10.dp, vertical = 5.dp)
-                        ) {
-                            Text(
-                                text = lsString(R.string.airlock_usage_needed),
-                                color = lsColors.accentDanger,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = null,
-                                tint = lsColors.accentDanger,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
-                    } else {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(onClick = toggleWindowMode)
-                                .padding(horizontal = 8.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = lsString(R.string.airlock_app_time, appTimeText),
-                                color = lsColors.accentWarn,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                textAlign = TextAlign.Center
-                            )
-                            Text(
-                                text = lsString(R.string.airlock_sector_time, categoryTitle, sectorTimeText),
-                                color = airlockAccent,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color.White.copy(alpha = 0.06f))
-                            .border(1.2.dp, airlockBorder.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
-                            .padding(horizontal = 28.dp, vertical = 14.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = if (secondsLeft > 0) "✦  0${secondsLeft}s  ✦" else lsString(R.string.airlock_ready_wide),
-                            color = airlockAccent,
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = if (isArabic) 0.sp else 1.5.sp
-                        )
-                    }
-
-                    Text(
-                        text = if (secondsLeft > 0) lsString(waitPromptResId) else lsString(readyPromptResId),
-                        color = lsColors.textSecondary,
-                        fontSize = 11.sp,
-                        textAlign = TextAlign.Center
+                } else {
+                    StandardAirlockBody(
+                        service = service,
+                        isLandscape = isLandscape,
+                        isArabic = isArabic,
+                        secondsLeft = secondsLeft,
+                        appLabel = appLabel,
+                        hasUsageAccess = hasUsageAccess,
+                        appTimeText = appTimeText,
+                        categoryTitle = categoryTitle,
+                        sectorTimeText = sectorTimeText,
+                        waitPromptText = lsString(waitPromptResId),
+                        readyPromptText = lsString(readyPromptResId),
+                        airlockAccent = airlockAccent,
+                        airlockBorder = airlockBorder,
+                        onToggleWindowMode = toggleWindowMode
                     )
                 }
 
@@ -492,51 +412,70 @@ internal fun ConsciousAirlockContent(
                     Button(
                         onClick = onAbort,
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0x33FF5252)),
-                        modifier = Modifier.weight(1f).height(40.dp)
+                        modifier = Modifier.weight(1f).height(42.dp)
                     ) {
-                        Text(lsString(R.string.airlock_abort), color = Color(0xFFFF5252), fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = lsString(R.string.airlock_abort),
+                            color = Color(0xFFFF5252),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
 
                     Button(
                         onClick = onProceed,
-                        enabled = secondsLeft == 0,
+                        enabled = isReady,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = airlockAccent,
                             disabledContainerColor = Color.White.copy(alpha = 0.08f)
                         ),
-                        modifier = Modifier.weight(1f).height(40.dp)
+                        modifier = Modifier.weight(1f).height(42.dp)
                     ) {
+                        val proceedLabel = when {
+                            isReady -> lsString(R.string.airlock_proceed_btn)
+                            isMeditative -> lsString(R.string.airlock_meditative_wait_btn)
+                            else -> lsString(R.string.airlock_wait_btn, secondsLeft)
+                        }
                         Text(
-                            text = if (secondsLeft > 0) lsString(R.string.airlock_wait_btn, secondsLeft) else lsString(R.string.airlock_proceed_btn),
-                            color = if (secondsLeft > 0) Color.Gray else proceedTextColor,
+                            text = proceedLabel,
+                            color = if (!isReady) Color.Gray else proceedTextColor,
                             fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            style = TextStyle(fontFeatureSettings = "tnum")
                         )
                     }
                 }
             }
 
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 10.dp, end = 10.dp)
-                    .size(20.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (showInfoHint) airlockAccent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.06f))
-                    .border(
-                        0.8.dp,
-                        if (showInfoHint) airlockAccent.copy(alpha = 0.7f) else airlockBorder.copy(alpha = 0.35f),
-                        RoundedCornerShape(10.dp)
+            if (!isMeditative || isReady) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 10.dp, end = 10.dp)
+                        .size(20.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (showInfoHint) airlockAccent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.06f))
+                        .border(
+                            0.8.dp,
+                            if (showInfoHint) airlockAccent.copy(alpha = 0.7f) else airlockBorder.copy(alpha = 0.35f),
+                            RoundedCornerShape(10.dp)
+                        )
+                        .clickable { showInfoHint = !showInfoHint }
+                ) {
+                    Text(
+                        text = "!",
+                        color = if (showInfoHint) airlockAccent else lsColors.textSecondary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold
                     )
-                    .clickable { showInfoHint = !showInfoHint }
-            ) {
-                Text(
-                    text = "!",
-                    color = if (showInfoHint) airlockAccent else lsColors.textSecondary,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
+                }
             }
         }
     }

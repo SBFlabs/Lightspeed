@@ -197,6 +197,20 @@ internal fun ThemeSliderRow(
 }
 
 /**
+ * Parses a typed or saved percentage value (`"0".."100"` -> `0.0f..1.0f`) while still accepting
+ * explicit decimal fractions (`"0.5"` -> `0.5f`). Ensures `"1"` parses as `1%` (`0.01f`), not `100%`.
+ */
+internal fun parseOpticalPercentToFraction(raw: String): Float? {
+    val clean = raw.filter { it.isDigit() || it == '.' }
+    val num = clean.toFloatOrNull() ?: return null
+    return if (clean.contains('.') && num <= 1f) {
+        num.coerceIn(0f, 1f)
+    } else {
+        (num / 100f).coerceIn(0f, 1f)
+    }
+}
+
+/**
  * Optical Parameters Sliders Section for real-time glass tuning.
  */
 @Composable
@@ -214,6 +228,13 @@ internal fun ThemeOpticalSlidersSection(
     glowStrength: Float,
     onGlowStrengthChange: (Float) -> Unit
 ) {
+    val preset = DeckStylePresets.resolve(styleId)
+    val defaultOpacityPct = (preset.panelAlpha * 100f).roundToInt()
+    val defaultBackdropPct = (preset.dimAmount * 100f).roundToInt()
+    val defaultBlurPx = preset.windowBlurRadiusPx.coerceIn(0, 120)
+    val defaultCornerDp = preset.cornerRadiusDp.roundToInt().coerceIn(0, 48)
+    val defaultGlowPct = (preset.glowStrength * 100f).roundToInt()
+
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(
             text = lsString(R.string.lg_optical_params),
@@ -229,14 +250,12 @@ internal fun ThemeOpticalSlidersSection(
             sliderKey = "lg_surface_opacity",
             valueLabel = "${(opacity * 100).roundToInt()}%",
             currentValueForDialog = "${(opacity * 100).roundToInt()}",
-            defaultValueDisplay = "78",
+            defaultValueDisplay = "$defaultOpacityPct",
             value = opacity,
             range = 0.0f..1.0f,
             precisionStep = 0.01f,
-            onParseTypedValue = { raw ->
-                raw.filter { it.isDigit() || it == '.' }.toFloatOrNull()?.let { if (it > 1f) it / 100f else it }
-            },
-            onResetToDefault = { onOpacityChange(0.78f) },
+            onParseTypedValue = ::parseOpticalPercentToFraction,
+            onResetToDefault = { onOpacityChange(preset.panelAlpha) },
             onValueChange = onOpacityChange
         )
 
@@ -246,14 +265,12 @@ internal fun ThemeOpticalSlidersSection(
             sliderKey = "lg_backdrop_opacity",
             valueLabel = "${(backdropOpacity * 100).roundToInt()}%",
             currentValueForDialog = "${(backdropOpacity * 100).roundToInt()}",
-            defaultValueDisplay = "45",
+            defaultValueDisplay = "$defaultBackdropPct",
             value = backdropOpacity,
             range = 0.0f..1.0f,
             precisionStep = 0.01f,
-            onParseTypedValue = { raw ->
-                raw.filter { it.isDigit() || it == '.' }.toFloatOrNull()?.let { if (it > 1f) it / 100f else it }
-            },
-            onResetToDefault = { onBackdropOpacityChange(0.45f) },
+            onParseTypedValue = ::parseOpticalPercentToFraction,
+            onResetToDefault = { onBackdropOpacityChange(preset.dimAmount) },
             onValueChange = onBackdropOpacityChange
         )
 
@@ -264,12 +281,12 @@ internal fun ThemeOpticalSlidersSection(
                 sliderKey = "lg_blur_radius",
                 valueLabel = "${blurRadius}px",
                 currentValueForDialog = "$blurRadius",
-                defaultValueDisplay = "32",
+                defaultValueDisplay = "$defaultBlurPx",
                 value = blurRadius.toFloat(),
                 range = 0f..120f,
                 steps = 119,
                 precisionStep = 1f,
-                onResetToDefault = { onBlurRadiusChange(32) },
+                onResetToDefault = { onBlurRadiusChange(defaultBlurPx) },
                 onValueChange = { onBlurRadiusChange(it.roundToInt()) }
             )
         }
@@ -280,12 +297,12 @@ internal fun ThemeOpticalSlidersSection(
             sliderKey = "lg_corner_radius",
             valueLabel = "${cornerRadius.roundToInt()}dp",
             currentValueForDialog = "${cornerRadius.roundToInt()}",
-            defaultValueDisplay = "24",
+            defaultValueDisplay = "$defaultCornerDp",
             value = cornerRadius,
             range = 0f..48f,
             steps = 47,
             precisionStep = 1f,
-            onResetToDefault = { onCornerRadiusChange(24f) },
+            onResetToDefault = { onCornerRadiusChange(defaultCornerDp.toFloat()) },
             onValueChange = onCornerRadiusChange
         )
 
@@ -296,14 +313,12 @@ internal fun ThemeOpticalSlidersSection(
                 sliderKey = "lg_bloom_halo",
                 valueLabel = "${(glowStrength * 100).roundToInt()}%",
                 currentValueForDialog = "${(glowStrength * 100).roundToInt()}",
-                defaultValueDisplay = "35",
+                defaultValueDisplay = "$defaultGlowPct",
                 value = glowStrength,
                 range = 0f..1f,
                 precisionStep = 0.01f,
-                onParseTypedValue = { raw ->
-                    raw.filter { it.isDigit() || it == '.' }.toFloatOrNull()?.let { if (it > 1f) it / 100f else it }
-                },
-                onResetToDefault = { onGlowStrengthChange(0.35f) },
+                onParseTypedValue = ::parseOpticalPercentToFraction,
+                onResetToDefault = { onGlowStrengthChange(preset.glowStrength) },
                 onValueChange = onGlowStrengthChange
             )
         }

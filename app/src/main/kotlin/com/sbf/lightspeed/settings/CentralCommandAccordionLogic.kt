@@ -97,6 +97,42 @@ private fun deflectorSubEntries(
     else -> emptyList()
 }
 
+private fun resetHudStripSubAccordions(
+    sectionId: String,
+    hudStrip: HudStripAccordionState,
+    prefs: SharedPreferences,
+    sharedEditor: SharedPreferences.Editor? = null
+) {
+    val entries = when (sectionId) {
+        "sensor_deck" -> listOf(
+            hudStrip.isStatusBarGeoExpandedState to LightspeedPreferences.KEY_SUB_GEO_STATUSBAR,
+            hudStrip.isStatusBarScrubExpandedState to LightspeedPreferences.KEY_SUB_SCRUB_STATUSBAR,
+            hudStrip.isStatusBarGesturesExpandedState to LightspeedPreferences.KEY_SUB_GESTURES_STATUSBAR
+        )
+        "telemetry_indicators" -> listOf(
+            hudStrip.isHorizonRailGeomExpandedState to LightspeedPreferences.KEY_SUB_HORIZON_RAIL_GEOM,
+            hudStrip.isHorizonRailColorExpandedState to LightspeedPreferences.KEY_SUB_HORIZON_RAIL_COLOR,
+            hudStrip.isHorizonRailTextExpandedState to LightspeedPreferences.KEY_SUB_HORIZON_RAIL_TEXT,
+            hudStrip.isNotchCalibExpandedState to LightspeedPreferences.KEY_SUB_NOTCH_CALIB,
+            hudStrip.isMarqueeSubSectionExpandedState to LightspeedPreferences.KEY_SUB_NOTCH_MARQUEE
+        )
+        "tactical_hardware" -> listOf(
+            hudStrip.isSubVolumeExpandedState to LightspeedPreferences.KEY_SUB_VOLUME_EXPANDED,
+            hudStrip.isSubPowerExpandedState to LightspeedPreferences.KEY_SUB_POWER_EXPANDED,
+            hudStrip.isSubHullTapExpandedState to LightspeedPreferences.KEY_SUB_HULLTAP_EXPANDED,
+            hudStrip.isSubHullTapDiagnosticsExpandedState to LightspeedPreferences.KEY_SUB_HULLTAP_DIAGNOSTICS_EXPANDED
+        )
+        else -> emptyList()
+    }
+    if (entries.isEmpty()) return
+    val ed = sharedEditor ?: prefs.edit()
+    entries.forEach { (st, pk) ->
+        st.value = false
+        ed.putBoolean(pk, false)
+    }
+    if (sharedEditor == null) ed.apply()
+}
+
 private fun collapseSiblingParents(
     tabId: Int,
     keepParentId: String,
@@ -148,6 +184,19 @@ fun rememberToggleSection(
         if (currentExpanded) {
             onSetExpanded(false)
         } else {
+            if (mode == "all_collapsed") {
+                val subEntries = deflectorSubEntries(sectionId, leftDeflector, rightDeflector)
+                if (subEntries.isNotEmpty()) {
+                    val ed = prefs.edit()
+                    for ((_, subState, subPrefKey) in subEntries) {
+                        subState.value = false
+                        ed.putBoolean(subPrefKey, false)
+                    }
+                    ed.apply()
+                } else if (tabId == 1) {
+                    resetHudStripSubAccordions(sectionId, hudStrip, prefs)
+                }
+            }
             when (mode) {
                 "solo" -> collapseSiblingParents(
                     tabId = tabId,
@@ -269,6 +318,12 @@ fun rememberApplyTabMode(
                         leftDeflector.isBottomExpandedState.value = false
                         leftDeflector.isUnifiedExpandedState.value = false
                         leftDeflector.isTrackpadExpandedState.value = false
+                        listOf("left_center", "left_unified", "left_top", "left_bottom", "left_trackpad").forEach { pid ->
+                            deflectorSubEntries(pid, leftDeflector, rightDeflector).forEach { (_, st, pk) ->
+                                st.value = false
+                                ed.putBoolean(pk, false)
+                            }
+                        }
                     }
                     "custom_pinned" -> {
                         leftDeflector.isCenterExpandedState.value = matchesAccordionPin(pinned, "left_center")
@@ -371,6 +426,9 @@ fun rememberApplyTabMode(
                         hudStrip.isSystemOverridesExpandedState.value = false
                         hudStrip.isConfigVaultExpandedState.value = false
                         hudStrip.isExperimentalLabsExpandedState.value = false
+                        listOf("sensor_deck", "telemetry_indicators", "tactical_hardware").forEach { pid ->
+                            resetHudStripSubAccordions(pid, hudStrip, prefs, ed)
+                        }
                     }
                     "custom_pinned" -> {
                         hudStrip.isSensorDeckExpandedState.value = pinned == "sensor_deck"
@@ -445,6 +503,12 @@ fun rememberApplyTabMode(
                         rightDeflector.isBottomExpandedState.value = false
                         rightDeflector.isUnifiedExpandedState.value = false
                         rightDeflector.isTrackpadExpandedState.value = false
+                        listOf("center", "unified", "top", "bottom", "trackpad").forEach { pid ->
+                            deflectorSubEntries(pid, leftDeflector, rightDeflector).forEach { (_, st, pk) ->
+                                st.value = false
+                                ed.putBoolean(pk, false)
+                            }
+                        }
                     }
                     "custom_pinned" -> {
                         rightDeflector.isCenterExpandedState.value = matchesAccordionPin(pinned, "center")

@@ -278,7 +278,17 @@ fun GestureHudStyleDropdown(
                                         showHudMenu = false
                                     },
                                     onLongClick = {
+                                        hudStyle = styleKey
+                                        LightspeedPreferences.applyHudStyleToSameActionType(
+                                            prefs, key, currentRawValue, styleKey
+                                        )
+                                        try {
+                                            LightspeedAccessibilityService.instance?.reloadPreferences()
+                                        } catch (e: Exception) {
+                                            logSwallowed("GestureHudAndMediaDropdowns", "ApplyHudStyleSameAction", e)
+                                        }
                                         triggerHudStyleLivePreview(context, prefs, key, currentRawValue, styleKey)
+                                        showHudMenu = false
                                     }
                                 )
                                 .padding(start = 18.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),

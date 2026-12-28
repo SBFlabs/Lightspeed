@@ -263,6 +263,8 @@ fun CentralCommandTypographyMenu(
             DeckGlassCardSurface(
                 modifier = Modifier.fillMaxWidth(),
                 isFlyout = true,
+                inAppBlurBehind = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+                    deckTheme.windowBlurRadiusPx > 0,
                 shapeOverride = liquidShape
             ) {
                 Box(modifier = Modifier.fillMaxWidth()) {

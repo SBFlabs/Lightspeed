@@ -254,6 +254,8 @@ fun CentralCommandCoreSetupPanel(
                     )
                 }
 
+                CoreSetupShieldIllustration()
+
                 // Card 1: Recommended 1-Click Setup with Shizuku
                 Surface(
                     shape = RoundedCornerShape(16.dp),

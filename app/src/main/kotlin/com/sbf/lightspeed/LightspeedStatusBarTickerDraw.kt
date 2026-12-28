@@ -22,6 +22,10 @@ private val tickerOutlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
 
 private var cachedFontSetting: String? = null
 private var cachedTacticalTypeface: Typeface = Typeface.DEFAULT_BOLD
+private var cachedMeasuredText: String = ""
+private var cachedMeasuredSizePx: Float = -1f
+private var cachedMeasuredTypeface: Typeface? = null
+private var cachedMeasuredWidth: Float = 0f
 
 internal fun LightspeedStatusBarOverlay.drawTelemetryTicker(
     canvas: Canvas,
@@ -225,7 +229,20 @@ internal fun LightspeedStatusBarOverlay.drawTelemetryTicker(
         val availW = (clipRight - clipLeft).coerceAtLeast(0f)
         if (availW <= 4f * d) return
 
-        val textW = microTextPaint.measureText(text)
+        val textW = if (
+            text == cachedMeasuredText &&
+            microTextPaint.textSize == cachedMeasuredSizePx &&
+            microTextPaint.typeface === cachedMeasuredTypeface
+        ) {
+            cachedMeasuredWidth
+        } else {
+            microTextPaint.measureText(text).also { measured ->
+                cachedMeasuredText = text
+                cachedMeasuredSizePx = microTextPaint.textSize
+                cachedMeasuredTypeface = microTextPaint.typeface
+                cachedMeasuredWidth = measured
+            }
+        }
 
         if (textW <= availW || forceStatic) {
             val startX = when (alignTo) {

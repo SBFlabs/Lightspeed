@@ -182,13 +182,13 @@ internal fun StyleLabEditorContent(
     fun applyProfile(profile: ThemeProfileManager.ThemeProfile) {
         LightspeedHapticEngine.tick(context)
         val p = profile.params
-        p["blur"]?.let { blurRadius = it.toInt() }
-        p["opacity"]?.let { opacity = it }
-        p["backdrop_opacity"]?.let { backdropOpacity = it }
-        p["corner"]?.let { cornerRadius = it }
-        p["glow"]?.let { glowStrength = it }
-        val tint = p["tint"]?.toLong()
-        customTintArgb = if (tint != null && tint > 0) tint else null
+        p["blur"]?.let { blurRadius = it.toInt().coerceIn(0, 120) }
+        p["opacity"]?.let { opacity = it.coerceIn(0f, 1f) }
+        p["backdrop_opacity"]?.let { backdropOpacity = it.coerceIn(0f, 1f) }
+        p["corner"]?.let { cornerRadius = it.coerceIn(0f, 48f) }
+        p["glow"]?.let { glowStrength = it.coerceIn(0f, 1f) }
+        customTintArgb = profile.customTintArgb
+            ?: p["tint"]?.toLong()?.takeIf { it > 0L }
     }
 
     fun saveCurrentChanges() {
@@ -232,10 +232,9 @@ internal fun StyleLabEditorContent(
                     "corner" to cornerRadius,
                     "border" to borderWidth,
                     "glow" to glowStrength,
-                    "highlight" to highlightStrength,
-                    "tint" to (customTintArgb?.toFloat() ?: -1f)
+                    "highlight" to highlightStrength
                 )
-                ThemeProfileManager.saveProfile(prefs, styleId, name, currentMap)
+                ThemeProfileManager.saveProfile(prefs, styleId, name, currentMap, customTintArgb, context)
                 profiles = ThemeProfileManager.getProfiles(prefs, styleId)
                 isAddingNewProfile = false
             },
@@ -249,7 +248,7 @@ internal fun StyleLabEditorContent(
             title = lsString(R.string.lg_rename),
             initialName = profile.label,
             onConfirm = { newName ->
-                ThemeProfileManager.renameProfile(prefs, styleId, profile, newName)
+                ThemeProfileManager.renameProfile(prefs, styleId, profile, newName, context)
                 profiles = ThemeProfileManager.getProfiles(prefs, styleId)
                 profileToRename = null
             },
@@ -300,7 +299,7 @@ internal fun StyleLabEditorContent(
                 onRenameProfile = { profileToRename = it },
                 onDeleteProfile = {
                     LightspeedHapticEngine.tick(context)
-                    ThemeProfileManager.deleteProfile(prefs, styleId, it)
+                    ThemeProfileManager.deleteProfile(prefs, styleId, it, context)
                     profiles = ThemeProfileManager.getProfiles(prefs, styleId)
                 },
                 onAddProfile = { isAddingNewProfile = true }
@@ -385,6 +384,10 @@ fun DeckThemeCustomizationDialog(
     val cardHDp = with(activeDensity) { cardHPx.toDp() }
 
     val cornerPx = with(activeDensity) { liveSnapshot.cornerRadiusDp.dp.toPx() }
+    val (stackedBlurPx, stackedDimAmount) = BackdropBlurModeManager.resolveStackedWindowBlurAndDim(
+        snapshot = liveSnapshot,
+        isStackedOverDeck = true
+    )
     DeckWindowDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -394,9 +397,9 @@ fun DeckThemeCustomizationDialog(
                 useBoundedNative = useBoundedNativeDialog,
                 widthPx = cardWPx,
                 heightPx = cardHPx,
-                blurRadiusPx = liveSnapshot.windowBlurRadiusPx,
+                blurRadiusPx = stackedBlurPx,
                 cornerRadiusPx = cornerPx,
-                dimAmount = liveSnapshot.dimAmount
+                dimAmount = stackedDimAmount
             )
         }
     ) {
@@ -412,9 +415,9 @@ fun DeckThemeCustomizationDialog(
                         useBoundedNative = useBoundedNativeDialog,
                         widthPx = cardWPx,
                         heightPx = cardHPx,
-                        blurRadiusPx = liveSnapshot.windowBlurRadiusPx,
+                        blurRadiusPx = stackedBlurPx,
                         cornerRadiusPx = cornerPx,
-                        dimAmount = liveSnapshot.dimAmount
+                        dimAmount = stackedDimAmount
                     )
                 }
                 if (useBoundedNativeDialog) {
@@ -424,7 +427,8 @@ fun DeckThemeCustomizationDialog(
             val labCard: @Composable (Modifier) -> Unit = { cardMod ->
                 DeckGlassCardSurface(
                     modifier = cardMod.blockScrimPassthrough(),
-                    snapshotOverride = liveSnapshot
+                    snapshotOverride = liveSnapshot,
+                    isStackedModal = true
                 ) {
                     Box(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp)) {
                         StyleLabEditorContent(

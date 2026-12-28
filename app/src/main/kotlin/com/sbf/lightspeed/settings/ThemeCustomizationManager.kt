@@ -118,21 +118,69 @@ object ThemeCustomizationManager {
 
     private fun prefix(styleId: String) = "pref_deck_theme_custom_$styleId"
 
+    private val CUSTOM_SUFFIXES = arrayOf(
+        "_blur", "_opacity", "_backdrop_opacity", "_corner", "_border", "_glow", "_highlight", "_tint"
+    )
+
+    fun hasCustomization(prefs: android.content.SharedPreferences, styleId: String): Boolean {
+        val p = prefix(styleId)
+        return CUSTOM_SUFFIXES.any { prefs.contains("$p$it") }
+    }
+
+    private fun readIntSafe(prefs: android.content.SharedPreferences, key: String, default: Int): Int {
+        if (!prefs.contains(key)) return default
+        return try {
+            prefs.getInt(key, default)
+        } catch (_: ClassCastException) {
+            when (val raw = prefs.all[key]) {
+                is Number -> raw.toInt()
+                is String -> raw.toFloatOrNull()?.toInt() ?: default
+                else -> default
+            }
+        }
+    }
+
+    private fun readFloatSafe(prefs: android.content.SharedPreferences, key: String, default: Float): Float {
+        if (!prefs.contains(key)) return default
+        return try {
+            prefs.getFloat(key, default)
+        } catch (_: ClassCastException) {
+            when (val raw = prefs.all[key]) {
+                is Number -> raw.toFloat()
+                is String -> raw.toFloatOrNull() ?: default
+                else -> default
+            }
+        }
+    }
+
+    private fun readLongSafe(prefs: android.content.SharedPreferences, key: String, default: Long): Long {
+        if (!prefs.contains(key)) return default
+        return try {
+            prefs.getLong(key, default)
+        } catch (_: ClassCastException) {
+            when (val raw = prefs.all[key]) {
+                is Number -> raw.toLong()
+                is String -> raw.toLongOrNull() ?: default
+                else -> default
+            }
+        }
+    }
+
     fun getCustomization(context: Context, styleId: String): ThemeCustomization {
         val base = DeckStylePresets.resolve(styleId)
         val prefs = context.defaultPrefs()
         val p = prefix(styleId)
-        if (!prefs.contains("${p}_blur") && !prefs.contains("${p}_backdrop_opacity")) {
+        if (!hasCustomization(prefs, styleId)) {
             return ThemeCustomization.fromSnapshot(base)
         }
-        val blur = prefs.getInt("${p}_blur", base.windowBlurRadiusPx)
-        val opacity = prefs.getFloat("${p}_opacity", base.panelAlpha)
-        val backdropOpacity = prefs.getFloat("${p}_backdrop_opacity", base.dimAmount)
-        val corner = prefs.getFloat("${p}_corner", base.cornerRadiusDp)
-        val border = prefs.getFloat("${p}_border", base.borderWidthDp)
-        val glow = prefs.getFloat("${p}_glow", base.glowStrength)
-        val highlight = prefs.getFloat("${p}_highlight", base.highlightStrength)
-        val tint = if (prefs.contains("${p}_tint")) prefs.getLong("${p}_tint", base.tintArgb) else null
+        val blur = readIntSafe(prefs, "${p}_blur", base.windowBlurRadiusPx).coerceIn(0, 150)
+        val opacity = readFloatSafe(prefs, "${p}_opacity", base.panelAlpha).coerceIn(0f, 1f)
+        val backdropOpacity = readFloatSafe(prefs, "${p}_backdrop_opacity", base.dimAmount).coerceIn(0f, 0.95f)
+        val corner = readFloatSafe(prefs, "${p}_corner", base.cornerRadiusDp).coerceIn(0f, 48f)
+        val border = readFloatSafe(prefs, "${p}_border", base.borderWidthDp).coerceIn(0f, 6f)
+        val glow = readFloatSafe(prefs, "${p}_glow", base.glowStrength).coerceIn(0f, 1f)
+        val highlight = readFloatSafe(prefs, "${p}_highlight", base.highlightStrength).coerceIn(0f, 1f)
+        val tint = if (prefs.contains("${p}_tint")) readLongSafe(prefs, "${p}_tint", base.tintArgb) else null
 
         return ThemeCustomization(
             styleId = styleId,
@@ -168,6 +216,7 @@ object ThemeCustomizationManager {
         val updated = _customizationsFlow.value.toMutableMap()
         updated[custom.styleId] = custom
         _customizationsFlow.value = updated
+        com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(context)
 
         // Force DeckThemeManager snapshot refresh & sync masked backdrop if blur state changed
         val prevBlur = DeckThemeManager.snapshotFlow.value.windowBlurRadiusPx
@@ -194,6 +243,7 @@ object ThemeCustomizationManager {
         val updated = _customizationsFlow.value.toMutableMap()
         updated.remove(styleId)
         _customizationsFlow.value = updated
+        com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(context)
 
         val prevBlur = DeckThemeManager.snapshotFlow.value.windowBlurRadiusPx
         DeckThemeManager.refresh(context)
@@ -219,6 +269,7 @@ object ThemeCustomizationManager {
         }
         editor.apply()
         _customizationsFlow.value = emptyMap()
+        com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(context)
         val prevBlur = DeckThemeManager.snapshotFlow.value.windowBlurRadiusPx
         DeckThemeManager.refresh(context)
         DeckThemeManager.syncLiveBackdropOnThemeTransition(

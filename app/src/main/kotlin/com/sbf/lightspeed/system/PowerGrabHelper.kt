@@ -10,30 +10,22 @@ object PowerGrabHelper {
 
     fun findPowerDevice(): String? = "auto"
 
-    private fun resolveLsinputdPath(context: Context): String {
+    private const val DAEMON_PATH = "/data/local/tmp/lsinputd"
+
+    /**
+     * Builds the Shizuku-shell command that stages and runs the daemon.
+     * With `useLegacyPackaging = false` the .so is NOT extracted into lib/<abi>/, so the shell
+     * (which cannot read app-private dirs) pulls it straight out of the world-readable base.apk.
+     */
+    private fun buildLaunchCommand(context: Context, devicePath: String): String {
         val nativeFile = java.io.File(context.applicationInfo.nativeLibraryDir, "liblsinputd.so")
-        if (nativeFile.exists() && nativeFile.length() > 0L) {
-            return nativeFile.absolutePath
-        }
-        val extracted = java.io.File(context.codeCacheDir, "liblsinputd.so")
-        if (!extracted.exists() || extracted.length() == 0L) {
-            try {
-                java.util.zip.ZipFile(context.applicationInfo.sourceDir).use { zip ->
-                    val entry = zip.getEntry("lib/arm64-v8a/liblsinputd.so")
-                        ?: zip.getEntry("lib/armeabi-v7a/liblsinputd.so")
-                    if (entry != null) {
-                        zip.getInputStream(entry).use { input ->
-                            extracted.outputStream().use { output -> input.copyTo(output) }
-                        }
-                        extracted.setReadable(true, false)
-                        extracted.setExecutable(true, false)
-                    }
-                }
-            } catch (e: Exception) {
-                logSwallowed("PowerGrabHelper", "extractLsinputd", e)
-            }
-        }
-        return if (extracted.exists()) extracted.absolutePath else nativeFile.absolutePath
+        val abi = android.os.Build.SUPPORTED_ABIS.firstOrNull { it == "arm64-v8a" || it == "armeabi-v7a" }
+            ?: "arm64-v8a"
+        val apk = context.applicationInfo.sourceDir
+        val stage = "rm -f $DAEMON_PATH; " +
+            "{ cp '${nativeFile.absolutePath}' $DAEMON_PATH 2>/dev/null || " +
+            "unzip -p '$apk' lib/$abi/liblsinputd.so > $DAEMON_PATH 2>/dev/null; }"
+        return "$stage && [ -s $DAEMON_PATH ] && chmod 755 $DAEMON_PATH && exec $DAEMON_PATH $devicePath 3600"
     }
 
     fun start(context: Context): Process? {
@@ -42,9 +34,7 @@ object PowerGrabHelper {
             Log.w("PowerGrabHelper", "start: Aborting PowerGrabHelper start, no safe power device found")
             return null
         }
-        val binPath = resolveLsinputdPath(context)
-        val cmd = "cp '$binPath' /data/local/tmp/lsinputd 2>/dev/null && chmod 755 /data/local/tmp/lsinputd && /data/local/tmp/lsinputd $devicePath 3600 || '$binPath' $devicePath 3600"
-        val proc = ElevatedTaskCloser.execShizuku(cmd) ?: return null
+        val proc = ElevatedTaskCloser.execShizuku(buildLaunchCommand(context, devicePath)) ?: return null
         return InterceptingProcess(proc)
     }
 

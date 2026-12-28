@@ -30,6 +30,13 @@ internal object VitalsOldAppsState {
     const val FILTER_DORMANT = "dormant"
 }
 
+internal fun vitalsOldAppsFilterOptions(): List<Pair<String, String>> = listOf(
+    VitalsOldAppsState.FILTER_ALL to lsString(R.string.old_apps_filter_all),
+    VitalsOldAppsState.FILTER_SDK to lsString(R.string.old_apps_filter_sdk),
+    VitalsOldAppsState.FILTER_STALE to lsString(R.string.old_apps_filter_stale),
+    VitalsOldAppsState.FILTER_DORMANT to lsString(R.string.old_apps_filter_dormant)
+)
+
 private val oldAppsRowRect = RectF()
 private val oldAppsBtnRect = RectF()
 private val oldAppsIconDest = RectF()
@@ -106,62 +113,53 @@ internal fun LightspeedCruiseOverlay.drawVitalsOldAppsTabContent(
     st.permBannerRect.setEmpty()
     vitalsFastRailRect.setEmpty()
 
-    // Row 1: filter pills [ALL n] [LOW SDK n] [STALE n] [DORMANT n]
+    // Row 1: Four equal filter pills with live counts [ALL n | LOW SDK n | STALE n | DORMANT n]
     val pillTop = startTop + 4f * dp
     val pillH = 26f * dp
-    val gap = 3.5f * dp
-    val filters = listOf(
-        VitalsOldAppsState.FILTER_ALL to (lsString(R.string.old_apps_filter_all) to all.size),
-        VitalsOldAppsState.FILTER_SDK to (lsString(R.string.old_apps_filter_sdk) to all.count { it.isLowSdk }),
-        VitalsOldAppsState.FILTER_STALE to (lsString(R.string.old_apps_filter_stale) to all.count { it.isStale }),
-        VitalsOldAppsState.FILTER_DORMANT to (lsString(R.string.old_apps_filter_dormant) to all.count { it.isDormant })
+    val pillGap = 4f * dp
+    val rowLeft = left + padX
+    val rowRight = right - padX
+    val pillW = (((rowRight - rowLeft) - pillGap * 3f) / 4f).coerceAtLeast(36f * dp)
+    val counts = mapOf(
+        VitalsOldAppsState.FILTER_ALL to all.size,
+        VitalsOldAppsState.FILTER_SDK to all.count { it.isLowSdk },
+        VitalsOldAppsState.FILTER_STALE to all.count { it.isStale },
+        VitalsOldAppsState.FILTER_DORMANT to all.count { it.isDormant }
     )
-    val pillW = (modalW - padX * 2f - gap * (filters.size - 1)) / filters.size
-    for ((idx, f) in filters.withIndex()) {
-        val (key, labelCount) = f
-        val isSel = st.filter == key
-        val pLeft = left + padX + idx * (pillW + gap)
-        val rect = RectF(pLeft, pillTop, pLeft + pillW, pillTop + pillH)
-        st.filterPillRects[key] = rect
+    val ar = Color.red(accent)
+    val ag = Color.green(accent)
+    val ab = Color.blue(accent)
+    var pillLeft = rowLeft
+    for ((key, baseLabel) in vitalsOldAppsFilterOptions()) {
+        val label = "$baseLabel (${counts[key] ?: 0})"
+        val pillRect = RectF(pillLeft, pillTop, pillLeft + pillW, pillTop + pillH)
+        st.filterPillRects[key] = pillRect
+        val isSelected = st.filter == key
         highlightPaint.style = Paint.Style.FILL
-        highlightPaint.color = if (isSel) Color.argb(215, Color.red(accent), Color.green(accent), Color.blue(accent)) else Color.argb(38, 255, 255, 255)
-        canvas.drawRoundRect(rect, 6f * dp, 6f * dp, highlightPaint)
+        highlightPaint.color = if (isSelected) Color.argb(215, ar, ag, ab) else Color.argb(34, 255, 255, 255)
+        canvas.drawRoundRect(pillRect, 6.5f * dp, 6.5f * dp, highlightPaint)
         highlightPaint.style = Paint.Style.STROKE
         highlightPaint.strokeWidth = 0.85f * dp
-        highlightPaint.color = if (isSel) accent else Color.argb(72, 255, 255, 255)
-        canvas.drawRoundRect(rect, 6f * dp, 6f * dp, highlightPaint)
-        // Draw label + compact muted count badge pill side-by-side
-        val labelStr = labelCount.first
-        val countStr = labelCount.second.toString()
-        val labelSize = (pillW / 9.2f).coerceIn(7.2f * dp, 8.8f * dp)
-        textPaint.typeface = Typeface.DEFAULT_BOLD
-        textPaint.textSize = labelSize
-        val labelW = textPaint.measureText(labelStr)
-
-        textPaint.textSize = (labelSize * 0.85f).coerceAtLeast(6.8f * dp)
-        val countTextW = textPaint.measureText(countStr)
-        val badgeW = (countTextW + 7f * dp).coerceAtLeast(14f * dp)
-        val badgeH = 13.5f * dp
-        val gapW = 3.5f * dp
-        val totalW = labelW + gapW + badgeW
-        val startX = rect.centerX() - totalW * 0.5f
-
-        textPaint.textAlign = Paint.Align.LEFT
-        textPaint.textSize = labelSize
-        textPaint.color = if (isSel) Color.BLACK else Color.WHITE
-        val fm = textPaint.fontMetrics
-        canvas.drawText(labelStr, startX, rect.centerY() - ((fm.descent + fm.ascent) / 2f), textPaint)
-
-        val badgeLeft = startX + labelW + gapW
-        val badgeRect = RectF(badgeLeft, rect.centerY() - badgeH * 0.5f, badgeLeft + badgeW, rect.centerY() + badgeH * 0.5f)
-        highlightPaint.style = Paint.Style.FILL
-        highlightPaint.color = if (isSel) Color.argb(46, 0, 0, 0) else Color.argb(36, 255, 255, 255)
-        canvas.drawRoundRect(badgeRect, 4f * dp, 4f * dp, highlightPaint)
+        highlightPaint.color = if (isSelected) accent else Color.argb(62, 255, 255, 255)
+        canvas.drawRoundRect(pillRect, 6.5f * dp, 6.5f * dp, highlightPaint)
+        val maxTextW = (pillW - 8f * dp).coerceAtLeast(24f * dp)
+        var fontSize = 8.2f * dp
         textPaint.textAlign = Paint.Align.CENTER
-        textPaint.textSize = (labelSize * 0.85f).coerceAtLeast(6.8f * dp)
-        textPaint.color = if (isSel) Color.argb(220, 0, 0, 0) else Color.argb(210, 215, 230, 248)
-        val bFm = textPaint.fontMetrics
-        canvas.drawText(countStr, badgeRect.centerX(), badgeRect.centerY() - ((bFm.descent + bFm.ascent) / 2f), textPaint)
+        textPaint.typeface = Typeface.DEFAULT_BOLD
+        textPaint.textSize = fontSize
+        while (fontSize > 6.2f * dp && textPaint.measureText(label) > maxTextW) {
+            fontSize -= 0.35f * dp
+            textPaint.textSize = fontSize
+        }
+        textPaint.color = if (isSelected) Color.BLACK else Color.WHITE
+        val fm = textPaint.fontMetrics
+        canvas.drawText(
+            clipTextToWidth(label, maxTextW),
+            pillRect.centerX(),
+            pillRect.centerY() - ((fm.descent + fm.ascent) / 2f),
+            textPaint
+        )
+        pillLeft += pillW + pillGap
     }
 
     var curTop = pillTop + pillH + 6f * dp

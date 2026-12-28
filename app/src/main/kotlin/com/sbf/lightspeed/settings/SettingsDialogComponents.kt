@@ -34,9 +34,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sbf.lightspeed.system.LightspeedPreferences
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -84,6 +86,7 @@ fun CentralCommandDeckDialog(
     var previewLockedPreset by remember { mutableStateOf<DeckThemeSnapshot?>(null) }
     var previewInfinityPrompt by remember { mutableStateOf<Pair<String?, Boolean>?>(null) }
     var customizingStyleId by remember { mutableStateOf<String?>(null) }
+    var liveLabSnapshot by remember { mutableStateOf<DeckThemeSnapshot?>(null) }
     val unlockEpoch by com.sbf.lightspeed.system.LightspeedInfinityManager.unlockEpoch.collectAsState()
     val isInfinityUnlocked = remember(unlockEpoch) {
         com.sbf.lightspeed.system.LightspeedInfinityManager.isUnlocked(context)
@@ -131,38 +134,38 @@ fun CentralCommandDeckDialog(
     }
 
     val activeStyleIdForLab = customizingStyleId
-    if (activeStyleIdForLab != null) {
-        DeckThemeCustomizationDialog(
-            context = context,
-            styleId = activeStyleIdForLab,
-            onDismiss = {
-                customizingStyleId = null
-                DeckThemeManager.refresh(context)
-                onRefreshNeeded()
-            }
-        )
-    }
-
-    val activeSnapshotForDialog = LocalDeckTheme.current
+    val activeSnapshotForDialog = liveLabSnapshot ?: LocalDeckTheme.current
+    val isStackedModal = useOwnWindow
+    val (dialogBlurPx, dialogDimAmount) = BackdropBlurModeManager.resolveStackedWindowBlurAndDim(
+        snapshot = activeSnapshotForDialog,
+        isStackedOverDeck = isStackedModal
+    )
     val blurModeForDialog by BackdropBlurModeManager.modeFlow.collectAsState()
+    // Use bounded native Dialog window blur on both Activity and Overlay hosts by routing through
+    // AdaptiveHostDialog(useNativeBoundedWindow = true), bypassing Compose DialogWrapper's MATCH_PARENT override.
     val useBoundedNativeDialog = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
         BackdropBlurModeManager.shouldUseNativeBlur(
             context.getSystemService(android.view.WindowManager::class.java),
             blurModeForDialog
         ) &&
-        activeSnapshotForDialog.windowBlurRadiusPx > 0
-    val (availW, availH) = remember(context, context.resources.configuration.orientation) {
+        dialogBlurPx > 0
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    val (availW, availH) = remember(context, config.orientation, config.screenWidthDp, config.screenHeightDp) {
         val wm = context.getSystemService(android.view.WindowManager::class.java)
         BackdropBlurModeManager.computeUsableScreenBoundsPx(wm, context.resources)
     }
-    val horizontalPadPx = with(density) { 16.dp.toPx() }
-    val verticalPadPx = with(density) { 36.dp.toPx() }
-    val cardWPx = ((availW - horizontalPadPx).coerceAtLeast(1f) * 0.98f).roundToInt().coerceAtLeast(1)
+    val horizontalPadPx = with(density) { 32.dp.toPx() }
+    val verticalPadPx = with(density) { 40.dp.toPx() }
+    val cardWPx = ((availW - horizontalPadPx).coerceAtLeast(1f) * 0.96f).roundToInt().coerceAtLeast(1)
     val cardHPx = ((availH - verticalPadPx).coerceAtLeast(1f) * 0.88f).roundToInt().coerceAtLeast(1)
     val cornerPx = with(density) { activeSnapshotForDialog.cornerRadiusDp.dp.toPx() }
 
     val dialogBody: @Composable () -> Unit = {
-        val activeSnapshot = LocalDeckTheme.current
+        val activeSnapshot = liveLabSnapshot ?: LocalDeckTheme.current
+        val (effectiveBlurPx, effectiveDimAmount) = BackdropBlurModeManager.resolveStackedWindowBlurAndDim(
+            snapshot = activeSnapshot,
+            isStackedOverDeck = isStackedModal
+        )
         val isJelly = activeSnapshot.styleId == "jelly"
         val fluidDragOffsetY by animateFloatAsState(
             targetValue = dragOffsetY.value,
@@ -174,25 +177,34 @@ fun CentralCommandDeckDialog(
         val activeLayoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
         val dialogView = LocalView.current
         val dialogWindow = LocalDeckDialogWindow.current ?: (dialogView.parent as? DialogWindowProvider)?.window
+        val enterProgress = remember { Animatable(0f) }
+        LaunchedEffect(Unit) {
+            enterProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 135, easing = FastOutSlowInEasing)
+            )
+        }
 
         LaunchedEffect(
+            useOwnWindow,
             dialogWindow,
             useBoundedNativeDialog,
             cardWPx,
             cardHPx,
-            activeSnapshot.windowBlurRadiusPx,
+            effectiveBlurPx,
             cornerPx,
-            activeSnapshot.dimAmount
+            effectiveDimAmount
         ) {
+            if (!useOwnWindow) return@LaunchedEffect
             val win = dialogWindow ?: return@LaunchedEffect
             BackdropBlurModeManager.applyBoundedDeckDialogWindow(
                 window = win,
                 useBoundedNative = useBoundedNativeDialog,
                 widthPx = cardWPx,
                 heightPx = cardHPx,
-                blurRadiusPx = activeSnapshot.windowBlurRadiusPx,
+                blurRadiusPx = effectiveBlurPx,
                 cornerRadiusPx = cornerPx,
-                dimAmount = activeSnapshot.dimAmount,
+                dimAmount = effectiveDimAmount,
                 resetVerticalOffsetWhenUnbounded = true
             )
         }
@@ -217,11 +229,17 @@ fun CentralCommandDeckDialog(
             CompositionLocalProvider(
                 LocalDensity provides density,
                 androidx.compose.ui.platform.LocalLayoutDirection provides activeLayoutDirection,
-                LocalDeckCardDragOffsetY provides { if (isJelly) fluidDragOffsetY else dragOffsetY.value }
+                LocalDeckCardDragOffsetY provides { if (isJelly) fluidDragOffsetY else dragOffsetY.value },
+                LocalHostOwnsWindowBlur provides (LocalHostOwnsWindowBlur.current || !useOwnWindow)
             ) {
+                if (!useOwnWindow) {
+                    androidx.activity.compose.BackHandler { handleDismiss() }
+                }
                 DeckGlassCardSurface(
-                    modifier = (if (useBoundedNativeDialog) {
-                        Modifier.fillMaxSize()
+                    modifier = (if (useBoundedNativeDialog || !useOwnWindow) {
+                        Modifier
+                            .fillMaxSize()
+                            .blockScrimPassthrough()
                     } else {
                         Modifier
                             .padding(horizontal = 8.dp, vertical = 18.dp)
@@ -231,14 +249,40 @@ fun CentralCommandDeckDialog(
                             .offset { IntOffset(0, dragOffsetY.value.roundToInt()) }
                     })
                         .graphicsLayer {
-                            if (isJelly && !useBoundedNativeDialog) {
-                                val stretch = (dragOffsetY.value / 550f).coerceIn(-0.06f, 0.12f)
-                                scaleY = 1.0f + stretch
-                                scaleX = 1.0f - stretch * 0.45f
-                                transformOrigin = TransformOrigin(0.5f, 0.0f)
+                            val t = enterProgress.value.coerceIn(0f, 1f)
+                            alpha = t
+                            if (!useOwnWindow) {
+                                translationY = dragOffsetY.value
                             }
-                        }
+                            val entryScale = if (useBoundedNativeDialog || !useOwnWindow) 1f else (0.95f + 0.05f * t)
+                            if (isJelly && !useBoundedNativeDialog && useOwnWindow) {
+                                val stretch = (dragOffsetY.value / 550f).coerceIn(-0.06f, 0.12f)
+                                scaleY = (1.0f + stretch) * entryScale
+                                scaleX = (1.0f - stretch * 0.45f) * entryScale
+                                transformOrigin = TransformOrigin(0.5f, 0.0f)
+                            } else {
+                                scaleX = entryScale
+                                scaleY = entryScale
+                            }
+                        },
+                    snapshotOverride = liveLabSnapshot,
+                    isStackedModal = isStackedModal
                 ) {
+                if (activeStyleIdForLab != null) {
+                    Box(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp)) {
+                        StyleLabEditorContent(
+                            context = context,
+                            styleId = activeStyleIdForLab,
+                            onLiveSnapshotChanged = { liveLabSnapshot = it },
+                            onDismiss = {
+                                customizingStyleId = null
+                                liveLabSnapshot = null
+                                DeckThemeManager.refresh(context)
+                                onRefreshNeeded()
+                            }
+                        )
+                    }
+                } else {
                 Box(modifier = Modifier.fillMaxSize()) {
                     Column(
                         modifier = Modifier
@@ -307,19 +351,21 @@ fun CentralCommandDeckDialog(
                                 )
                             }
                     ) {
-                        // Sleek Drag Handle Pill
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 2.dp, bottom = 8.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
+                        if (useOwnWindow) {
+                            // Sleek Drag Handle Pill (omitted when morphed inside Central Command)
                             Box(
                                 modifier = Modifier
-                                    .size(width = 38.dp, height = 4.dp)
-                                    .clip(CircleShape)
-                                    .background(lsColors.textPrimary.copy(alpha = 0.35f))
-                            )
+                                    .fillMaxWidth()
+                                    .padding(top = 2.dp, bottom = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 38.dp, height = 4.dp)
+                                        .clip(CircleShape)
+                                        .background(lsColors.textPrimary.copy(alpha = 0.35f))
+                                )
+                            }
                         }
 
                         // Header Row: Title + Close Icon
@@ -381,10 +427,12 @@ fun CentralCommandDeckDialog(
 
                 val scrollState = rememberScrollState()
                 var watchdogY by remember { mutableIntStateOf(0) }
+                var didInitialWatchdogJump by remember { mutableStateOf(false) }
 
                 LaunchedEffect(watchdogY, initialScrollToWatchdog) {
-                    if (initialScrollToWatchdog && watchdogY > 0) {
-                        scrollState.animateScrollTo(watchdogY)
+                    if (initialScrollToWatchdog && watchdogY > 0 && !didInitialWatchdogJump) {
+                        didInitialWatchdogJump = true
+                        scrollState.scrollTo(watchdogY)
                     }
                 }
 
@@ -478,9 +526,10 @@ fun CentralCommandDeckDialog(
                 }
                 }
                 }
+                }
             }
         }
-        if (useBoundedNativeDialog) {
+        if (useBoundedNativeDialog || !useOwnWindow) {
             cardContent()
         } else {
             Box(
@@ -505,17 +554,19 @@ fun CentralCommandDeckDialog(
             onDismissRequest = handleDismiss,
             properties = DialogProperties(
                 usePlatformDefaultWidth = false,
-                dismissOnClickOutside = true
+                dismissOnClickOutside = true,
+                decorFitsSystemWindows = false
             ),
+            useNativeBoundedWindow = useBoundedNativeDialog,
             onConfigureWindow = { win ->
                 BackdropBlurModeManager.applyBoundedDeckDialogWindow(
                     window = win,
                     useBoundedNative = useBoundedNativeDialog,
                     widthPx = cardWPx,
                     heightPx = cardHPx,
-                    blurRadiusPx = activeSnapshotForDialog.windowBlurRadiusPx,
+                    blurRadiusPx = dialogBlurPx,
                     cornerRadiusPx = cornerPx,
-                    dimAmount = activeSnapshotForDialog.dimAmount,
+                    dimAmount = dialogDimAmount,
                     resetVerticalOffsetWhenUnbounded = true
                 )
             },
@@ -555,7 +606,8 @@ fun ProfileNamingDialog(
 
     DeckWindowDialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        useNativeBoundedWindow = useBoundedNativeDialog,
         onConfigureWindow = { win ->
             BackdropBlurModeManager.applyBoundedDeckDialogWindow(
                 window = win,

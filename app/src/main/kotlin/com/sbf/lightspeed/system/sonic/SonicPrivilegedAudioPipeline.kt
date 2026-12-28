@@ -47,6 +47,18 @@ internal class SonicPrivilegedAudioPipeline(
         private const val SAMPLE_RATE = 16000
         private const val REMOTE_SUBMIX_SOURCE = 8
         private const val FIXED_VOLUME_TAG = "fixedVolume"
+        private const val SILENCE_PEAK_THRESHOLD = 2
+        private const val SILENCE_HANGOVER_HOPS = 16
+        private const val SILENCE_PAUSE_TRACK_HOPS = 64
+
+        internal fun isPcmSilent(pcm: ShortArray, sampleCount: Int): Boolean {
+            val end = sampleCount.coerceAtMost(pcm.size)
+            for (i in 0 until end) {
+                val s = pcm[i].toInt()
+                if (s > SILENCE_PEAK_THRESHOLD || s < -SILENCE_PEAK_THRESHOLD) return false
+            }
+            return true
+        }
     }
 
     /** Neural Voice Isolation 2.0: tries 48 kHz stereo + native DSP first, then falls back to legacy 16 kHz mono. */
@@ -288,8 +300,10 @@ internal class SonicPrivilegedAudioPipeline(
     private fun runHighFidelityLoop(record: AudioRecord, track: AudioTrack, dsp: NativeSonicDsp) {
         val hop16 = StftProcessor.HOP_SIZE
         val hop48 = NativeSonicDsp.HOP_SIZE_48K
-        val inputPcm = ShortArray(hop48 * 2)
-        val outputPcm = ShortArray(hop48 * 2)
+        val frameSamples = hop48 * 2
+        val inputPcm = ShortArray(frameSamples)
+        val outputPcm = ShortArray(frameSamples)
+        val silentPcm = ShortArray(frameSamples)
         val dry16 = FloatArray(hop16)
         val dryDelay16 = FloatArray(hop16)
         val spectrum = FloatArray(StftProcessor.SPECTRUM_SIZE)
@@ -298,15 +312,43 @@ internal class SonicPrivilegedAudioPipeline(
         val mixed16 = FloatArray(hop16)
         val proc = gtcrnProcessor ?: return
         dsp.reset()
+        var silentHopStreak = 0
+        var trackPausedForSilence = false
 
         while (isRunning.get()) {
             var readOffset = 0
-            while (readOffset < inputPcm.size && isRunning.get()) {
-                val read = record.read(inputPcm, readOffset, inputPcm.size - readOffset)
+            while (readOffset < frameSamples && isRunning.get()) {
+                val read = record.read(inputPcm, readOffset, frameSamples - readOffset)
                 if (read <= 0) break
                 readOffset += read
             }
-            if (!isRunning.get() || readOffset < inputPcm.size) break
+            if (!isRunning.get() || readOffset < frameSamples) break
+
+            if (isPcmSilent(inputPcm, frameSamples)) {
+                silentHopStreak++
+                if (silentHopStreak > SILENCE_HANGOVER_HOPS) {
+                    if (silentHopStreak <= SILENCE_PAUSE_TRACK_HOPS) {
+                        track.write(silentPcm, 0, frameSamples)
+                    } else if (!trackPausedForSilence) {
+                        trackPausedForSilence = true
+                        try {
+                            track.pause()
+                            track.flush()
+                        } catch (_: Exception) {}
+                        dsp.reset()
+                        proc.reset()
+                        mixer.reset()
+                        dryDelay16.fill(0f)
+                    }
+                    continue
+                }
+            } else {
+                silentHopStreak = 0
+                if (trackPausedForSilence) {
+                    trackPausedForSilence = false
+                    try { track.play() } catch (_: Exception) {}
+                }
+            }
 
             dsp.analyze(inputPcm, dry16, spectrum)
             proc.infer(spectrum, enhanced)
@@ -315,7 +357,7 @@ internal class SonicPrivilegedAudioPipeline(
             dry16.copyInto(dryDelay16)
             dsp.render(mixed16, mixer.highBandAirGain(), mixer.sideResidualGain(), outputPcm)
 
-            track.write(outputPcm, 0, outputPcm.size)
+            track.write(outputPcm, 0, frameSamples)
         }
     }
 
@@ -323,12 +365,15 @@ internal class SonicPrivilegedAudioPipeline(
         nativeDsp?.let { runHighFidelityLoop(record, track, it); return }
         val hopSize = StftProcessor.HOP_SIZE
         val inputPcm = ShortArray(hopSize)
+        val silentPcm = ShortArray(hopSize)
         val inputFloat = FloatArray(hopSize)
         val dryDelayFloat = FloatArray(hopSize)
         val outputFloat = FloatArray(hopSize)
         val outputPcm = ShortArray(hopSize)
 
         val proc = gtcrnProcessor ?: return
+        var silentHopStreak = 0
+        var trackPausedForSilence = false
 
         while (isRunning.get()) {
             var readOffset = 0
@@ -338,6 +383,31 @@ internal class SonicPrivilegedAudioPipeline(
                 readOffset += read
             }
             if (!isRunning.get() || readOffset < hopSize) break
+
+            if (isPcmSilent(inputPcm, hopSize)) {
+                silentHopStreak++
+                if (silentHopStreak > SILENCE_HANGOVER_HOPS) {
+                    if (silentHopStreak <= SILENCE_PAUSE_TRACK_HOPS) {
+                        track.write(silentPcm, 0, hopSize)
+                    } else if (!trackPausedForSilence) {
+                        trackPausedForSilence = true
+                        try {
+                            track.pause()
+                            track.flush()
+                        } catch (_: Exception) {}
+                        proc.reset()
+                        mixer.reset()
+                        dryDelayFloat.fill(0f)
+                    }
+                    continue
+                }
+            } else {
+                silentHopStreak = 0
+                if (trackPausedForSilence) {
+                    trackPausedForSilence = false
+                    try { track.play() } catch (_: Exception) {}
+                }
+            }
 
             PcmConverter.toFloat(inputPcm, inputFloat, hopSize)
             val isolatedSpeech = proc.process(inputFloat)

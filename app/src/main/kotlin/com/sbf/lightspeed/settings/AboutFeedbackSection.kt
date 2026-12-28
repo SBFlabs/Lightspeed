@@ -21,7 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Translate
@@ -60,9 +60,8 @@ private const val TEXT_SHARE_CHOOSER = "Share Lightspeed"
 private const val TEXT_SHARE_BODY =
     "Lightspeed: a free, ad-free, offline meta-launcher & Android control layer. https://github.com/SBFlabs/Lightspeed"
 private const val COFFEE_SHOP_URL = INFINITY_SHOP_URL
-private const val XDA_THREAD_URL = "https://xdaforums.com/t/4804419/"
 private const val GITHUB_ISSUES_URL = "https://github.com/SBFlabs/Lightspeed/issues"
-private const val REDDIT_COMMUNITY_URL = "https://www.reddit.com/r/SBFlabs/"
+private const val GITHUB_SECURITY_ADVISORY_URL = "https://github.com/SBFlabs/Lightspeed/security/advisories/new"
 
 private const val ISSUE_TITLE_BUG = "[Bug] "
 private const val ISSUE_TITLE_LANGUAGE = "[Language] "
@@ -82,6 +81,12 @@ private val ISSUE_PATH_SEGMENTS = listOf("SBFlabs", "Lightspeed", "issues", "new
 @Composable
 fun AboutFeedbackSection(context: Context) {
     var isExpanded by rememberSaveable { mutableStateOf(false) }
+    val expandAboutTick by CentralCommandTabNavigator.expandAboutTick.collectAsState()
+    LaunchedEffect(expandAboutTick) {
+        if (expandAboutTick > 0) {
+            isExpanded = true
+        }
+    }
     var showCreditsDialog by rememberSaveable { mutableStateOf(false) }
     var showFeedbackDialog by rememberSaveable { mutableStateOf(false) }
     var showLicensesDialog by rememberSaveable { mutableStateOf(false) }
@@ -89,6 +94,7 @@ fun AboutFeedbackSection(context: Context) {
     var showInfinityDialog by rememberSaveable { mutableStateOf(false) }
     var expandKeyOnOpen by rememberSaveable { mutableStateOf(false) }
     var showSupporterReminderPreview by rememberSaveable { mutableStateOf(false) }
+    var showDefaultsPreviewDialog by rememberSaveable { mutableStateOf(false) }
     val unlockEpoch by LightspeedInfinityManager.unlockEpoch.collectAsState()
     val isInfinityUnlocked = remember(unlockEpoch) { LightspeedInfinityManager.isPermanentlyUnlocked(context) }
     val loadVerification = isExpanded || showBuildVerificationDialog
@@ -166,11 +172,11 @@ fun AboutFeedbackSection(context: Context) {
                     }
                 )
                 DeckButton(
-                    text = lsString(R.string.about_feedback_reddit),
+                    text = lsString(R.string.about_feedback_security),
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
                         showFeedbackDialog = false
-                        openExternalUrl(context, REDDIT_COMMUNITY_URL)
+                        openExternalUrl(context, GITHUB_SECURITY_ADVISORY_URL)
                     }
                 )
             }
@@ -179,6 +185,12 @@ fun AboutFeedbackSection(context: Context) {
 
     if (showLicensesDialog) {
         OpenSourceLicensesDialog(onDismiss = { showLicensesDialog = false })
+    }
+    if (showDefaultsPreviewDialog) {
+        FreshInstallDefaultsPreviewDialog(
+            context = context,
+            onDismiss = { showDefaultsPreviewDialog = false }
+        )
     }
 
     CompactAccordionSection(
@@ -414,17 +426,17 @@ fun AboutFeedbackSection(context: Context) {
                     .padding(horizontal = 4.dp)
             )
 
-            // Community & Trust List Rows (hairline-separated, zero nested card bloat)
+            // Official Releases Channel (GitHub)
+            AboutActionTile(
+                text = lsString(R.string.about_btn_github),
+                icon = Icons.Default.Code,
+                onClick = { openExternalUrl(context, DistributionVerifier.GITHUB_RELEASES_URL) },
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            // Trust & Contact List Rows (hairline-separated, zero nested card bloat)
             HorizontalDivider(color = lsColors.borderSubtle.copy(alpha = 0.5f), thickness = 0.6.dp)
             Column(modifier = Modifier.fillMaxWidth()) {
-                AboutListRow(
-                    title = lsString(R.string.about_xda),
-                    subtitle = lsString(R.string.about_discussions),
-                    icon = Icons.Default.Forum,
-                    accentTint = MaterialTheme.colorScheme.primary,
-                    onClick = { openExternalUrl(context, XDA_THREAD_URL) }
-                )
-
                 val resolvedVerification = buildVerification
                 if (resolvedVerification != null) {
                     HorizontalDivider(color = lsColors.borderSubtle.copy(alpha = 0.45f), thickness = 0.5.dp)
@@ -541,6 +553,31 @@ fun AboutFeedbackSection(context: Context) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                         contentDescription = "Test Core Setup Gate",
+                        tint = lsColors.accent,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+            if (NightlyFeatures.isDefaultsInspectorEnabled) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(lsColors.accent.copy(alpha = 0.12f))
+                        .clickable { showDefaultsPreviewDialog = true }
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Preview Default Gear Sets & Gestures${NightlyFeatures.BADGE_SUFFIX}",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = lsColors.accent
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = "Preview Default Gear Sets & Gestures",
                         tint = lsColors.accent,
                         modifier = Modifier.size(16.dp)
                     )

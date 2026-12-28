@@ -180,8 +180,17 @@ internal fun LightspeedCruiseOverlay.handleDraw(canvas: Canvas, superCall: () ->
             val catAccent = categoryFocusAccentColor(m3Primary)
             val decelerationFactor = sin(((android.os.SystemClock.uptimeMillis() - entranceStartTime) / 220f).coerceIn(0f, 1f) * PI / 2.0).toFloat()
             
-            // 1. Deep Space Astrogation Void Backdrop
-            canvas.drawColor(Color.argb((205 * decelerationFactor).toInt(), 4, 6, 12))
+            // 1. Deep Space Astrogation Void Backdrop (synced with Grid layer's theme panel & alpha)
+            val themePanel = snapshot.panelColorArgb.toInt()
+            val targetBgAlpha = (snapshot.panelAlpha * 210f).coerceIn(160f, 230f)
+            canvas.drawColor(
+                Color.argb(
+                    (targetBgAlpha * decelerationFactor).toInt().coerceIn(0, 235),
+                    Color.red(themePanel),
+                    Color.green(themePanel),
+                    Color.blue(themePanel)
+                )
+            )
             
             // 2. Cosmic Stardust Particle Field
             drawCosmicStarfield(canvas, w, h, density, decelerationFactor)
@@ -230,21 +239,31 @@ internal fun LightspeedCruiseOverlay.handleDraw(canvas: Canvas, superCall: () ->
                         )
                     }
 
-                    if (isFocusedCat && isSearchHubTabScrubbing) {
-                        // In-place 4-stop morph anchored right on the focused Search Hub slot row
-                        val tabLabels = listOf(
-                            com.sbf.lightspeed.system.lsString(R.string.search_tab_agenda),
-                            com.sbf.lightspeed.system.lsString(R.string.search_tab_tasks),
-                            com.sbf.lightspeed.system.lsString(R.string.search_tab_notes),
-                            com.sbf.lightspeed.system.lsString(R.string.search_target_quick_note)
-                        )
+                    val isCcQuickHop = isFocusedCat && com.sbf.lightspeed.settings.CentralCommandQuickHopSession.isScrubbing
+                    if ((isFocusedCat && isSearchHubTabScrubbing) || isCcQuickHop) {
+                        // In-place horizontal quick-hop strip anchored right on the focused slot row
+                        val tabLabels = if (isCcQuickHop) {
+                            com.sbf.lightspeed.settings.CentralCommandQuickHopSession.stops.map { it.stripLabel }
+                        } else {
+                            listOf(
+                                com.sbf.lightspeed.system.lsString(R.string.search_tab_agenda),
+                                com.sbf.lightspeed.system.lsString(R.string.search_tab_tasks),
+                                com.sbf.lightspeed.system.lsString(R.string.search_tab_notes),
+                                com.sbf.lightspeed.system.lsString(R.string.search_target_quick_note)
+                            )
+                        }
+                        val activeQuickHopIdx = if (isCcQuickHop) {
+                            com.sbf.lightspeed.settings.CentralCommandQuickHopSession.activeIndex
+                        } else {
+                            activeSearchHubTabIndex
+                        }
                         var tabGap = 11f * density
                         var selSize = 15.5f * density
                         var unselSize = 12.8f * density
                         val tabWidths = FloatArray(tabLabels.size)
                         fun measureAll(): Float {
                             tabLabels.forEachIndexed { tIdx, label ->
-                                val selected = tIdx == activeSearchHubTabIndex
+                                val selected = tIdx == activeQuickHopIdx
                                 catTextPaint.textSize = if (selected) selSize else unselSize
                                 catTextPaint.typeface = if (selected) boldTypeface else regularTypeface
                                 tabWidths[tIdx] = catTextPaint.measureText(label)
@@ -268,7 +287,7 @@ internal fun LightspeedCruiseOverlay.handleDraw(canvas: Canvas, superCall: () ->
                         }
                         catTextPaint.textAlign = Paint.Align.LEFT
                         tabLabels.forEachIndexed { tIdx, label ->
-                            val selected = tIdx == activeSearchHubTabIndex
+                            val selected = tIdx == activeQuickHopIdx
                             val tw = tabWidths[tIdx]
                             catTextPaint.textSize = if (selected) selSize else unselSize
                             catTextPaint.typeface = if (selected) boldTypeface else regularTypeface
@@ -302,7 +321,7 @@ internal fun LightspeedCruiseOverlay.handleDraw(canvas: Canvas, superCall: () ->
 
                     val labelText = cat.label.uppercase()
                     val focusFactor = Math.pow((1.0 - distanceRatio).coerceIn(0.0, 1.0), 3.0).toFloat() * decelerationFactor
-                    val scrubDim = if (isSearchHubTabScrubbing) 0.25f else 1f
+                    val scrubDim = if (isSearchHubTabScrubbing || com.sbf.lightspeed.settings.CentralCommandQuickHopSession.isScrubbing) 0.25f else 1f
                     
                     // 1. Stable, constant category font size based on text length (Zero per-frame shivering)
                     val baseTargetSize = when {

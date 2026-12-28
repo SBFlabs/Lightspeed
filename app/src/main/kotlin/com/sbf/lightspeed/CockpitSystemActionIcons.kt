@@ -56,7 +56,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
  */
 internal fun resolveSystemActionIcon(token: String): ImageVector = when (token) {
     // Navigation
-    "system:previous_app" -> Icons.Default.SwapHoriz
+    "system:previous_app", "system:next_app" -> Icons.Default.SwapHoriz
     "system:close_app" -> Icons.Default.Close
     "system:recents" -> Icons.Default.ViewAgenda
     "system:home" -> Icons.Default.Home
@@ -76,6 +76,7 @@ internal fun resolveSystemActionIcon(token: String): ImageVector = when (token) 
     "system:direct_call" -> Icons.Default.Call
     "system:screenshot" -> Icons.Default.Screenshot
     "system:lock_screen" -> Icons.Default.Lock
+    "system:touch_lock" -> Icons.Default.TouchApp
     "system:notifications" -> Icons.Default.Notifications
     "system:quick_settings" -> Icons.Default.Tune
     "system:scroll_to_top" -> Icons.Default.KeyboardDoubleArrowUp
@@ -93,6 +94,9 @@ internal fun resolveSystemActionIcon(token: String): ImageVector = when (token) 
     // Tactical / Ship Maintenance
     "system:vista_deck" -> Icons.Default.DisplaySettings
     "system:shields_down" -> Icons.Default.Shield
+    "system:temp_action_swap" -> Icons.Default.SwapHoriz
+    "system:toggle_trackpad" -> Icons.Default.TouchApp
+    "system:trackpad_settings" -> Icons.Default.Tune
     "system:power_menu" -> Icons.Default.PowerSettingsNew
     "system:refueling_bay" -> Icons.Default.EvStation
     "system:core_cooling" -> Icons.Default.AcUnit
@@ -128,5 +132,5 @@ internal fun resolveSystemActionIcon(token: String): ImageVector = when (token) 
     "system:native_battery_settings" -> Icons.Default.BatteryChargingFull
     "system:native_digital_wellbeing" -> Icons.Default.HourglassBottom
 
-    else -> Icons.Default.Tune
+    else -> if (token.startsWith("bot:")) Icons.Default.PlayArrow else Icons.Default.Tune
 }

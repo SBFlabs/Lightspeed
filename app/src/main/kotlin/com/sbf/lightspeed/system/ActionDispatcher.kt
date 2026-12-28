@@ -48,6 +48,34 @@ object ActionDispatcher {
             return
         }
 
+        if (token == "system:temp_action_swap") {
+            DeflectorActionResolver.toggleTemporarySwap(context)
+            return
+        }
+
+        if (token == "system:toggle_trackpad") {
+            val prefs = context.defaultPrefs()
+            val leftOn = prefs.getBoolean(com.sbf.lightspeed.system.bot.LightspeedBotContract.KEY_BOT_TRACKPAD_LEFT_ENABLED, false)
+            val rightOn = prefs.getBoolean(com.sbf.lightspeed.system.bot.LightspeedBotContract.KEY_BOT_TRACKPAD_RIGHT_ENABLED, false)
+            val nextOn = !(leftOn || rightOn)
+            prefs.edit()
+                .putBoolean(com.sbf.lightspeed.system.bot.LightspeedBotContract.KEY_BOT_TRACKPAD_LABS_ENABLED, true)
+                .putBoolean(com.sbf.lightspeed.system.bot.LightspeedBotContract.KEY_BOT_TRACKPAD_RIGHT_ENABLED, nextOn)
+                .apply()
+            com.sbf.lightspeed.system.bot.LightspeedBotTrackpadOverlay.reload(context)
+            safeReloadPreferences()
+            return
+        }
+
+        if (token == "system:trackpad_settings") {
+            com.sbf.lightspeed.settings.CentralCommandActivity.launch(
+                context = context,
+                targetTab = 2,
+                targetSection = "cybernetic_trackpad"
+            )
+            return
+        }
+
         if (token == "system:pass_through_touch" || token == "action:pass_through_touch") {
             LightspeedAccessibilityService.instance?.temporarilyPassThrough(5000L)
             return
@@ -65,6 +93,9 @@ object ActionDispatcher {
             }
             token == "system:previous_app" -> {
                 ElevatedTaskCloser.switchToPreviousApp(context)
+            }
+            token == "system:next_app" -> {
+                ElevatedTaskCloser.switchToNextApp(context)
             }
             token == "system:split_screen" -> {
                 ElevatedTaskCloser.toggleSplitScreen(context)
@@ -95,11 +126,15 @@ object ActionDispatcher {
                 }
             }
             token == "system:lock_screen" -> {
+                com.sbf.lightspeed.RefuelingPowerLogic.noteManualScreenOff()
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                     service?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
                 } else {
                     ElevatedTaskCloser.execShizuku("input keyevent KEYCODE_POWER")
                 }
+            }
+            token == "system:touch_lock" -> {
+                com.sbf.lightspeed.system.display.LightspeedTouchLockOverlay.toggle(context)
             }
             token == "system:power_menu" -> {
                 service?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_POWER_DIALOG)
@@ -131,14 +166,7 @@ object ActionDispatcher {
                 }
             }
             token == "system:central_command" -> {
-                if (service != null) {
-                    com.sbf.lightspeed.settings.CentralCommandOverlayHost.show(service)
-                } else {
-                    val intent = Intent(context, com.sbf.lightspeed.MainActivity::class.java).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                    }
-                    try { context.startActivity(intent, LightspeedShortcutManager.createLaunchBundle(context)) } catch (e: Exception) { logSwallowed(TAG, "execute:85", e) }
-                }
+                com.sbf.lightspeed.settings.CentralCommandActivity.launch(context)
             }
             com.sbf.lightspeed.search.SearchHubTarget.isSearchHubToken(token) -> {
                 if (NightlyFeatures.isSearchHubEnabled) {
@@ -181,6 +209,9 @@ object ActionDispatcher {
                 NativeSettingsLauncher.openDigitalWellbeing(context)
             }
             token == "system:close_app" -> {
+                if (com.sbf.lightspeed.system.display.LightspeedConsciousAirlockOverlay.isActiveOrPending()) {
+                    com.sbf.lightspeed.system.display.LightspeedConsciousAirlockOverlay.onExternalCloseOrAbort(context)
+                }
                 closeExecutor.execute {
                     try {
                         ElevatedTaskCloser.closeTopApp(context)
@@ -218,6 +249,7 @@ object ActionDispatcher {
                 LightspeedOrientationManager.cycleGravityScrub(context)
             }
             token == "system:home" -> {
+                com.sbf.lightspeed.system.display.LightspeedConsciousAirlockOverlay.onSystemHomeOrRecentsPressed(clearSession = true)
                 if (service?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME) != true) {
                     val homeIntent = Intent(Intent.ACTION_MAIN).apply {
                         addCategory(Intent.CATEGORY_HOME)
@@ -243,6 +275,7 @@ object ActionDispatcher {
                 }
             }
             token == "system:recents" -> {
+                com.sbf.lightspeed.system.display.LightspeedConsciousAirlockOverlay.onSystemHomeOrRecentsPressed(clearSession = false)
                 ActionDispatcherSystemHelpers.openRecents(context, service)
             }
             token == "system:notifications" -> {

@@ -186,6 +186,9 @@ fun FlightControlDeckCard(
                     }
                 )
 
+                // Central Command 3-Tab Swipe-Inward Quick-Hop customizer (prominent at top of Flight Deck)
+                CentralCommandQuickHopConfigCard(context = context, prefs = prefs)
+
                 // Lightspeed Infinity Status / Upgrade Card (gold accent even when locked)
                 Surface(
                     modifier = Modifier

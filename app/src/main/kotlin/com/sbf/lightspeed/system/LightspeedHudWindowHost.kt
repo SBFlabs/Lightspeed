@@ -55,6 +55,7 @@ internal object LightspeedHudWindowHost {
     private var lastAppliedGeom: HudCardGeometry? = null
     private var lastAppliedBlurRadius: Int = -1
     private var lastAppliedAlpha: Float = -1f
+    private var dialogCreatedAtCcGen: Int = -1
 
     fun isShowing(): Boolean = activeState != null && dialog?.isShowing == true
 
@@ -329,12 +330,35 @@ internal object LightspeedHudWindowHost {
     fun createAccessibilityOverlayDialog(
         context: Context,
         contentView: View,
-        touchable: Boolean
+        touchable: Boolean,
+        onTouchOutside: (() -> Boolean)? = null
     ): Dialog {
         val themedCtx = ContextThemeWrapper(context, R.style.Theme_Lightspeed_HudDialog)
         val targetDir = context.resources.configuration.layoutDirection
         contentView.layoutDirection = targetDir
-        return android.app.Dialog(themedCtx, R.style.Theme_Lightspeed_HudDialog).apply {
+        val dlg = if (onTouchOutside != null) {
+            val touchSlop = android.view.ViewConfiguration.get(themedCtx).scaledWindowTouchSlop
+            object : android.app.Dialog(themedCtx, R.style.Theme_Lightspeed_HudDialog) {
+                override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+                    val decor = window?.peekDecorView()
+                    if (com.sbf.lightspeed.settings.BackdropBlurModeManager.isOutsideWindowTouch(
+                            actionMasked = event.actionMasked,
+                            x = event.x,
+                            y = event.y,
+                            viewWidth = decor?.width ?: 0,
+                            viewHeight = decor?.height ?: 0,
+                            slopPx = touchSlop
+                        ) && onTouchOutside.invoke()
+                    ) {
+                        return true
+                    }
+                    return super.onTouchEvent(event)
+                }
+            }
+        } else {
+            android.app.Dialog(themedCtx, R.style.Theme_Lightspeed_HudDialog)
+        }
+        return dlg.apply {
             setCancelable(false)
             setCanceledOnTouchOutside(false)
             setContentView(contentView)
@@ -367,7 +391,17 @@ internal object LightspeedHudWindowHost {
     }
 
     private fun ensureDialog(context: Context): Dialog {
-        dialog?.let { return it }
+        val currentCcGen = com.sbf.lightspeed.settings.CentralCommandOverlayHost.currentZOrderGeneration()
+        val existing = dialog
+        if (existing != null) {
+            if (com.sbf.lightspeed.settings.CentralCommandOverlayHost.isShowing() &&
+                dialogCreatedAtCcGen != currentCcGen
+            ) {
+                dismiss()
+            } else {
+                return existing
+            }
+        }
         val view = HudCanvasView(ContextThemeWrapper(context, R.style.Theme_Lightspeed_HudDialog))
         val dlg = createAccessibilityOverlayDialog(
             context = context,
@@ -376,6 +410,7 @@ internal object LightspeedHudWindowHost {
         )
         dialog = dlg
         hudView = view
+        dialogCreatedAtCcGen = currentCcGen
         return dlg
     }
 

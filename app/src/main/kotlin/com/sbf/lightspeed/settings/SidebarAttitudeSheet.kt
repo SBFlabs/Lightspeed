@@ -148,9 +148,12 @@ fun AppAssignmentSheet(
     val activeSnapshot = LocalDeckTheme.current
     val opticalColors = activeSnapshot.resolveOpticalColors()
     val cornerDp = activeSnapshot.cornerRadiusDp.dp
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val sheetShape = RoundedCornerShape(topStart = cornerDp, topEnd = cornerDp, bottomEnd = 0.dp, bottomStart = 0.dp)
 
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
+    val isWideLayout = isLandscape || configuration.screenWidthDp >= 600
+    val isCompactLandscape = isLandscape && configuration.screenHeightDp < 460
     val activeDensity = LocalDensity.current
     val activeLayoutDirection = LocalLayoutDirection.current
     val activeTextStyle = LocalTextStyle.current.merge(MaterialTheme.typography.bodyMedium)
@@ -159,15 +162,11 @@ fun AppAssignmentSheet(
     } else {
         android.view.View.LAYOUT_DIRECTION_LTR
     }
-    ModalBottomSheet(
+    DeckAdaptiveBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = Color.Transparent,
-        scrimColor = Color.Black.copy(alpha = 0.55f),
-        tonalElevation = 0.dp,
         shape = sheetShape,
-        dragHandle = null,
-        contentWindowInsets = { WindowInsets(0, 0, 0, 0) }
+        skipPartiallyExpanded = isCompactLandscape,
+        maxSheetWidth = if (isWideLayout) 900.dp else null
     ) {
         CompositionLocalProvider(
             LocalDensity provides activeDensity,
@@ -175,7 +174,7 @@ fun AppAssignmentSheet(
             LocalTextStyle provides activeTextStyle
         ) {
             val sheetView = LocalView.current
-            val sheetWindow = (sheetView.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+            val sheetWindow = LocalDeckDialogWindow.current ?: (sheetView.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
             DisposableEffect(sheetWindow) {
                 CentralCommandBackdropBlur.registerHostWindow(sheetWindow)
                 onDispose {
@@ -195,6 +194,7 @@ fun AppAssignmentSheet(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .fillMaxHeight(0.94f)
                 .clip(sheetShape)
         ) {
             Box(
@@ -215,7 +215,7 @@ fun AppAssignmentSheet(
             )
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.navigationBars)
                     .padding(top = 12.dp, start = 16.dp, end = 16.dp, bottom = 16.dp)
             ) {
@@ -376,7 +376,8 @@ fun AppAssignmentSheet(
                 dynamicSecondary = dynamicSecondary,
                 bucket = bucket,
                 onShowDetailInfo = { infoTitle, msg -> activeInfoDialog = Pair(infoTitle, msg) },
-                onTogglePackage = togglePackage
+                onTogglePackage = togglePackage,
+                modifier = Modifier.weight(1f)
             )
 
             // Bottom Save/Clear Bar

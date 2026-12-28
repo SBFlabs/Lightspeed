@@ -53,6 +53,7 @@ import com.sbf.lightspeed.system.LightspeedInfinityManager
 import com.sbf.lightspeed.system.lsString
 import kotlin.math.roundToInt
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.semantics.semantics
 import com.sbf.lightspeed.ui.theme.LightspeedStyle
 import com.sbf.lightspeed.ui.theme.LightspeedTokens
 
@@ -74,6 +75,8 @@ fun FloatingOverlayContainer(
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     val coroutineScope = rememberCoroutineScope()
+
+    SyncComposeAccessibilityThrottle()
 
     val activeSnapshot = LocalDeckTheme.current
     val isJelly = activeSnapshot.styleId == "jelly"
@@ -438,9 +441,37 @@ private fun AccordionAnimatedBody(
     isExpanded: Boolean,
     contentPadding: PaddingValues,
     verticalSpacing: Dp = 0.dp,
+    animate: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    if (isExpanded) {
+    if (animate) {
+        androidx.compose.animation.AnimatedVisibility(
+            visible = isExpanded,
+            enter = androidx.compose.animation.expandVertically(
+                animationSpec = androidx.compose.animation.core.tween(
+                    durationMillis = 135,
+                    easing = androidx.compose.animation.core.FastOutSlowInEasing
+                )
+            ) + androidx.compose.animation.fadeIn(
+                animationSpec = androidx.compose.animation.core.tween(durationMillis = 110)
+            ),
+            exit = androidx.compose.animation.shrinkVertically(
+                animationSpec = androidx.compose.animation.core.tween(
+                    durationMillis = 120,
+                    easing = androidx.compose.animation.core.FastOutLinearInEasing
+                )
+            ) + androidx.compose.animation.fadeOut(
+                animationSpec = androidx.compose.animation.core.tween(durationMillis = 90)
+            )
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(contentPadding),
+                verticalArrangement = if (verticalSpacing > 0.dp) Arrangement.spacedBy(verticalSpacing) else Arrangement.Top
+            ) {
+                content()
+            }
+        }
+    } else if (isExpanded) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(contentPadding),
             verticalArrangement = if (verticalSpacing > 0.dp) Arrangement.spacedBy(verticalSpacing) else Arrangement.Top
@@ -468,16 +499,14 @@ fun CompactAccordionSection(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .graphicsLayer {
-                this.shape = cardShape
-                this.clip = true
-            }
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+            .then(if (isExpanded) Modifier.clip(cardShape) else Modifier)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f), cardShape)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .semantics(mergeDescendants = true) {}
                     .combinedClickable(
                         onClick = {
                             LightspeedHapticEngine.centralCommandClick(context)
@@ -507,16 +536,27 @@ fun CompactAccordionSection(
                     headerTrailing()
                     Spacer(modifier = Modifier.width(6.dp))
                 }
+                val chevronRotation by androidx.compose.animation.core.animateFloatAsState(
+                    targetValue = if (isExpanded) 180f else 0f,
+                    animationSpec = androidx.compose.animation.core.tween(
+                        durationMillis = 130,
+                        easing = androidx.compose.animation.core.FastOutSlowInEasing
+                    ),
+                    label = "compact_accordion_chevron"
+                )
                 Icon(
-                    imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                    imageVector = Icons.Default.KeyboardArrowDown,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier
+                        .size(24.dp)
+                        .graphicsLayer { rotationZ = chevronRotation }
                 )
             }
             AccordionAnimatedBody(
                 isExpanded = isExpanded,
                 contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 10.dp),
+                animate = false,
                 content = { content() }
             )
         }
@@ -532,6 +572,7 @@ fun CollapsibleSubSection(
     icon: @Composable (() -> Unit)? = null,
     trailingBadge: @Composable (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    animateBody: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val context = LocalContext.current
@@ -540,17 +581,15 @@ fun CollapsibleSubSection(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .graphicsLayer {
-                this.shape = subShape
-                this.clip = true
-            }
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.45f))
+            .then(if (isExpanded) Modifier.clip(subShape) else Modifier)
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.45f), subShape)
             .border(1.dp, lsColors.textPrimary.copy(alpha = 0.08f), subShape)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .semantics(mergeDescendants = true) {}
                     .clickable {
                         LightspeedHapticEngine.centralCommandClick(context)
                         onToggle()
@@ -585,11 +624,21 @@ fun CollapsibleSubSection(
                     if (trailingBadge != null) {
                         trailingBadge()
                     }
+                    val subChevronRotation by androidx.compose.animation.core.animateFloatAsState(
+                        targetValue = if (isExpanded) 180f else 0f,
+                        animationSpec = androidx.compose.animation.core.tween(
+                            durationMillis = 130,
+                            easing = androidx.compose.animation.core.FastOutSlowInEasing
+                        ),
+                        label = "sub_accordion_chevron"
+                    )
                     Icon(
-                        imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                        imageVector = Icons.Default.KeyboardArrowDown,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier
+                            .size(22.dp)
+                            .graphicsLayer { rotationZ = subChevronRotation }
                     )
                 }
             }
@@ -597,6 +646,7 @@ fun CollapsibleSubSection(
                 isExpanded = isExpanded,
                 contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 8.dp, top = 2.dp),
                 verticalSpacing = 8.dp,
+                animate = animateBody,
                 content = content
             )
         }

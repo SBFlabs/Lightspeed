@@ -129,11 +129,16 @@ internal object LightspeedStorageAnalyzer {
     fun refreshPackageInCacheAsync(
         context: Context,
         packageName: String,
+        onSkipped: (() -> Unit)? = null,
         onUpdated: ((AppStorageQueryResult) -> Unit)? = null
     ) {
-        if (packageName.isBlank() || cachedResult == null) return
+        if (packageName.isBlank() || cachedResult == null) {
+            onSkipped?.invoke()
+            return
+        }
         val appCtx = context.applicationContext ?: context
         deltaExecutor.execute {
+            var delivered = false
             try {
                 if (cachedResult == null) return@execute
                 val pm = appCtx.packageManager
@@ -154,6 +159,7 @@ internal object LightspeedStorageAnalyzer {
                         cachedResult = nextResult
                         nextResult
                     }
+                    delivered = true
                     onUpdated?.invoke(pruned)
                     return@execute
                 }
@@ -217,8 +223,14 @@ internal object LightspeedStorageAnalyzer {
                     nextResult
                 }
                 deltaSyncedPackages.add(packageName)
+                delivered = true
                 onUpdated?.invoke(updated)
-            } catch (_: Exception) {}
+            } catch (_: Exception) {
+            } finally {
+                if (!delivered) {
+                    onSkipped?.invoke()
+                }
+            }
         }
     }
 

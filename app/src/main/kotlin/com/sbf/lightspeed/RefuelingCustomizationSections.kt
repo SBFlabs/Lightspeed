@@ -496,10 +496,12 @@ internal fun TelemetryGraphSection(
     graphSpan: String,
     graphUnpluggedMode: String,
     showGraphLabels: Boolean,
+    showPrevCharge: Boolean,
     onGraphModeChange: (String) -> Unit,
     onGraphSpanChange: (String) -> Unit,
     onGraphUnpluggedModeChange: (String) -> Unit,
-    onShowGraphLabelsChange: (Boolean) -> Unit
+    onShowGraphLabelsChange: (Boolean) -> Unit,
+    onShowPrevChargeChange: (Boolean) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
@@ -579,6 +581,31 @@ internal fun TelemetryGraphSection(
                     fontSize = 10.sp,
                     color = LightspeedStyle.colors.textSecondary
                 )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                        Text(
+                            text = lsString(R.string.ref_studio_prev_charge_title),
+                            fontSize = 10.5.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            color = LightspeedStyle.colors.textPrimary
+                        )
+                        Text(
+                            text = lsString(R.string.ref_studio_prev_charge_sub),
+                            fontSize = 10.sp,
+                            color = LightspeedStyle.colors.textSecondary
+                        )
+                    }
+                    DeckSwitch(
+                        checked = showPrevCharge,
+                        onCheckedChange = onShowPrevChargeChange
+                    )
+                }
             }
 
             if (graphMode != "gauge") {
@@ -648,78 +675,21 @@ internal fun LayoutRatioSection(
 }
 
 @Composable
-internal fun InactivityActionSection(
-    sleepAction: String,
-    onSleepActionChange: (String) -> Unit
-) {
-    var showHardwareLockInfo by remember { mutableStateOf(false) }
-    val opticalColors = LocalDeckTheme.current.resolveOpticalColors()
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = lsString(R.string.ref_studio_inact_action_hdr),
-                fontSize = 10.5.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                color = LightspeedStyle.colors.textPrimary
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Icon(
-                imageVector = Icons.Default.PriorityHigh,
-                contentDescription = "About Hardware Lock",
-                tint = if (showHardwareLockInfo) opticalColors.readableTintColor else LightspeedStyle.colors.accentWarn,
-                modifier = Modifier
-                    .size(16.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { showHardwareLockInfo = !showHardwareLockInfo }
-            )
-        }
-        if (showHardwareLockInfo) {
-            Text(
-                text = lsString(R.string.ref_studio_hw_lock_info),
-                fontSize = 9.5.sp,
-                fontFamily = FontFamily.Monospace,
-                color = LightspeedStyle.colors.textPrimary.copy(alpha = 0.7f),
-                lineHeight = 13.sp
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            val actions = listOf(
-                "overlay" to lsString(R.string.ref_studio_act_oled_shield),
-                "screen_off" to lsString(R.string.ref_studio_act_hw_lock)
-            )
-            actions.forEach { (key, label) ->
-                ModalDeckChipButton(
-                    label = label,
-                    isSelected = sleepAction == key,
-                    onClick = { onSleepActionChange(key) },
-                    modifier = Modifier.weight(1f),
-                    heightDp = 30
-                )
-            }
-        }
-    }
-}
-
-@Composable
 internal fun InactivityTimeoutSection(
     sleepTimeout: String,
     onSleepTimeoutChange: (String) -> Unit,
     compactWrap: Boolean
 ) {
-    val timeouts = listOf(
+    val durations = listOf(
         "5s" to lsString(R.string.ref_chip_5s),
         "15s" to lsString(R.string.ref_chip_15s),
         "30s" to lsString(R.string.ref_chip_30s),
         "60s" to lsString(R.string.ref_chip_60s),
         "120s" to lsString(R.string.ref_chip_120s),
-        "300s" to lsString(R.string.ref_chip_300s),
-        "never" to lsString(R.string.ref_chip_never)
+        "300s" to lsString(R.string.ref_chip_300s)
     )
-    val rows = if (compactWrap) timeouts.chunked(4) else listOf(timeouts)
+    val never = "never" to lsString(R.string.ref_chip_never)
+    val activeKey = normalizeRefuelingTimeout(sleepTimeout)
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Text(
             text = lsString(R.string.ref_studio_inact_timeout_hdr),
@@ -728,6 +698,8 @@ internal fun InactivityTimeoutSection(
             fontWeight = FontWeight.Bold,
             color = LightspeedStyle.colors.textPrimary
         )
+        // Balanced grid: 6 durations as 3+3 (compact) or a single row, with "Never" as its own full-width row.
+        val rows = if (compactWrap) durations.chunked(3) else listOf(durations + never)
         rows.forEach { rowItems ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -736,18 +708,53 @@ internal fun InactivityTimeoutSection(
                 rowItems.forEach { (timeoutKey, timeoutLabel) ->
                     ModalDeckChipButton(
                         label = timeoutLabel,
-                        isSelected = normalizeRefuelingTimeout(sleepTimeout) == timeoutKey,
+                        isSelected = activeKey == timeoutKey,
                         onClick = { onSleepTimeoutChange(timeoutKey) },
                         modifier = Modifier.weight(1f)
                     )
                 }
-                if (compactWrap && rowItems.size < 4) {
-                    repeat(4 - rowItems.size) {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
-                }
             }
         }
+        if (compactWrap) {
+            ModalDeckChipButton(
+                label = never.second,
+                isSelected = activeKey == never.first,
+                onClick = { onSleepTimeoutChange(never.first) },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+internal fun StayOpenOnUnplugSection(
+    stayOpenOnUnplug: Boolean,
+    onStayOpenOnUnplugChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(
+                text = lsString(R.string.ref_stay_open_unplug_title),
+                fontSize = 10.5.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                color = LightspeedStyle.colors.textPrimary
+            )
+            Text(
+                text = lsString(R.string.ref_stay_open_unplug_sub),
+                fontSize = 10.sp,
+                color = LightspeedStyle.colors.textSecondary,
+                lineHeight = 13.5.sp
+            )
+        }
+        DeckSwitch(
+            checked = stayOpenOnUnplug,
+            onCheckedChange = onStayOpenOnUnplugChange
+        )
     }
 }
 

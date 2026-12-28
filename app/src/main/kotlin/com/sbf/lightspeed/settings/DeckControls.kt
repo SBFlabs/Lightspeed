@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,16 +63,23 @@ import com.sbf.lightspeed.ui.theme.LocalDeckTheme
 internal val LocalDeckDialogWindow = compositionLocalOf<android.view.Window?> { null }
 
 @Composable
-private fun AdaptiveHostDialog(
+internal fun AdaptiveHostDialog(
     onDismissRequest: () -> Unit,
     properties: DialogProperties,
     onConfigureWindow: ((android.view.Window) -> Unit)? = null,
+    useNativeBoundedWindow: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
-    if (context is android.app.Activity) {
+    if (context is android.app.Activity && !useNativeBoundedWindow) {
         Dialog(onDismissRequest = onDismissRequest, properties = properties) {
             val win = (LocalView.current.parent as? DialogWindowProvider)?.window
+            DisposableEffect(win) {
+                CentralCommandBackdropBlur.registerHostWindow(win)
+                onDispose {
+                    CentralCommandBackdropBlur.unregisterHostWindow(win)
+                }
+            }
             SideEffect {
                 if (win != null) {
                     onConfigureWindow?.invoke(win)
@@ -90,7 +98,7 @@ private fun AdaptiveHostDialog(
     val currentOnConfigureWindow by rememberUpdatedState(onConfigureWindow)
     val currentContent by rememberUpdatedState(content)
 
-    DisposableEffect(context) {
+    DisposableEffect(context, useNativeBoundedWindow) {
         val owner = OverlayLifecycleOwner()
         val view = ComposeView(context)
         owner.attachToView(view)
@@ -107,12 +115,21 @@ private fun AdaptiveHostDialog(
             }
         }
 
-        val dlg = LightspeedHudWindowHost.createAccessibilityOverlayDialog(
-            context = context,
-            contentView = view,
-            touchable = true
-        )
+        val dlg = if (context is android.app.Activity) {
+            android.app.Dialog(context, com.sbf.lightspeed.R.style.Theme_Lightspeed_HudDialog).apply {
+                requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+                setContentView(view)
+                window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+            }
+        } else {
+            LightspeedHudWindowHost.createAccessibilityOverlayDialog(
+                context = context,
+                contentView = view,
+                touchable = true
+            )
+        }
         dlg.window?.let { win ->
+            owner.attachToView(win.decorView)
             win.clearFlags(
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -138,23 +155,25 @@ private fun AdaptiveHostDialog(
             }
         }
 
-        view.setParentCompositionContext(parentComposition)
         view.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
-        view.setContent {
-            com.sbf.lightspeed.ui.theme.LightspeedTheme {
-                com.sbf.lightspeed.ui.theme.DeckTheme {
-                    CompositionLocalProvider(
-                        LocalDeckDialogWindow provides dlg.window,
-                        LocalOnBackPressedDispatcherOwner provides backOwner
-                    ) {
-                        currentContent()
+
+        try {
+            dlg.window?.let { CentralCommandBackdropBlur.registerHostWindow(it) }
+            dlg.show()
+            view.setParentCompositionContext(parentComposition)
+            view.setContent {
+                com.sbf.lightspeed.ui.theme.LightspeedTheme {
+                    com.sbf.lightspeed.ui.theme.DeckTheme {
+                        CompositionLocalProvider(
+                            LocalDeckDialogWindow provides dlg.window,
+                            LocalOnBackPressedDispatcherOwner provides backOwner,
+                            androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner provides owner
+                        ) {
+                            currentContent()
+                        }
                     }
                 }
             }
-        }
-
-        try {
-            dlg.show()
             // Re-apply bounded layout & native blur synchronously right after Dialog.show()
             // so DecorView/BackgroundBlurDrawable is wired up before the very first frame renders.
             dlg.window?.let { win ->
@@ -168,11 +187,13 @@ private fun AdaptiveHostDialog(
                     }
                 }
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            com.sbf.lightspeed.system.logSwallowed("AdaptiveHostDialog", "show", e)
             currentOnDismiss()
         }
 
         onDispose {
+            dlg.window?.let { CentralCommandBackdropBlur.unregisterHostWindow(it) }
             try {
                 owner.onPause()
                 owner.onStop()
@@ -218,6 +239,7 @@ fun DeckWindowDialog(
     onDismissRequest: () -> Unit,
     properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
     onConfigureWindow: ((android.view.Window) -> Unit)? = null,
+    useNativeBoundedWindow: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val activeDensity = LocalDensity.current
@@ -228,10 +250,23 @@ fun DeckWindowDialog(
     } else {
         android.view.View.LAYOUT_DIRECTION_LTR
     }
+    val hostCtx = LocalContext.current
+    val activeSnap = LocalDeckTheme.current
+    val activeBlurMode by BackdropBlurModeManager.modeFlow.collectAsState()
+    val effectiveNativeBoundedWindow = useNativeBoundedWindow || (
+        onConfigureWindow != null &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            BackdropBlurModeManager.shouldUseNativeBlur(
+                hostCtx.getSystemService(WindowManager::class.java),
+                activeBlurMode
+            ) &&
+            activeSnap.windowBlurRadiusPx > 0
+        )
     AdaptiveHostDialog(
         onDismissRequest = onDismissRequest,
         properties = properties,
-        onConfigureWindow = onConfigureWindow
+        onConfigureWindow = onConfigureWindow,
+        useNativeBoundedWindow = effectiveNativeBoundedWindow
     ) {
         val view = LocalView.current
         SideEffect {
@@ -264,6 +299,7 @@ fun DeckDialog(
     confirmButton: (@Composable () -> Unit)? = null,
     dismissButton: (@Composable () -> Unit)? = null,
     scrollable: Boolean = true,
+    minDimAmount: Float = 0f,
     properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
     content: (@Composable ColumnScope.() -> Unit)? = null
 ) {
@@ -294,18 +330,28 @@ fun DeckDialog(
         (availW * 0.86f).toInt().coerceIn(1, maxW)
     }
     val hostCornerPx = initialSnapshot.cornerRadiusDp * hostContext.resources.displayMetrics.density
+    val (hostBlurPx, hostStackedDim) = BackdropBlurModeManager.resolveStackedWindowBlurAndDim(
+        snapshot = initialSnapshot,
+        isStackedOverDeck = true
+    )
+    val hostEffectiveDim = maxOf(
+        hostStackedDim,
+        minDimAmount,
+        if (!useBoundedNativeForHost && CentralCommandBackdropBlur.backdropBitmap == null) 0.50f else 0f
+    )
     AdaptiveHostDialog(
         onDismissRequest = onDismissRequest,
         properties = properties,
+        useNativeBoundedWindow = useBoundedNativeForHost,
         onConfigureWindow = { win ->
             BackdropBlurModeManager.applyBoundedDeckDialogWindow(
                 window = win,
                 useBoundedNative = useBoundedNativeForHost,
                 widthPx = hostCardW,
                 heightPx = WindowManager.LayoutParams.WRAP_CONTENT,
-                blurRadiusPx = initialSnapshot.windowBlurRadiusPx,
+                blurRadiusPx = hostBlurPx,
                 cornerRadiusPx = hostCornerPx,
-                dimAmount = initialSnapshot.dimAmount
+                dimAmount = hostEffectiveDim
             )
             win.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
             @Suppress("DEPRECATION")
@@ -348,7 +394,16 @@ fun DeckDialog(
                     dialogWindow?.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
                     dialogWindow?.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
                 }
-                BackdropBlurModeManager.applyWindowDimAmount(dialogWindow, snapshot.dimAmount)
+                val (_, stackedDim) = BackdropBlurModeManager.resolveStackedWindowBlurAndDim(
+                    snapshot = snapshot,
+                    isStackedOverDeck = true
+                )
+                val effectiveDim = maxOf(
+                    stackedDim,
+                    minDimAmount,
+                    if (!useBoundedNative && CentralCommandBackdropBlur.backdropBitmap == null) 0.50f else 0f
+                )
+                BackdropBlurModeManager.applyWindowDimAmount(dialogWindow, effectiveDim)
                 dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
                 @Suppress("DEPRECATION")
                 dialogWindow?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
@@ -360,7 +415,8 @@ fun DeckDialog(
                         .fillMaxWidth()
                         .heightIn(max = maxDialogH)
                         .wrapContentHeight(),
-                    isFlyout = true
+                    isFlyout = true,
+                    isStackedModal = true
                 ) {
                     Box(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.fillMaxWidth().padding(20.dp)) {

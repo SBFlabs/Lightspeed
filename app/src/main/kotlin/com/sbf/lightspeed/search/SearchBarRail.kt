@@ -22,11 +22,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
@@ -50,6 +53,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -65,10 +73,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sbf.lightspeed.R
+import com.sbf.lightspeed.settings.ClippedFallbackBlurLayer
 import com.sbf.lightspeed.settings.DeckThemedDropdownMenu
+import com.sbf.lightspeed.settings.deckGlassSurface
 import com.sbf.lightspeed.system.LightspeedHapticEngine
 import com.sbf.lightspeed.system.lsString
 import com.sbf.lightspeed.ui.theme.LightspeedStyle
+import com.sbf.lightspeed.ui.theme.LocalDeckTheme
 
 /** Slim single-rail search bar integrated into the unified Search Hub canvas. */
 @Composable
@@ -87,13 +98,24 @@ fun SearchBarRail(
     onCopyMath: () -> Unit,
     onClear: () -> Unit,
     onSettings: () -> Unit,
-    onPullDownQuickNote: (() -> Unit)? = null
+    onPullDownQuickNote: (() -> Unit)? = null,
+    externalEngineMenuOpen: Boolean? = null,
+    onExternalEngineMenuOpenChange: ((Boolean) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val lsColors = LightspeedStyle.colors
     val shape = RoundedCornerShape(14.dp)
-    var engineMenuOpen by remember { mutableStateOf(false) }
+    var localEngineMenuOpen by remember { mutableStateOf(false) }
+    val useInlineOverlayFlyout = onExternalEngineMenuOpenChange != null
+    val engineMenuOpen = externalEngineMenuOpen ?: localEngineMenuOpen
+    val setEngineMenuOpen: (Boolean) -> Unit = { open ->
+        if (onExternalEngineMenuOpenChange != null) {
+            onExternalEngineMenuOpenChange(open)
+        } else {
+            localEngineMenuOpen = open
+        }
+    }
     var pullOffsetPx by remember { mutableFloatStateOf(0f) }
     val pullCallbackRef = rememberUpdatedState(onPullDownQuickNote)
     val glowAlpha by animateFloatAsState(
@@ -172,39 +194,41 @@ fun SearchBarRail(
             Box {
                 EngineBadge(
                     alias = engine.alias,
-                    highlighted = lockedByShortcut,
+                    highlighted = lockedByShortcut || engineMenuOpen,
                     onClick = {
                         LightspeedHapticEngine.searchHubTick(context)
-                        engineMenuOpen = true
+                        setEngineMenuOpen(!engineMenuOpen)
                     }
                 )
-                DeckThemedDropdownMenu(
-                    expanded = engineMenuOpen,
-                    onDismissRequest = { engineMenuOpen = false }
-                ) {
-                    engines.forEach { item ->
-                        val selected = item.id == engine.id
-                        DropdownMenuItem(
-                            modifier = Modifier.heightIn(min = 44.dp),
-                            leadingIcon = {
-                                EngineBadge(item.alias, highlighted = selected, size = 26.dp)
-                            },
-                            text = {
-                                Text(
-                                    item.name,
-                                    color = if (selected) colors.primary else lsColors.textPrimary,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                    fontSize = 14.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            onClick = {
-                                LightspeedHapticEngine.searchHubTick(context)
-                                engineMenuOpen = false
-                                onSelectEngine(item)
-                            }
-                        )
+                if (!useInlineOverlayFlyout) {
+                    DeckThemedDropdownMenu(
+                        expanded = engineMenuOpen,
+                        onDismissRequest = { setEngineMenuOpen(false) }
+                    ) {
+                        engines.forEach { item ->
+                            val selected = item.id == engine.id
+                            DropdownMenuItem(
+                                modifier = Modifier.heightIn(min = 44.dp),
+                                leadingIcon = {
+                                    EngineBadge(item.alias, highlighted = selected, size = 26.dp)
+                                },
+                                text = {
+                                    Text(
+                                        item.name,
+                                        color = if (selected) colors.primary else lsColors.textPrimary,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                        fontSize = 14.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
+                                onClick = {
+                                    LightspeedHapticEngine.searchHubTick(context)
+                                    setEngineMenuOpen(false)
+                                    onSelectEngine(item)
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -221,7 +245,15 @@ fun SearchBarRail(
                 }
                 BasicTextField(
                     value = query,
-                    onValueChange = onQueryChange,
+                    onValueChange = { next ->
+                        if (next.text.contains('\n') || next.text.contains('\r')) {
+                            val cleaned = next.text.replace("\r", "").replace("\n", "")
+                            onQueryChange(next.copy(text = cleaned, selection = androidx.compose.ui.text.TextRange(cleaned.length)))
+                            onSearch()
+                        } else {
+                            onQueryChange(next)
+                        }
+                    },
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = lsColors.textPrimary, fontSize = 16.sp),
                     cursorBrush = SolidColor(colors.primary),
@@ -231,8 +263,25 @@ fun SearchBarRail(
                         keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text,
                         imeAction = ImeAction.Search
                     ),
-                    keyboardActions = KeyboardActions(onSearch = { onSearch() }),
-                    modifier = Modifier.fillMaxWidth().focusRequester(focusRequester)
+                    keyboardActions = KeyboardActions(
+                        onSearch = { onSearch() },
+                        onDone = { onSearch() },
+                        onGo = { onSearch() },
+                        onSend = { onSearch() }
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester)
+                        .onPreviewKeyEvent { keyEvent ->
+                            if (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter) {
+                                if (keyEvent.type == KeyEventType.KeyUp) {
+                                    onSearch()
+                                }
+                                true
+                            } else {
+                                false
+                            }
+                        }
                 )
             }
             if (mathResult != null) {
@@ -315,6 +364,89 @@ fun SearchFilterBar(
         if (value.isNotEmpty()) {
             IconButton(onClick = { onValueChange("") }, modifier = Modifier.size(32.dp)) {
                 Icon(Icons.Default.Close, contentDescription = lsString(R.string.search_clear_cd), tint = lsColors.textSecondary, modifier = Modifier.size(16.dp))
+            }
+        }
+    }
+}
+
+/**
+ * Inline 12-Theme optical glass Engine Flyout rendered directly inside Search Hub's window
+ * (`TYPE_ACCESSIBILITY_OVERLAY` safe) over real hardware-blurred dashboard/results content.
+ */
+@Composable
+fun SearchEngineFlyoutPanel(
+    engines: List<SearchEngine>,
+    selectedEngineId: String,
+    onSelectEngine: (SearchEngine) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    val lsColors = LightspeedStyle.colors
+    val snapshot = LocalDeckTheme.current
+    val shape = RoundedCornerShape(snapshot.cornerRadiusDp.dp)
+
+    Box(
+        modifier = modifier
+            .widthIn(min = 210.dp, max = 276.dp)
+            .heightIn(max = 330.dp)
+            .clip(shape)
+            .pointerInput(Unit) { detectTapGestures { /* consume card background taps */ } }
+    ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .clip(shape)
+        ) {
+            ClippedFallbackBlurLayer(snapshot = snapshot)
+        }
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .deckGlassSurface(
+                    snapshot = snapshot,
+                    isBlurAvailable = true,
+                    isMiniTile = false,
+                    isFlyout = true
+                )
+        )
+        Column(
+            modifier = Modifier
+                .clip(shape)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 6.dp, vertical = 6.dp)
+        ) {
+            engines.forEach { item ->
+                val selected = item.id == selectedEngineId
+                val rowShape = RoundedCornerShape(10.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 42.dp)
+                        .clip(rowShape)
+                        .background(
+                            if (selected) colors.primary.copy(alpha = 0.16f)
+                            else lsColors.textPrimary.copy(alpha = 0.0f)
+                        )
+                        .clickable {
+                            LightspeedHapticEngine.searchHubTick(context)
+                            onSelectEngine(item)
+                        }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    EngineBadge(item.alias, highlighted = selected, size = 26.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = item.name,
+                        color = if (selected) colors.primary else lsColors.textPrimary,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                        fontSize = 14.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }

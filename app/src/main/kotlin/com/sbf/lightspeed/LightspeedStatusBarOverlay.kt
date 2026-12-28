@@ -247,6 +247,20 @@ class LightspeedStatusBarOverlay(
                 }
                 android.content.Intent.ACTION_SCREEN_OFF -> {
                     cancelMediaFrameScheduling()
+                    uiHandler.removeCallbacks(inwardSwipeWatchdogRunnable)
+                    if (inwardSwipeStage > 0 || scrubContinuumProgress > 0f) {
+                        inwardSwipeGeneration.incrementAndGet()
+                        inwardSwipeStage = 0
+                        inwardSwipeProgress = 0f
+                        scrubContinuumProgress = 0f
+                        scrubContinuumTargetDeck = null
+                        if (currentTransientHudState == null &&
+                            com.sbf.lightspeed.system.LightspeedKeyEngine.currentNavState?.isActive != true
+                        ) {
+                            restoreWindowLayout()
+                        }
+                        postInvalidate()
+                    }
                 }
             }
         }
@@ -269,6 +283,27 @@ class LightspeedStatusBarOverlay(
     private var isFadingOutHud: Boolean = false
     internal var scrubContinuumProgress: Float = 0f
     internal var scrubContinuumTargetDeck: String? = null
+    // 2-Stage Inward Swipe Progress Bar:
+    //   stage 0 = inactive
+    //   stage 1 = Short Inward Swipe (e.g. Close / Back) approaching Scrub threshold (lightest M3 tone)
+    //   stage 2 = Entered Scrub threshold -> Continuum Deck pull (vibrant brightened M3 primary)
+    internal var inwardSwipeStage: Int = 0
+    internal var inwardSwipeProgress: Float = 0f
+    internal var inwardSwipeCustomCaption: String? = null
+
+    private val inwardSwipeWatchdogRunnable: Runnable = object : Runnable {
+        override fun run() {
+            if (inwardSwipeStage <= 0 && scrubContinuumProgress <= 0f) return
+            val svc = LightspeedAccessibilityService.instance
+            val anyWingTouched = (svc?.overlayView?.isCurrentlyTouched == true) ||
+                (svc?.leftWingOverlayView?.isCurrentlyTouched == true)
+            if (!anyWingTouched) {
+                clearInwardSwipeProgress()
+                return
+            }
+            uiHandler.postDelayed(this, INWARD_SWIPE_WATCHDOG_MS)
+        }
+    }
 
     private fun animateHudAlpha(target: Float, durationMs: Long, onEnd: (() -> Unit)? = null) {
         hudFadeAnimator?.cancel()
@@ -321,6 +356,19 @@ class LightspeedStatusBarOverlay(
             transientDismissRunnable = null
             isFadingOutHud = false
             currentTransientHudState = TransientHudState(title, value, stepIndex, totalSteps, style, colorMode)
+            if (com.sbf.lightspeed.settings.CentralCommandOverlayHost.isShowing()) {
+                val (activeStyle, activeColorMode) = resolveActiveHudStyleAndMode()
+                val usesNativeHud = com.sbf.lightspeed.system.LightspeedHudWindowHost.shouldUseNativeWindow(
+                    context = context,
+                    style = activeStyle,
+                    colorMode = activeColorMode
+                )
+                if (!usesNativeHud) {
+                    (service as? LightspeedAccessibilityService)?.let { svc ->
+                        svc.bringPreviewOverlayToFront(this, svc.statusBarWindowParams)
+                    }
+                }
+            }
             expandForHud()
             val isShadeStyle = com.sbf.lightspeed.system.LightspeedHudRenderer.isFramelessShadeStyle(style)
             if (!isShadeStyle) {
@@ -352,6 +400,8 @@ class LightspeedStatusBarOverlay(
                 transientDismissRunnable = null
                 scrubContinuumProgress = 0f
                 scrubContinuumTargetDeck = null
+                inwardSwipeStage = 0
+                inwardSwipeProgress = 0f
                 val activeHud = currentTransientHudState
                 if (activeHud == null) {
                     if (com.sbf.lightspeed.system.LightspeedKeyEngine.currentNavState?.isActive != true) {
@@ -369,9 +419,7 @@ class LightspeedStatusBarOverlay(
                     if (com.sbf.lightspeed.system.LightspeedKeyEngine.currentNavState?.isActive != true) {
                         restoreWindowLayout()
                     }
-                    if (wasHidden) {
-                        LightspeedAccessibilityService.instance?.updateOverlaysVisibility()
-                    }
+                    LightspeedAccessibilityService.instance?.updateOverlaysVisibility()
                     postInvalidate()
                     return@Runnable
                 }
@@ -384,9 +432,7 @@ class LightspeedStatusBarOverlay(
                     if (com.sbf.lightspeed.system.LightspeedKeyEngine.currentNavState?.isActive != true) {
                         restoreWindowLayout()
                     }
-                    if (wasHidden) {
-                        LightspeedAccessibilityService.instance?.updateOverlaysVisibility()
-                    }
+                    LightspeedAccessibilityService.instance?.updateOverlaysVisibility()
                     postInvalidate()
                 }
             }
@@ -407,22 +453,21 @@ class LightspeedStatusBarOverlay(
         updateRenderCache()
 
         com.sbf.lightspeed.system.LightspeedNotificationListener.registerTelemetryListener(telemetryListener)
-        com.sbf.lightspeed.system.LightspeedKeyEngine.onNavStateListener = { state ->
-            uiHandler.post {
-                if (state?.isActive == true) {
-                    isFadingOutHud = false
-                    expandForHud()
-                    animateHudAlpha(1f, 95L)
-                } else {
-                    if (currentTransientHudState == null) {
-                        hudFadeAnimator?.cancel()
-                        hudAlpha = 0f
-                        com.sbf.lightspeed.system.LightspeedHudWindowHost.hide()
-                        restoreWindowLayout()
-                    }
-                }
-                postInvalidate()
+    }
+
+    internal fun onExternalNavStateChanged(active: Boolean) {
+        uiHandler.post {
+            if (active) {
+                isFadingOutHud = false
+                expandForHud()
+                animateHudAlpha(1f, 95L)
+            } else if (currentTransientHudState == null) {
+                hudFadeAnimator?.cancel()
+                hudAlpha = 0f
+                com.sbf.lightspeed.system.LightspeedHudWindowHost.hide()
+                restoreWindowLayout()
             }
+            postInvalidate()
         }
     }
 
@@ -484,18 +529,69 @@ class LightspeedStatusBarOverlay(
             isScreenReceiverRegistered = false
         }
         transientDismissRunnable?.let { uiHandler.removeCallbacks(it) }
+        uiHandler.removeCallbacks(inwardSwipeWatchdogRunnable)
         hudFadeAnimator?.cancel()
         hudFadeAnimator = null
         currentTransientHudState = null
         com.sbf.lightspeed.system.LightspeedHudWindowHost.dismiss()
         scrubContinuumProgress = 0f
         scrubContinuumTargetDeck = null
+        inwardSwipeStage = 0
+        inwardSwipeProgress = 0f
+        inwardSwipeCustomCaption = null
         prefs.unregisterOnSharedPreferenceChangeListener(prefListener)
         com.sbf.lightspeed.system.LightspeedNotificationListener.unregisterTelemetryListener(telemetryListener)
-        com.sbf.lightspeed.system.LightspeedKeyEngine.onNavStateListener = null
     }
 
-    fun isHudActive(): Boolean = (currentTransientHudState != null) || (com.sbf.lightspeed.system.LightspeedKeyEngine.currentNavState?.isActive == true)
+    internal fun applyInwardSwipeProgress(
+        stage: Int,
+        progress: Float,
+        expectedGen: Long = -1L,
+        customCaption: String? = null
+    ) {
+        val applyBlock = {
+            if (expectedGen >= 0L && expectedGen != inwardSwipeGeneration.get()) {
+                // Stale update posted before a clearInwardSwipeProgress() — drop it.
+            } else if (stage > 0 && stage == inwardSwipeStage &&
+                customCaption == inwardSwipeCustomCaption &&
+                kotlin.math.abs(inwardSwipeProgress - progress) < 0.015f
+            ) {
+                // Tiny Stage-1/2 jitter delta — keep existing frame & watchdog.
+            } else {
+                val wasActive = inwardSwipeStage > 0 || scrubContinuumProgress > 0f
+                inwardSwipeStage = stage
+                inwardSwipeProgress = if (stage > 0) progress else 0f
+                inwardSwipeCustomCaption = if (stage > 0) customCaption else null
+                if (stage > 0) {
+                    if (visibility != View.VISIBLE) visibility = View.VISIBLE
+                    expandForHud()
+                    uiHandler.removeCallbacks(inwardSwipeWatchdogRunnable)
+                    uiHandler.postDelayed(inwardSwipeWatchdogRunnable, INWARD_SWIPE_WATCHDOG_MS)
+                } else {
+                    uiHandler.removeCallbacks(inwardSwipeWatchdogRunnable)
+                    scrubContinuumProgress = 0f
+                    scrubContinuumTargetDeck = null
+                    if (wasActive && currentTransientHudState == null &&
+                        com.sbf.lightspeed.system.LightspeedKeyEngine.currentNavState?.isActive != true
+                    ) {
+                        restoreWindowLayout()
+                        LightspeedAccessibilityService.instance?.updateOverlaysVisibility()
+                    }
+                }
+                postInvalidateOnAnimation()
+            }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            applyBlock()
+        } else {
+            uiHandler.post(applyBlock)
+        }
+    }
+
+    fun isHudActive(): Boolean =
+        (currentTransientHudState != null) ||
+            (com.sbf.lightspeed.system.LightspeedKeyEngine.currentNavState?.isActive == true) ||
+            (inwardSwipeStage > 0)
 
     internal fun resolveActiveHudStyleAndMode(): Pair<String?, String> {
         val navState = com.sbf.lightspeed.system.LightspeedKeyEngine.currentNavState
@@ -530,7 +626,8 @@ class LightspeedStatusBarOverlay(
         if (useNativeHudWindow) {
             // Native bounded blur lives in LightspeedHudWindowHost; keep statusBarOverlay slim
             // unless a continuum pull-to-deck progress bar needs to draw below the HUD card.
-            val needsContinuumSpace = scrubContinuumProgress > 0.12f && scrubContinuumTargetDeck != null
+            val needsContinuumSpace = (scrubContinuumProgress > 0.12f && scrubContinuumTargetDeck != null) ||
+                inwardSwipeStage > 0
             if (!needsContinuumSpace) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                     ((lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND) != 0 || lp.blurBehindRadius != 0)
@@ -637,6 +734,9 @@ class LightspeedStatusBarOverlay(
     }
 
     companion object {
+        private const val INWARD_SWIPE_WATCHDOG_MS = 450L
+        private val inwardSwipeGeneration = java.util.concurrent.atomic.AtomicLong(0L)
+
         @Volatile
         var activeInstance: LightspeedStatusBarOverlay? = null
 
@@ -649,9 +749,23 @@ class LightspeedStatusBarOverlay(
             style: String = "canopy_droppod",
             colorMode: String? = null
         ): Boolean {
-            LightspeedAccessibilityService.instance?.hideMediaScrubber()
-            val inst = activeInstance ?: return false
-            inst.displayTransientHud(title, value, stepIndex, totalSteps, durationMs, style, colorMode)
+            val svc = LightspeedAccessibilityService.instance
+            svc?.hideMediaScrubber()
+            var inst = activeInstance
+            if (inst == null && svc != null) {
+                if (Looper.myLooper() == Looper.getMainLooper()) {
+                    inst = svc.ensureStatusBarOverlayForHud()
+                } else {
+                    svc.handler.post {
+                        svc.ensureStatusBarOverlayForHud()?.displayTransientHud(
+                            title, value, stepIndex, totalSteps, durationMs, style, colorMode
+                        )
+                    }
+                    return true
+                }
+            }
+            val resolved = inst ?: return false
+            resolved.displayTransientHud(title, value, stepIndex, totalSteps, durationMs, style, colorMode)
             return true
         }
 
@@ -659,6 +773,79 @@ class LightspeedStatusBarOverlay(
             val inst = activeInstance ?: return false
             inst.dismissTransientHud(delayMs)
             return true
+        }
+
+        fun updateInwardSwipeProgress(stage: Int, progress: Float) {
+            val clampedStage = stage.coerceIn(0, 2)
+            if (clampedStage == 0) {
+                clearInwardSwipeProgress()
+                return
+            }
+            val inst = activeInstance
+            val checkCtx = inst?.context ?: LightspeedAccessibilityService.instance
+            if (checkCtx != null && !checkCtx.defaultPrefs().getBoolean(
+                    com.sbf.lightspeed.system.LightspeedPreferences.KEY_GESTURE_GUIDE_GLOBAL_ENABLED,
+                    true
+                )
+            ) {
+                return
+            }
+            val clamped = progress.coerceIn(0f, 1f)
+            val gen = inwardSwipeGeneration.get()
+            if (inst == null) {
+                val svc = LightspeedAccessibilityService.instance
+                if (svc != null) {
+                    svc.handler.post {
+                        if (inwardSwipeGeneration.get() != gen) return@post
+                        val attached = svc.ensureStatusBarOverlayForHud() ?: return@post
+                        attached.applyInwardSwipeProgress(clampedStage, clamped, expectedGen = gen)
+                    }
+                    return
+                }
+            }
+            inst?.applyInwardSwipeProgress(clampedStage, clamped, expectedGen = gen)
+        }
+
+        fun clearInwardSwipeProgress() {
+            val gen = inwardSwipeGeneration.incrementAndGet()
+            activeInstance?.applyInwardSwipeProgress(0, 0f, expectedGen = gen, customCaption = null)
+        }
+
+        /**
+         * Unified M3 finger-progress bar for Deflector & Sensor Area gestures.
+         * Controlled by the single global toggle (`KEY_GESTURE_GUIDE_GLOBAL_ENABLED`, ON by default).
+         */
+        fun updateGestureFingerProgress(
+            context: Context,
+            stage: Int,
+            progress: Float,
+            caption: String
+        ) {
+            if (!context.defaultPrefs().getBoolean(
+                    com.sbf.lightspeed.system.LightspeedPreferences.KEY_GESTURE_GUIDE_GLOBAL_ENABLED,
+                    true
+                )
+            ) {
+                return
+            }
+            val clampedStage = stage.coerceIn(1, 2)
+            val clamped = progress.coerceIn(0f, 1f)
+            val gen = inwardSwipeGeneration.get()
+            val inst = activeInstance
+            if (inst == null) {
+                val svc = LightspeedAccessibilityService.instance ?: return
+                svc.handler.post {
+                    if (inwardSwipeGeneration.get() != gen) return@post
+                    svc.ensureStatusBarOverlayForHud()?.applyInwardSwipeProgress(
+                        clampedStage,
+                        clamped,
+                        expectedGen = gen,
+                        customCaption = caption
+                    )
+                }
+                return
+            }
+            inst.applyInwardSwipeProgress(clampedStage, clamped, expectedGen = gen, customCaption = caption)
         }
 
         fun updateScrubContinuum(progress: Float, targetDeck: String?) {
@@ -680,18 +867,24 @@ class LightspeedStatusBarOverlay(
         }
 
         fun hideActionHudNow() {
+            inwardSwipeGeneration.incrementAndGet()
             val inst = activeInstance ?: return
             inst.uiHandler.post {
                 inst.transientDismissRunnable?.let { inst.uiHandler.removeCallbacks(it) }
+                inst.uiHandler.removeCallbacks(inst.inwardSwipeWatchdogRunnable)
                 inst.hudFadeAnimator?.cancel()
                 inst.isFadingOutHud = false
                 inst.hudAlpha = 0f
                 inst.scrubContinuumProgress = 0f
                 inst.scrubContinuumTargetDeck = null
+                inst.inwardSwipeStage = 0
+                inst.inwardSwipeProgress = 0f
+                inst.inwardSwipeCustomCaption = null
                 inst.currentTransientHudState = null
                 com.sbf.lightspeed.system.LightspeedHudWindowHost.hide()
                 inst.restoreWindowLayout()
                 inst.invalidate()
+                LightspeedAccessibilityService.instance?.updateOverlaysVisibility()
             }
         }
     }

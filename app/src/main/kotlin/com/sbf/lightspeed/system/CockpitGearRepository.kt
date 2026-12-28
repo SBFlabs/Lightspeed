@@ -12,7 +12,72 @@ import kotlinx.coroutines.launch
 
 object CockpitGearRepository {
 
-    private val DEFAULT_GEAR_PACKAGES_RING_0 = listOf("com.android.settings", "system:perimeter_watchdog", "system:core_watchdog")
+    internal val DEFAULT_SHOWCASE_OUTER_SYSTEM_ACTIONS: List<String>
+        get() = buildList {
+            add("system:flashlight")
+            if (NightlyFeatures.isSearchHubEnabled) {
+                add("system:search_hub")
+            }
+            add("system:culprit_hunter")
+            add("system:refueling_bay")
+            add("system:sonic_deck")
+            add("system:vista_deck")
+            add("system:touch_lock")
+            add("system:perimeter_watchdog")
+            add("system:core_watchdog")
+            add("system:battery_exemption")
+            add("system:native_battery_settings")
+            add("system:screenshot")
+        }
+
+    internal val SHIZUKU_AND_FORK_CANDIDATES = listOf(
+        "moe.shizuku.privileged.api",
+        "com.hamondev.shevery",
+        "io.github.shevery",
+        "com.shevery",
+        "com.chevery.shizuku",
+        "one.jwr.interstellar",
+        "com.stellar.shizuku",
+        "com.stellar",
+        "moe.nightzuku.privileged.api",
+        "com.nightzuku.app",
+        "rikka.sui",
+        "io.github.shizuku"
+    )
+
+    internal val APP_STORE_AND_OBTAINIUM_FORK_CANDIDATES = listOf(
+        "dev.imranr.obtainium",
+        "dev.imranr.obtainium.fdroid",
+        "dev.bikram.obtainx",
+        "app.obtainium",
+        "org.obtainium.app",
+        "me.timschneeberger.shizustore",
+        "me.timschneeberger.shizustore.nightly",
+        "com.orion.store",
+        "com.looker.droidify",
+        "com.looker.droidify.nightly",
+        "com.machiav3lli.fdroid",
+        "org.fdroid.fdroid",
+        "org.fdroid.fdroid.privileged",
+        "com.aurora.store",
+        "com.aurora.store.nightly",
+        "com.jksalcedo.librefind",
+        "com.android.vending"
+    )
+
+    private val DEFAULT_GEAR_PACKAGES_RING_0 = listOf(
+        "system:flashlight",
+        "system:culprit_hunter",
+        "system:refueling_bay",
+        "system:sonic_deck",
+        "system:vista_deck",
+        "system:touch_lock",
+        "system:perimeter_watchdog",
+        "system:core_watchdog",
+        "system:battery_exemption",
+        "system:native_battery_settings",
+        "com.android.settings"
+    )
     private val DEFAULT_GEAR_PACKAGES_RING_1 = listOf("com.android.vending", "org.fdroid.fdroid")
 
     private val gearAppsCache = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
@@ -128,6 +193,16 @@ object CockpitGearRepository {
         CockpitGimbalConfigCache.flush()
     }
 
+    fun getGearIconSizeScale(context: Context): Float {
+        return context.defaultPrefs().getFloat(LightspeedPreferences.KEY_GEAR_ICON_SIZE_SCALE, 1.0f).coerceIn(0.65f, 1.50f)
+    }
+
+    fun setGearIconSizeScale(context: Context, scale: Float) {
+        context.defaultPrefs().edit().putFloat(LightspeedPreferences.KEY_GEAR_ICON_SIZE_SCALE, scale.coerceIn(0.65f, 1.50f)).apply()
+        CockpitGimbalConfigCache.flush()
+        com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(context)
+    }
+
     fun resolveDefaultRingPackages(context: Context, ringIndex: Int): List<String> {
         val pm = context.packageManager
         if (ringIndex == 1) {
@@ -230,52 +305,32 @@ object CockpitGearRepository {
             val distinct = innerList.distinct()
             return if (distinct.isNotEmpty()) distinct else DEFAULT_GEAR_PACKAGES_RING_1
         } else {
-            // OUTER RING (Ring 01): App Stores & Ecosystem (F-Droid/Droid-ify, Aurora/Obtainium, Play Store, My Apps, Settings, Central Command)
+            // OUTER RING (Ring 01): Complete Lightspeed Flagship Showcase + Installed Shizuku/Forks + All App Stores
             val outerList = mutableListOf<String>()
 
-            // 1. F-Droid / Droid-ify / Forks
-            val fdroidCandidates = listOf(
-                "com.looker.droidify",
-                "com.looker.droidify.nightly",
-                "org.fdroid.fdroid",
-                "org.fdroid.fdroid.privileged"
-            )
-            for (pkg in fdroidCandidates) {
+            // 1. Lightspeed Flagship Decks, Watchdogs & Hardware Quick Actions
+            outerList.addAll(DEFAULT_SHOWCASE_OUTER_SYSTEM_ACTIONS)
+
+            // 2. Installed Shizuku & Privileged Forks (Shizuku, Shizuku-Next, Nightzuku, Shevery, Stellar/Interstellar, Sui)
+            for (pkg in SHIZUKU_AND_FORK_CANDIDATES) {
                 try {
                     if (pm.getLaunchIntentForPackage(pkg) != null) {
                         outerList.add(pkg)
                     }
-                } catch (e: Exception) { logSwallowed("CockpitGearRepository", "resolveDefaultRingPackages:210", e) }
+                } catch (e: Exception) { logSwallowed("CockpitGearRepository", "resolveDefaultRingPackages:shizuku", e) }
             }
 
-            // 2. Aurora Store / Obtainium / ObtainX / Orion
-            val altStoreCandidates = listOf(
-                "dev.bikram.obtainx",
-                "dev.imranr.obtainium",
-                "com.orion.store",
-                "com.aurora.store"
-            )
-            for (pkg in altStoreCandidates) {
+            // 3. Installed App Stores & Updaters (Obtainium, ObtainX & forks, ShizuStore, Orion, Droid-ify, F-Droid, Aurora, Play Store)
+            for (pkg in APP_STORE_AND_OBTAINIUM_FORK_CANDIDATES) {
                 try {
                     if (pm.getLaunchIntentForPackage(pkg) != null) {
                         outerList.add(pkg)
                     }
-                } catch (e: Exception) { logSwallowed("CockpitGearRepository", "resolveDefaultRingPackages:225", e) }
+                } catch (e: Exception) { logSwallowed("CockpitGearRepository", "resolveDefaultRingPackages:stores", e) }
             }
 
-            // 3. Google Play Store
-            try {
-                if (pm.getLaunchIntentForPackage("com.android.vending") != null) {
-                    outerList.add("com.android.vending")
-                    // 4. Play Store "My apps" shortcut if Play Store is present
-                    outerList.add("shortcut:intent:intent:#Intent;action=shortcutmaker.intent.action.LAUNCH_SHORTCUT;extendedLaunchFlags=0x4;B.extra_auth=false;B.extra_file=false;S.extra_name=My%20apps;S.extra_intent=intent%3A%23Intent%3Baction%3Dcom.google.android.finsky.VIEW_MY_DOWNLOADS%3BlaunchFlags%3D0x10000000%3Bpackage%3Dcom.android.vending%3Bend;end;custom_label=My apps;")
-                }
-            } catch (e: Exception) { logSwallowed("CockpitGearRepository", "resolveDefaultRingPackages:235", e) }
-
-            // 5. Central Command
+            // 4. Central Command & Android System Settings
             outerList.add(context.packageName)
-
-            // 6. System Settings
             outerList.add("com.android.settings")
 
             val distinct = outerList.distinct()
@@ -286,155 +341,133 @@ object CockpitGearRepository {
     fun resolveDefaultDevDeckPackages(context: Context, ringIndex: Int): List<String> {
         val pm = context.packageManager
         if (ringIndex == 1) {
-            // INNER RING: Dev Core & Medical Study (Termux, GitHub, Shizuku/Forks, AnkiDroid, Docs/Reader, Notes)
+            // INNER RING (Thumb-Close Compact Ring): Tinkering, Themes, Customization, Dev & Study Tools
             val innerList = mutableListOf<String>()
-
-            // 1. Terminal (Termux)
-            val termuxCandidates = listOf("com.termux", "com.termux.nix")
-            for (pkg in termuxCandidates) {
-                try {
-                    if (pm.getLaunchIntentForPackage(pkg) != null) {
-                        innerList.add(pkg)
-                    }
-                } catch (e: Exception) { logSwallowed("CockpitGearRepository", "resolveDefaultDevDeckPackages:261", e) }
-            }
-
-            // 2. GitHub / Git Clients
-            val githubCandidates = listOf("com.github.android", "org.forkhub", "com.fastaccess.github")
-            for (pkg in githubCandidates) {
-                try {
-                    if (pm.getLaunchIntentForPackage(pkg) != null) {
-                        innerList.add(pkg)
-                    }
-                } catch (e: Exception) { logSwallowed("CockpitGearRepository", "resolveDefaultDevDeckPackages:271", e) }
-            }
-
-            // 3. Shizuku & Privileged API Forks (Shizuku, Sui, Shevery, Stellar, IceBox)
-            val shizukuCandidates = listOf(
-                "moe.shizuku.privileged.api",
-                "io.github.shizuku",
-                "rikka.sui",
-                "one.jwr.interstellar",
-                "com.stellar.shizuku",
-                "com.stellar",
-                "io.github.shevery",
-                "com.shevery",
-                "com.chevery.shizuku",
-                "com.catchingnow.icebox"
+            val tinkeringAndThemeCandidates = listOf(
+                // Terminals & Git
+                "com.termux",
+                "com.termux.nix",
+                "com.github.android",
+                "org.forkhub",
+                // System Tinkering, Debloat, Battery & Automation
+                "com.arlosoft.macrodroid",
+                "io.github.sds100.keymapper",
+                "net.dinglisch.android.taskerm",
+                "rk.android.app.shortcutmaker",
+                "io.github.samolego.canta",
+                "io.github.muntashirakon.AppManager",
+                "io.github.muntashirakon.appmanager",
+                "com.zacharee1.systemuituner",
+                "s1m.savertuner",
+                "com.kieronquinn.app.darq",
+                "eu.darken.sdmse",
+                "eu.darken.sdm",
+                // Themes, Wallpapers & Material You Tinkering
+                "com.drdisagree.colorblendr",
+                "com.drdisagree.iconify",
+                "dev.kdrag0n.dyntheme",
+                "com.lumina.wallpapers",
+                "com.github.cvzi.wallpaperexport",
+                "com.transsion.theme",
+                // Study & Knowledge Vaults
+                "com.ichi2.anki",
+                "md.obsidian"
             )
-            for (pkg in shizukuCandidates) {
+            for (pkg in tinkeringAndThemeCandidates) {
                 try {
                     if (pm.getLaunchIntentForPackage(pkg) != null) {
                         innerList.add(pkg)
                     }
-                } catch (e: Exception) { logSwallowed("CockpitGearRepository", "resolveDefaultDevDeckPackages:292", e) }
+                } catch (e: Exception) { logSwallowed("CockpitGearRepository", "resolveDefaultDevDeckPackages:inner", e) }
             }
-
-            // 4. AnkiDroid (Medical Study & Spaced Repetition)
-            val ankiCandidates = listOf("com.ichi2.anki", "com.ichi2.anki.debug")
-            for (pkg in ankiCandidates) {
-                try {
-                    if (pm.getLaunchIntentForPackage(pkg) != null) {
-                        innerList.add(pkg)
-                    }
-                } catch (e: Exception) { logSwallowed("CockpitGearRepository", "resolveDefaultDevDeckPackages:302", e) }
-            }
-
-            // 5. Document & Book Readers (WPS, ReadEra, LibreOffice, FaDocx, Moon+, Acrobat)
-            val docCandidates = listOf(
-                "cn.wps.moffice_eng",
-                "cn.wps.moffice",
-                "org.readera",
-                "org.readera.premium",
-                "org.documentfoundation.libreoffice.read-only",
-                "com.collabora.libreoffice",
-                "com.foobnix.pdf.reader",
-                "com.fadocx",
-                "com.fastdocx",
-                "com.flyersoft.moonreader",
-                "com.flyersoft.moonreaderp",
-                "com.adobe.reader"
-            )
-            for (pkg in docCandidates) {
-                try {
-                    if (pm.getLaunchIntentForPackage(pkg) != null) {
-                        innerList.add(pkg)
-                    }
-                } catch (e: Exception) { logSwallowed("CockpitGearRepository", "resolveDefaultDevDeckPackages:325", e) }
-            }
-
-            // 6. Notes (Obsidian)
-            try {
-                if (pm.getLaunchIntentForPackage("md.obsidian") != null) {
-                    innerList.add("md.obsidian")
-                }
-            } catch (e: Exception) { logSwallowed("CockpitGearRepository", "resolveDefaultDevDeckPackages:333", e) }
 
             val distinct = innerList.distinct()
             return if (distinct.isNotEmpty()) distinct else DEFAULT_GEAR_PACKAGES_RING_1
         } else {
-            // OUTER RING: Automation, Deep Modifiers & System Deck (MacroDroid, Key Mapper, Tasker, SD Maid, App Manager, System UI Tuner, Advanced File Explorers, Perimeter Watchdog)
+            // OUTER RING (Spacious Wide Ring): Media, Video Players, Streaming (YouTube/VLC/mpv/CloudStream/SkyStream/Nuvio), Music & Installed Games
             val outerList = mutableListOf<String>()
 
-            // 1. Automation Tools (MacroDroid, Key Mapper, Tasker)
-            val autoCandidates = listOf(
-                "com.arlosoft.macrodroid",
-                "io.github.sds100.keymapper",
-                "net.dinglisch.android.taskerm"
+            val mediaAndStreamingCandidates = listOf(
+                // YouTube & Open-Source / Patched Clients
+                "app.morphe.android.youtube",
+                "app.revanced.android.youtube",
+                "app.rvx.android.youtube",
+                "com.google.android.youtube",
+                "org.polymorphicshade.tubular",
+                "org.schabi.newpipe",
+                "InfinityLoop1309.NewPipeEnhanced",
+                "com.github.libretube",
+                "com.deniscerri.ytdl",
+                // Native Video Players (VLC, mpv, Next/Just/MX)
+                "org.videolan.vlc",
+                "is.xyz.mpv",
+                "live.mehiz.mpvkt",
+                "dev.anilbeesetti.nextplayer",
+                "com.brouken.player",
+                "com.mxtech.videoplayer.pro",
+                "com.mxtech.videoplayer.ad",
+                // Streaming Hubs (CloudStream, SkyStream, Nuvio, Jellyfin, Stremio, Miru)
+                "com.lagradost.cloudstream3",
+                "com.lagradost.cloudstream3.prerelease",
+                "recloudstream.cloudstream3",
+                "com.skystream.app",
+                "app.skystream",
+                "com.nuvio.app",
+                "app.nuvio",
+                "org.jellyfin.mobile",
+                "com.stremio.one",
+                "miru.miaomint",
+                "com.amazon.avod.thirdpartyclient",
+                // Music, Podcasts & Audio
+                "com.spotify.music",
+                "app.revanced.android.apps.youtube.music",
+                "com.google.android.apps.youtube.music",
+                "in.krosbits.musicolet",
+                "io.github.muntashirakon.Music",
+                "com.zionhuang.music",
+                "com.maxrave.simpmusic",
+                "app.podiumpodcasts.podium",
+                "com.adeeteya.classipod",
+                "io.gitlab.libre_librivox_listener"
             )
-            for (pkg in autoCandidates) {
+            for (pkg in mediaAndStreamingCandidates) {
                 try {
                     if (pm.getLaunchIntentForPackage(pkg) != null) {
                         outerList.add(pkg)
                     }
-                } catch (e: Exception) { logSwallowed("CockpitGearRepository", "resolveDefaultDevDeckPackages:352", e) }
+                } catch (e: Exception) { logSwallowed("CockpitGearRepository", "resolveDefaultDevDeckPackages:media", e) }
             }
 
-            // 2. System Maintenance & Cleanup (SD Maid 2 / SE, SD Maid)
-            val cleanCandidates = listOf("eu.darken.sdmse", "eu.darken.sdm")
-            for (pkg in cleanCandidates) {
-                try {
-                    if (pm.getLaunchIntentForPackage(pkg) != null) {
-                        outerList.add(pkg)
-                    }
-                } catch (e: Exception) { logSwallowed("CockpitGearRepository", "resolveDefaultDevDeckPackages:362", e) }
-            }
-
-            // 3. App Inspectors & Kernel Tools (App Manager, SmartPack, System UI Tuner)
-            val inspectorCandidates = listOf(
-                "io.github.muntashirakon.AppManager",
-                "com.zacharee1.systemuituner",
-                "com.smartpack.kernelmanager"
+            // Known & Dynamically Detected Installed Games (capped to keep outer wheel crisp)
+            val priorityGames = listOf(
+                "com.supercell.brawlstars",
+                "app.gamenative",
+                "com.epicgames.portal"
             )
-            for (pkg in inspectorCandidates) {
+            var addedGames = 0
+            for (pkg in priorityGames) {
                 try {
                     if (pm.getLaunchIntentForPackage(pkg) != null) {
                         outerList.add(pkg)
+                        addedGames++
                     }
-                } catch (e: Exception) { logSwallowed("CockpitGearRepository", "resolveDefaultDevDeckPackages:376", e) }
+                } catch (e: Exception) { logSwallowed("CockpitGearRepository", "resolveDefaultDevDeckPackages:pgames", e) }
             }
-
-            // 4. Advanced Power-User File Explorers (X-plore, MiXplorer, Total Commander)
-            val fileCandidates = listOf(
-                "com.lonelycatgames.Xplore",
-                "com.mixplorer.beta",
-                "com.mixplorer",
-                "com.ghisler.android.TotalCommander",
-                "pl.solidexplorer2"
-            )
-            for (pkg in fileCandidates) {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && addedGames < 6) {
                 try {
-                    if (pm.getLaunchIntentForPackage(pkg) != null) {
-                        outerList.add(pkg)
+                    val installed = pm.getInstalledApplications(0)
+                    for (ai in installed) {
+                        if (addedGames >= 6) break
+                        if (ai.category == android.content.pm.ApplicationInfo.CATEGORY_GAME &&
+                            ai.packageName !in outerList &&
+                            pm.getLaunchIntentForPackage(ai.packageName) != null
+                        ) {
+                            outerList.add(ai.packageName)
+                            addedGames++
+                        }
                     }
-                } catch (e: Exception) { logSwallowed("CockpitGearRepository", "resolveDefaultDevDeckPackages:392", e) }
+                } catch (e: Exception) { logSwallowed("CockpitGearRepository", "resolveDefaultDevDeckPackages:games", e) }
             }
-
-            // 5. System Security & Controls
-            outerList.add("system:perimeter_watchdog")
-            outerList.add("system:core_watchdog")
-            outerList.add(context.packageName)
-            outerList.add("com.android.settings")
 
             val distinct = outerList.distinct()
             return if (distinct.isNotEmpty()) distinct else DEFAULT_GEAR_PACKAGES_RING_0

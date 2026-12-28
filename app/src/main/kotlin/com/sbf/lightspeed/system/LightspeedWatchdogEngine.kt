@@ -114,6 +114,9 @@ object LightspeedWatchdogEngine {
                     if (action == Intent.ACTION_SCREEN_ON || action == Intent.ACTION_USER_PRESENT) {
                         triggerDebouncedPerimeterPulse(context, isContentObserver = false)
                     }
+                    if (action == Intent.ACTION_USER_PRESENT) {
+                        com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.onScreenUnlocked(context)
+                    }
                 }
             }
             ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)

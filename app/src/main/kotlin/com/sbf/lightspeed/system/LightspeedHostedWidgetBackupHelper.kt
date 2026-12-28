@@ -258,7 +258,8 @@ object LightspeedHostedWidgetBackupHelper {
                     key == LightspeedPreferences.KEY_CAPSULE_WIDGET_ID) && value is Int -> {
                     if (value > 0) map.putIfAbsent(value, HOST_CRUISE_HUD)
                 }
-                key == LightspeedPreferences.KEY_REFUELING_WIDGET_ID && value is Int -> {
+                (key == LightspeedPreferences.KEY_REFUELING_WIDGET_ID ||
+                    key == LightspeedPreferences.KEY_REFUELING_STACK_PINNED_WIDGET_ID) && value is Int -> {
                     if (value > 0) map.putIfAbsent(value, HOST_REFUELING)
                 }
                 (key == LightspeedPreferences.KEY_REFUELING_WIDGET_IDS ||
@@ -307,7 +308,8 @@ object LightspeedHostedWidgetBackupHelper {
                 (key.startsWith(LightspeedPreferences.KEY_CATEGORY_HUD_WIDGET_ID_PREFIX) ||
                     key.startsWith(LightspeedPreferences.KEY_CATEGORY_HUD_SLOT2_WIDGET_ID_PREFIX) ||
                     key == LightspeedPreferences.KEY_CAPSULE_WIDGET_ID ||
-                    key == LightspeedPreferences.KEY_REFUELING_WIDGET_ID) && value is Int -> {
+                    key == LightspeedPreferences.KEY_REFUELING_WIDGET_ID ||
+                    key == LightspeedPreferences.KEY_REFUELING_STACK_PINNED_WIDGET_ID) && value is Int -> {
                     remap[value]?.let { editor.putInt(key, it) }
                 }
                 (key == LightspeedPreferences.KEY_REFUELING_WIDGET_IDS ||

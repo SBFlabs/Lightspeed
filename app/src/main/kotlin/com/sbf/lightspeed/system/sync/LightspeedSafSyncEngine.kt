@@ -39,10 +39,17 @@ object LightspeedSafSyncEngine {
     private const val SAF_SYNC_TIMEOUT_MS = 60_000L
     const val AUTO_PULL_COOLDOWN_MS = 60_000L
     const val AUTO_PULL_INTERACTIVE_COOLDOWN_MS = 15_000L
+    const val SCREEN_UNLOCK_DEBOUNCE_MS = 1_200L
     private const val AUTO_PULL_OBSERVER_COOLDOWN_MS = 5_000L
     private const val AUTO_PULL_INFLIGHT_GUARD_MS = 4_000L
     private const val SCREEN_TIME_PULL_COOLDOWN_MS = 30_000L
     private val TREE_WARMUP_BACKOFF_MS = longArrayOf(0L, 350L, 900L)
+
+    enum class PullSource {
+        APP_OPEN,
+        SCREEN_UNLOCK,
+        FOLDER_WATCHER
+    }
 
     enum class SyncState {
         DISABLED,
@@ -209,6 +216,56 @@ object LightspeedSafSyncEngine {
     fun isSyncEnabled(context: Context): Boolean =
         context.defaultPrefs().getBoolean(LightspeedPreferences.KEY_SAF_SYNC_ENABLED, false)
 
+    fun getSyncTriggers(context: Context): SafSyncMergeLogic.SyncTriggerConfig {
+        val prefs = context.defaultPrefs()
+        return SafSyncMergeLogic.SyncTriggerConfig(
+            appOpen = prefs.getBoolean(LightspeedPreferences.KEY_SYNC_TRIGGER_APP_OPEN, true),
+            screenUnlock = prefs.getBoolean(LightspeedPreferences.KEY_SYNC_TRIGGER_SCREEN_UNLOCK, true),
+            onEdit = prefs.getBoolean(LightspeedPreferences.KEY_SYNC_TRIGGER_ON_EDIT, true),
+            folderWatcher = prefs.getBoolean(LightspeedPreferences.KEY_SYNC_TRIGGER_FOLDER_WATCHER, true),
+            updatedAtMs = prefs.getLong(LightspeedPreferences.KEY_SYNC_TRIGGERS_UPDATED_AT, 0L)
+        )
+    }
+
+    fun updateSyncTriggers(
+        context: Context,
+        transform: (SafSyncMergeLogic.SyncTriggerConfig) -> SafSyncMergeLogic.SyncTriggerConfig
+    ): SafSyncMergeLogic.SyncTriggerConfig {
+        val appCtx = context.applicationContext
+        val current = getSyncTriggers(appCtx)
+        val next = transform(current).copy(updatedAtMs = System.currentTimeMillis())
+        appCtx.defaultPrefs().edit()
+            .putBoolean(LightspeedPreferences.KEY_SYNC_TRIGGER_APP_OPEN, next.appOpen)
+            .putBoolean(LightspeedPreferences.KEY_SYNC_TRIGGER_SCREEN_UNLOCK, next.screenUnlock)
+            .putBoolean(LightspeedPreferences.KEY_SYNC_TRIGGER_ON_EDIT, next.onEdit)
+            .putBoolean(LightspeedPreferences.KEY_SYNC_TRIGGER_FOLDER_WATCHER, next.folderWatcher)
+            .putLong(LightspeedPreferences.KEY_SYNC_TRIGGERS_UPDATED_AT, next.updatedAtMs)
+            .apply()
+        setScreenInteractive(appCtx, true)
+        scheduleDebouncedSync(appCtx, delayMs = 600L, bypassOnEditGate = true)
+        return next
+    }
+
+    /** Synchronously marks unsynced local changes (e.g. notification "Mark Done") so Screen Unlock flushes them even if Doze kills a background receiver. */
+    fun markPendingDirtySync(context: Context) {
+        val appCtx = context.applicationContext
+        if (!isSyncEnabled(appCtx) || getTreeUri(appCtx) == null) return
+        appCtx.defaultPrefs().edit()
+            .putBoolean(LightspeedPreferences.KEY_SAF_SYNC_PENDING_DIRTY, true)
+            .commit()
+    }
+
+    /** Lightweight, debounced/coalesced Screen Unlock entry point (`ACTION_USER_PRESENT`). */
+    fun onScreenUnlocked(context: Context) {
+        val appCtx = context.applicationContext
+        setScreenInteractive(appCtx, true)
+        scheduleAutoPull(
+            context = appCtx,
+            minIntervalMs = AUTO_PULL_COOLDOWN_MS,
+            source = PullSource.SCREEN_UNLOCK
+        )
+    }
+
     fun getTreeUri(context: Context): Uri? {
         val raw = context.defaultPrefs().getString(LightspeedPreferences.KEY_SAF_SYNC_TREE_URI, null)
         if (raw.isNullOrBlank()) return null
@@ -226,7 +283,9 @@ object LightspeedSafSyncEngine {
     fun setScreenInteractive(context: Context, interactive: Boolean) {
         val appCtx = context.applicationContext
         synchronized(observerLock) {
-            if (!interactive || !isSyncEnabled(appCtx) || !LightspeedInfinityManager.isUnlocked(appCtx)) {
+            if (!interactive || !isSyncEnabled(appCtx) || !LightspeedInfinityManager.isUnlocked(appCtx) ||
+                !getSyncTriggers(appCtx).folderWatcher
+            ) {
                 unregisterTreeObserverLocked(appCtx)
                 return
             }
@@ -240,7 +299,11 @@ object LightspeedSafSyncEngine {
             val obs = object : ContentObserver(Handler(Looper.getMainLooper())) {
                 override fun onChange(selfChange: Boolean) {
                     if (!selfChange) {
-                        scheduleAutoPull(appCtx, minIntervalMs = AUTO_PULL_OBSERVER_COOLDOWN_MS)
+                        scheduleAutoPull(
+                            context = appCtx,
+                            minIntervalMs = AUTO_PULL_OBSERVER_COOLDOWN_MS,
+                            source = PullSource.FOLDER_WATCHER
+                        )
                     }
                 }
             }
@@ -531,7 +594,11 @@ object LightspeedSafSyncEngine {
         job != null && job.isActive && (System.currentTimeMillis() - activeRunStartMs) < SAF_SYNC_TIMEOUT_MS
     }
 
-    fun scheduleDebouncedSync(context: Context, delayMs: Long = 1500L) {
+    fun scheduleDebouncedSync(
+        context: Context,
+        delayMs: Long = 1500L,
+        bypassOnEditGate: Boolean = false
+    ) {
         val appCtx = context.applicationContext
         if (!LightspeedInfinityManager.isUnlocked(appCtx)) return
         if (!isSyncEnabled(appCtx)) return
@@ -539,6 +606,7 @@ object LightspeedSafSyncEngine {
         appCtx.defaultPrefs().edit()
             .putBoolean(LightspeedPreferences.KEY_SAF_SYNC_PENDING_DIRTY, true)
             .apply()
+        if (!bypassOnEditGate && !getSyncTriggers(appCtx).onEdit) return
         if (isSyncActivelyRunning()) {
             pendingCoalescedSync = true
             return
@@ -559,23 +627,44 @@ object LightspeedSafSyncEngine {
      * Coalesces with active syncs and only enforces full [minIntervalMs] cooldown after a successful sync
      * so transient cold-start provider retries are never penalized for 60s.
      */
-    fun scheduleAutoPull(context: Context, minIntervalMs: Long = AUTO_PULL_COOLDOWN_MS) {
+    fun scheduleAutoPull(
+        context: Context,
+        minIntervalMs: Long = AUTO_PULL_COOLDOWN_MS,
+        source: PullSource = PullSource.APP_OPEN
+    ) {
         val appCtx = context.applicationContext
         if (!LightspeedInfinityManager.isUnlocked(appCtx)) return
         if (!isSyncEnabled(appCtx)) return
         val uri = getTreeUri(appCtx) ?: return
+        val triggers = getSyncTriggers(appCtx)
+        val sourceEnabled = when (source) {
+            PullSource.APP_OPEN -> triggers.appOpen
+            PullSource.SCREEN_UNLOCK -> triggers.screenUnlock
+            PullSource.FOLDER_WATCHER -> triggers.folderWatcher
+        }
         val now = System.currentTimeMillis()
         val hasPendingDirty = appCtx.defaultPrefs().getBoolean(LightspeedPreferences.KEY_SAF_SYNC_PENDING_DIRTY, false)
-        if (!hasPendingDirty && now - lastAutoPullSuccessMs < minIntervalMs) return
-        if (now - lastAutoPullDispatchMs < AUTO_PULL_INFLIGHT_GUARD_MS) return
+        if (!SafSyncMergeLogic.shouldDispatchAutoPull(
+                triggerEnabled = sourceEnabled,
+                hasPendingDirty = hasPendingDirty,
+                nowMs = now,
+                lastSuccessMs = lastAutoPullSuccessMs,
+                lastDispatchMs = lastAutoPullDispatchMs,
+                cooldownMs = minIntervalMs,
+                inFlightGuardMs = AUTO_PULL_INFLIGHT_GUARD_MS
+            )
+        ) {
+            return
+        }
         if (isSyncActivelyRunning()) {
             pendingCoalescedSync = true
             return
         }
         lastAutoPullDispatchMs = now
+        val initialDelayMs = if (source == PullSource.SCREEN_UNLOCK) SCREEN_UNLOCK_DEBOUNCE_MS else 250L
         debounceJob?.cancel()
         debounceJob = scope.launch {
-            delay(250L)
+            delay(initialDelayMs)
             executeSyncPass(appCtx, uri, isBackgroundAutoPull = true)
             if (pendingCoalescedSync) {
                 pendingCoalescedSync = false
@@ -592,6 +681,7 @@ object LightspeedSafSyncEngine {
         val appCtx = context.applicationContext
         if (!LightspeedInfinityManager.isUnlocked(appCtx)) return
         if (!isSyncEnabled(appCtx)) return
+        if (!getSyncTriggers(appCtx).appOpen) return
         if (!getSyncScope(appCtx).screenTime) return
         val uri = getTreeUri(appCtx) ?: return
         val now = System.currentTimeMillis()
@@ -764,6 +854,20 @@ object LightspeedSafSyncEngine {
                         } catch (e: Exception) {
                             Log.e(TAG, "Config Vault sync failed", e)
                             domainErrors.add("Vault: ${e.message?.take(60) ?: e.javaClass.simpleName}")
+                        }
+                    }
+
+                    if (!screenTimeOnly) {
+                        try {
+                            if (SafSyncDomainWorkers.syncTriggerConfig(context, resolver, treeUri, syncRootId)) {
+                                anyLocalChange = true
+                            }
+                        } catch (e: SecurityException) {
+                            throw e
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Sync trigger prefs sync skipped (${e.message})")
                         }
                     }
 

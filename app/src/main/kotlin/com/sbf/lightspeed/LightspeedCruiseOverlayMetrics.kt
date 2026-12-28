@@ -7,6 +7,19 @@ import android.util.Log
 import android.view.Gravity
 import android.view.WindowManager
 import com.sbf.lightspeed.system.LightspeedPreferences
+import com.sbf.lightspeed.system.logSwallowed
+
+private fun LightspeedCruiseOverlay.safeUpdateViewLayout(
+    wm: WindowManager,
+    lp: WindowManager.LayoutParams
+) {
+    if (!isAttachedToWindow && parent == null) return
+    try {
+        wm.updateViewLayout(this, lp)
+    } catch (e: Exception) {
+        logSwallowed("LightspeedCruiseOverlayMetrics", "safeUpdateViewLayout", e)
+    }
+}
 
 internal fun LightspeedCruiseOverlay.updateRenderCache() {
     val p = prefs()
@@ -62,7 +75,7 @@ fun LightspeedCruiseOverlay.updateMetricsDimensions() {
 
     if (isCustomLandscape) {
         val defCenterH = (prefs.getInt("pref_sidebar_center_height", 70) * 0.45f).toInt().coerceAtLeast(30)
-        val defCenterY = 0
+        val defCenterY = (prefs.getInt("pref_sidebar_center_y_offset", 0) * 0.5f).toInt()
         val defTopH = (prefs.getInt("pref_sidebar_top_height", 220) * 0.45f).toInt().coerceAtLeast(30)
         val defBottomH = (prefs.getInt("pref_sidebar_bottom_height", 250) * 0.45f).toInt().coerceAtLeast(30)
 
@@ -112,7 +125,7 @@ fun LightspeedCruiseOverlay.updateMetricsDimensions() {
                 lp.gravity = Gravity.TOP or Gravity.RIGHT
                 lp.x = edgeOffsetPx; lp.y = winY
                 lp.width = winWidth; lp.height = winHeight
-                wm.updateViewLayout(this, lp)
+                safeUpdateViewLayout(wm, lp)
             }
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -138,15 +151,19 @@ fun LightspeedCruiseOverlay.updateMetricsDimensions() {
         val winWidth = sharedWidthPx.toInt().coerceAtLeast(1)
         val winY = sharedTopF.toInt()
         val w = winWidth.toFloat()
-        val topPad = (topLimit - sharedTopF).coerceAtLeast(0f)
+        val winHf = winHeight.toFloat()
+        val topRelTop = (topLimit - sharedTopF).coerceIn(0f, winHf)
+        val centerRelTop = (centerTop - sharedTopF).coerceIn(topRelTop, winHf)
+        val centerRelBot = (centerBottom - sharedTopF).coerceIn(centerRelTop, winHf)
+        val bottomRelBot = (bottomLimit - sharedTopF).coerceIn(centerRelBot, winHf)
 
-        topTouchBounds.set(w - topTouchWidthPx, topPad, w, topPad + topHeightPx)
-        centerTouchBounds.set(w - centerTouchWidthPx, topPad + topHeightPx, w, topPad + topHeightPx + centerHeightPx)
-        bottomTouchBounds.set(w - bottomTouchWidthPx, topPad + topHeightPx + centerHeightPx, w, topPad + topHeightPx + centerHeightPx + bottomHeightPx)
+        topTouchBounds.set(w - topTouchWidthPx, topRelTop, w, centerRelTop)
+        centerTouchBounds.set(w - centerTouchWidthPx, centerRelTop, w, centerRelBot)
+        bottomTouchBounds.set(w - bottomTouchWidthPx, centerRelBot, w, bottomRelBot)
 
-        topVisualBounds.set(w - topVisualWidthPx, topPad, w, topPad + topHeightPx)
-        centerVisualBounds.set(w - centerVisualWidthPx, topPad + topHeightPx, w, topPad + topHeightPx + centerHeightPx)
-        bottomVisualBounds.set(w - bottomVisualWidthPx, topPad + topHeightPx + centerHeightPx, w, topPad + topHeightPx + centerHeightPx + bottomHeightPx)
+        topVisualBounds.set(w - topVisualWidthPx, topRelTop, w, centerRelTop)
+        centerVisualBounds.set(w - centerVisualWidthPx, centerRelTop, w, centerRelBot)
+        bottomVisualBounds.set(w - bottomVisualWidthPx, centerRelBot, w, bottomRelBot)
 
         launchpadPillBounds.set(centerVisualBounds)
 
@@ -155,7 +172,7 @@ fun LightspeedCruiseOverlay.updateMetricsDimensions() {
             lp.gravity = Gravity.TOP or Gravity.RIGHT
             lp.x = edgeOffsetPx; lp.y = winY
             lp.width = winWidth; lp.height = winHeight
-            wm.updateViewLayout(this, lp)
+            safeUpdateViewLayout(wm, lp)
         }
     } else {
         val winWidth = WindowManager.LayoutParams.MATCH_PARENT
@@ -193,7 +210,7 @@ fun LightspeedCruiseOverlay.updateMetricsDimensions() {
             lp.gravity = Gravity.FILL
             lp.x = 0; lp.y = 0
             lp.width = winWidth; lp.height = winHeight
-            wm.updateViewLayout(this, lp)
+            safeUpdateViewLayout(wm, lp)
         }
     }
 

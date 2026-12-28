@@ -14,7 +14,41 @@ import com.sbf.lightspeed.system.defaultPrefs
  */
 object WallpaperBlurHelper {
 
+    private const val CACHE_TTL_MS = 30_000L
+    private const val CACHE_MAX_ENTRIES = 4
+    private class CachedCard(val key: Int, val bitmap: Bitmap, val createdAtMs: Long)
+    private val cardCache = LinkedHashMap<String, CachedCard>()
+
+    /**
+     * Cached front-door: hosted widgets can trigger many stack re-renders per minute, and the
+     * wallpaper decode + blur is far too heavy to repeat on the main thread each time (ANR source).
+     */
+    @Synchronized
     fun createBlurredWallpaperGlassCard(
+        context: Context,
+        widthPx: Int,
+        heightPx: Int,
+        snapshot: DeckThemeSnapshot
+    ): Bitmap {
+        val prefs = context.defaultPrefs()
+        val key = listOf(
+            snapshot,
+            prefs.getFloat(LightspeedPreferences.KEY_WIDGET_BACKGROUND_OPACITY, 0.85f),
+            prefs.getString(LightspeedPreferences.KEY_WIDGET_THEME_MODE, "theme_12")
+        ).hashCode()
+        val sizeKey = "${widthPx}x$heightPx"
+        val now = android.os.SystemClock.elapsedRealtime()
+        cardCache[sizeKey]?.let {
+            if (it.key == key && now - it.createdAtMs < CACHE_TTL_MS && !it.bitmap.isRecycled) return it.bitmap
+        }
+        val fresh = renderGlassCard(context, widthPx, heightPx, snapshot)
+        cardCache.remove(sizeKey)
+        cardCache[sizeKey] = CachedCard(key, fresh, now)
+        while (cardCache.size > CACHE_MAX_ENTRIES) cardCache.remove(cardCache.keys.first())
+        return fresh
+    }
+
+    private fun renderGlassCard(
         context: Context,
         widthPx: Int,
         heightPx: Int,

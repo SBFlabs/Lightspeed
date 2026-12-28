@@ -205,6 +205,55 @@ object LightspeedUsageStats {
     }
 
     /**
+     * Checks UsageEvents to determine whether [targetPkg] is still actively resumed
+     * (true), has since been paused/stopped or superseded by another real app (false),
+     * or cannot be determined (null — e.g. no Usage Access or no recent events).
+     */
+    fun isPackageActivelyResumed(context: Context, targetPkg: String, lookbackMs: Long = 4500L): Boolean? {
+        if (targetPkg.isBlank() || !hasUsageAccess(context)) return null
+        return try {
+            val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return null
+            val now = System.currentTimeMillis()
+            val events = usm.queryEvents((now - lookbackMs).coerceAtLeast(0L), now) ?: return null
+            val event = android.app.usage.UsageEvents.Event()
+            var targetLastResumeTs = -1L
+            var targetLastPauseOrStopTs = -1L
+            var otherRealResumeTs = -1L
+            while (events.hasNextEvent()) {
+                events.getNextEvent(event)
+                val p = event.packageName
+                if (p.isNullOrBlank() || p == context.packageName || p == "com.android.systemui" || p.contains("systemui")) {
+                    continue
+                }
+                when (event.eventType) {
+                    android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED -> {
+                        if (p == targetPkg) {
+                            if (event.timeStamp >= targetLastResumeTs) targetLastResumeTs = event.timeStamp
+                        } else {
+                            if (event.timeStamp >= otherRealResumeTs) otherRealResumeTs = event.timeStamp
+                        }
+                    }
+                    android.app.usage.UsageEvents.Event.ACTIVITY_PAUSED,
+                    android.app.usage.UsageEvents.Event.ACTIVITY_STOPPED -> {
+                        if (p == targetPkg && event.timeStamp >= targetLastPauseOrStopTs) {
+                            targetLastPauseOrStopTs = event.timeStamp
+                        }
+                    }
+                }
+            }
+            if (targetLastResumeTs < 0L && targetLastPauseOrStopTs < 0L && otherRealResumeTs < 0L) {
+                return null
+            }
+            if (otherRealResumeTs > targetLastResumeTs) return false
+            if (targetLastPauseOrStopTs > targetLastResumeTs) return false
+            if (targetLastResumeTs >= 0L) return true
+            null
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /**
      * Returns local midnight (00:00:00.000) epoch millis for today.
      */
     fun startOfTodayMillis(): Long {

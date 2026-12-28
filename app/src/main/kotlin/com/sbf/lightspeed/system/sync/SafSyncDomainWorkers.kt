@@ -45,6 +45,7 @@ internal object SafSyncDomainWorkers {
     const val FILE_SCREENTIME_CONFIG = "screentime_config.json"
     const val FILE_SCREENTIME_USAGE_PREFIX = "screentime_usage_"
     const val FILE_CONFIG_VAULT = "config_vault.json"
+    const val FILE_SYNC_TRIGGERS = "sync_triggers.json"
 
     private suspend fun readDocTextWithFreshRetry(
         resolver: ContentResolver,
@@ -384,7 +385,11 @@ internal object SafSyncDomainWorkers {
                     }
                 }
             }
-            val todayKey = java.time.LocalDate.now().toString()
+            val todayKey = com.sbf.lightspeed.search.RitualCircadianClock.resolveDateKey(
+                instantMs = System.currentTimeMillis(),
+                ritualsMode = com.sbf.lightspeed.search.RitualCircadianClock.isRitualsMode(context),
+                wakeMinutesFromMidnight = com.sbf.lightspeed.search.RitualCircadianClock.getWakeMinutes(context)
+            )
             for (completed in SafSyncMergeLogic.actionsNeedingNotificationDismissal(localItems, result.items, todayKey)) {
                 try {
                     SearchReminderReceiver.dismissNotification(
@@ -398,6 +403,10 @@ internal object SafSyncDomainWorkers {
             }
             ActionItemStore.saveWithoutTombstoneDiff(context, result.items)
             SafSyncIoHelpers.writeLocalActionTombstones(context, result.tombstones)
+            try {
+                SearchReminderReceiver.rearmAll(context)
+            } catch (_: Exception) {
+            }
         }
         if (result.changedRemote || remoteActionsChild == null || (result.tombstones.isNotEmpty() && remoteTombChild == null)) {
             SafSyncIoHelpers.writeDocText(
@@ -417,7 +426,55 @@ internal object SafSyncDomainWorkers {
                 SafSyncIoHelpers.serializeTombstonesJson(result.tombstones)
             )
         }
-        return result.changedLocal
+        val ritualsChangedLocal = syncRitualsConfig(context, resolver, treeUri, syncRootId, rootChildren)
+        return result.changedLocal || ritualsChangedLocal
+    }
+
+    private suspend fun syncRitualsConfig(
+        context: Context,
+        resolver: ContentResolver,
+        treeUri: Uri,
+        syncRootId: String,
+        rootChildren: List<SafSyncIoHelpers.DocEntry>
+    ): Boolean {
+        val fileName = "rituals_config.json"
+        val prefs = context.defaultPrefs()
+        val localMode = prefs.getBoolean(LightspeedPreferences.KEY_SEARCH_HABITS_RITUALS_MODE, false)
+        val localWake = prefs.getInt(
+            LightspeedPreferences.KEY_SEARCH_RITUAL_WAKE_MINUTES,
+            com.sbf.lightspeed.search.RitualCircadianClock.DEFAULT_WAKE_MINUTES
+        ).coerceIn(0, 720)
+        val localUpdated = prefs.getLong(LightspeedPreferences.KEY_SEARCH_RITUAL_STATE_UPDATED_AT, 0L)
+
+        val remoteChild = rootChildren.firstOrNull { !it.isDir && it.name == fileName }
+        val remoteJson = if (remoteChild != null) {
+            try {
+                org.json.JSONObject(readDocTextWithFreshRetry(resolver, treeUri, syncRootId, fileName, remoteChild.docId).orEmpty())
+            } catch (_: Exception) {
+                null
+            }
+        } else null
+
+        val remoteUpdated = remoteJson?.optLong("updatedAtMs", 0L) ?: 0L
+        if (remoteJson != null && remoteUpdated > localUpdated) {
+            val remoteMode = remoteJson.optBoolean("ritualsMode", localMode)
+            val remoteWake = remoteJson.optInt("ritualWakeMinutes", localWake).coerceIn(0, 720)
+            prefs.edit()
+                .putBoolean(LightspeedPreferences.KEY_SEARCH_HABITS_RITUALS_MODE, remoteMode)
+                .putInt(LightspeedPreferences.KEY_SEARCH_RITUAL_WAKE_MINUTES, remoteWake)
+                .putLong(LightspeedPreferences.KEY_SEARCH_RITUAL_STATE_UPDATED_AT, remoteUpdated)
+                .apply()
+            return true
+        }
+        if (remoteJson == null || localUpdated > remoteUpdated) {
+            val payload = org.json.JSONObject().apply {
+                put("ritualsMode", localMode)
+                put("ritualWakeMinutes", localWake)
+                put("updatedAtMs", localUpdated)
+            }.toString()
+            SafSyncIoHelpers.writeDocText(resolver, treeUri, syncRootId, fileName, "application/json", payload)
+        }
+        return false
     }
 
     // -------------------------------------------------------------------------
@@ -432,8 +489,8 @@ internal object SafSyncDomainWorkers {
     ): Boolean {
         val prefs = context.defaultPrefs()
         val localIgnored = prefs.getStringSet(LightspeedPreferences.KEY_SCREEN_TIME_IGNORED_PACKAGES, emptySet()) ?: emptySet()
-        val localCycle = prefs.getString(LightspeedPreferences.KEY_SCREEN_TIME_WEEK_CYCLE_MODE, LightspeedPreferences.WEEK_CYCLE_SATURDAY)
-            ?: LightspeedPreferences.WEEK_CYCLE_SATURDAY
+        val localCycle = prefs.getString(LightspeedPreferences.KEY_SCREEN_TIME_WEEK_CYCLE_MODE, LightspeedPreferences.WEEK_CYCLE_FOLLOW_DEVICE)
+            ?: LightspeedPreferences.WEEK_CYCLE_FOLLOW_DEVICE
         val localAirlockWindow = prefs.getString(
             LightspeedPreferences.KEY_CONSCIOUS_AIRLOCK_WINDOW_MODE,
             LightspeedPreferences.AIRLOCK_WINDOW_MODE_ROLLING_24H
@@ -658,6 +715,69 @@ internal object SafSyncDomainWorkers {
         onUpdateSnapshots(remoteSnapshots)
         SafSyncIoHelpers.writeCachedRemoteScreenTimeSnapshots(context, remoteSnapshots)
         return currentSnapshots != remoteSnapshots
+    }
+
+    // -------------------------------------------------------------------------
+    // Domain 4b: Fleet-Synced Trigger Preferences (sync_triggers.json)
+    // -------------------------------------------------------------------------
+
+    suspend fun syncTriggerConfig(
+        context: Context,
+        resolver: ContentResolver,
+        treeUri: Uri,
+        syncRootId: String
+    ): Boolean {
+        val local = LightspeedSafSyncEngine.getSyncTriggers(context)
+        val rootChildren = SafSyncIoHelpers.listChildren(resolver, treeUri, syncRootId)
+        val remoteChild = rootChildren.firstOrNull { !it.isDir && it.name == FILE_SYNC_TRIGGERS }
+        val remoteConfig = remoteChild?.let {
+            readDocTextWithFreshRetry(resolver, treeUri, syncRootId, FILE_SYNC_TRIGGERS, it.docId)
+        }?.let { raw ->
+            try {
+                val obj = JSONObject(raw)
+                SafSyncMergeLogic.SyncTriggerConfig(
+                    appOpen = obj.optBoolean("appOpen", true),
+                    screenUnlock = obj.optBoolean("screenUnlock", true),
+                    onEdit = obj.optBoolean("onEdit", true),
+                    folderWatcher = obj.optBoolean("folderWatcher", true),
+                    updatedAtMs = obj.optLong("updatedAtMs", 0L)
+                )
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+        val merged = SafSyncMergeLogic.mergeSyncTriggerConfig(local, remoteConfig)
+        if (merged.changedLocal) {
+            context.defaultPrefs().edit()
+                .putBoolean(LightspeedPreferences.KEY_SYNC_TRIGGER_APP_OPEN, merged.config.appOpen)
+                .putBoolean(LightspeedPreferences.KEY_SYNC_TRIGGER_SCREEN_UNLOCK, merged.config.screenUnlock)
+                .putBoolean(LightspeedPreferences.KEY_SYNC_TRIGGER_ON_EDIT, merged.config.onEdit)
+                .putBoolean(LightspeedPreferences.KEY_SYNC_TRIGGER_FOLDER_WATCHER, merged.config.folderWatcher)
+                .putLong(LightspeedPreferences.KEY_SYNC_TRIGGERS_UPDATED_AT, merged.config.updatedAtMs)
+                .apply()
+            if (merged.config.folderWatcher != local.folderWatcher) {
+                LightspeedSafSyncEngine.setScreenInteractive(context, true)
+            }
+        }
+        if (merged.changedRemote || remoteChild == null) {
+            val out = JSONObject().apply {
+                put("appOpen", merged.config.appOpen)
+                put("screenUnlock", merged.config.screenUnlock)
+                put("onEdit", merged.config.onEdit)
+                put("folderWatcher", merged.config.folderWatcher)
+                put("updatedAtMs", merged.config.updatedAtMs)
+            }
+            SafSyncIoHelpers.writeDocText(
+                resolver,
+                treeUri,
+                syncRootId,
+                FILE_SYNC_TRIGGERS,
+                "application/json",
+                out.toString()
+            )
+        }
+        return merged.changedLocal && !local.sameFlagsAs(merged.config)
     }
 
     // -------------------------------------------------------------------------

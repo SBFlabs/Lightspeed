@@ -3,12 +3,19 @@ package com.sbf.lightspeed.search
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,14 +50,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -58,6 +68,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
@@ -93,6 +104,7 @@ fun SearchHubScreen(
     hostLeftInsetPx: Int = 0,
     hostRightInsetPx: Int = 0,
     hostImeBottomPx: Int = 0,
+    windowFocused: Boolean = true,
     onExit: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
@@ -118,10 +130,12 @@ fun SearchHubScreen(
     var wheelFlash by remember { mutableStateOf<String?>(null) }
     var activeTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 2)) }
     var addTaskSignal by remember { mutableIntStateOf(0) }
+    var addTaskSeedTitle by remember { mutableStateOf("") }
     var agendaRefreshSignal by remember { mutableIntStateOf(0) }
     var tasksRefreshSignal by remember { mutableIntStateOf(0) }
     var weatherSheetSnap by remember { mutableStateOf<SearchWeatherEngine.WeatherSnapshot?>(null) }
     var moveToHabitEvent by remember { mutableStateOf<AgendaEvent?>(null) }
+    var engineMenuOpen by remember { mutableStateOf(false) }
     var activeNoteDraft by remember { mutableStateOf<ActiveNoteDraft?>(null) }
     var scratchpadDirtyInSession by remember { mutableStateOf(false) }
     var notesVersion by remember { mutableIntStateOf(0) }
@@ -167,6 +181,7 @@ fun SearchHubScreen(
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
+    val hostView = LocalView.current
     val imeVisible = WindowInsets.ime.getBottom(density) > 0 || hostImeBottomPx > 0
     val listState = rememberLazyListState()
     val isEditingNote = activeTab == 2 && activeNoteDraft != null
@@ -245,8 +260,24 @@ fun SearchHubScreen(
         noteFocusTrigger++
     }
 
-    fun openQuickNote(seedContent: String) {
-        openScratchpadDraft(seedContent)
+    /** Creates & opens a distinct standalone `.md` note (separate from Scratchpad Draft). */
+    fun openNewStandaloneNote(seedContent: String) {
+        flushNoteDraft()
+        val fileName = "note_${System.currentTimeMillis()}.md"
+        val initialBody = if (seedContent.isBlank()) "" else "# $seedContent\n"
+        val hasReal = seedContent.isNotBlank()
+        if (hasReal) {
+            SearchNotesStore.save(context, fileName, initialBody)
+            notesVersion++
+        }
+        activeNoteDraft = ActiveNoteDraft(
+            fileName = fileName,
+            content = initialBody,
+            persisted = hasReal,
+            isScratchpad = false
+        )
+        activeTab = 2
+        noteFocusTrigger++
     }
 
     fun closeNoteEditorToTab() {
@@ -342,17 +373,53 @@ fun SearchHubScreen(
         wheelFlash = lsString(if (wheelMode == WHEEL_FAVORITE) R.string.search_wheel_mode_fav else R.string.search_wheel_mode_last)
     }
 
+    val isDirectDashboardRoute = mode == SearchHubMode.DASHBOARD || openQuickNote
+    var isDashboardMounted by remember(sessionNonce, mode, openQuickNote) {
+        mutableStateOf(isDirectDashboardRoute)
+    }
+    val searchBarReveal = remember(sessionNonce, mode, openQuickNote) {
+        androidx.compose.animation.core.Animatable(if (isDirectDashboardRoute) 1f else 0f)
+    }
+    val dashboardFade = remember(sessionNonce, mode, openQuickNote) {
+        androidx.compose.animation.core.Animatable(if (isDirectDashboardRoute) 1f else 0f)
+    }
+
     LaunchedEffect(wheelFlash) { if (wheelFlash != null) { delay(1100); wheelFlash = null } }
-    LaunchedEffect(mode, openQuickNote, sessionNonce) {
+    LaunchedEffect(mode, openQuickNote, sessionNonce, windowFocused) {
         if (openQuickNote) {
+            isDashboardMounted = true
+            searchBarReveal.snapTo(1f)
+            dashboardFade.snapTo(1f)
             openScratchpadDraft("")
-        } else if (mode == SearchHubMode.SEARCH) {
+        } else if (mode == SearchHubMode.DASHBOARD) {
+            // CRITICAL GUARDRAIL: Direct launches into Agenda, Tasks, or Notes mount immediately on Frame 1
+            isDashboardMounted = true
+            searchBarReveal.snapTo(1f)
+            dashboardFade.snapTo(1f)
+        } else if (mode == SearchHubMode.SEARCH && windowFocused) {
             if (query.text.isNotEmpty()) {
                 query = query.copy(selection = TextRange(0, query.text.length))
             }
-            focusRequester.requestFocus()
+            // Frame-1 Search Bar + IME fade-in, then mount dashboard smoothly on the next frame
+            withFrameNanos { }
+            runCatching { focusRequester.requestFocus() }
             keyboard?.show()
-            delay(260)
+            searchBarReveal.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 135, easing = FastOutSlowInEasing)
+            )
+            isDashboardMounted = true
+            dashboardFade.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing)
+            )
+            if (!imeVisible) {
+                runCatching { focusRequester.requestFocus() }
+                keyboard?.show()
+                val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                imm?.showSoftInput(hostView.findFocus() ?: hostView, InputMethodManager.SHOW_IMPLICIT)
+            }
+            delay(140)
             initialSearchEntry = false
         }
     }
@@ -366,6 +433,7 @@ fun SearchHubScreen(
     // - Inline sheet open -> close sheet first
     // - While editing a note -> save draft and return cleanly to the Notes tab
     // - Otherwise -> collapse keyboard first, then dismiss Search Hub
+    val latestEngineMenuOpen by rememberUpdatedState(engineMenuOpen)
     val latestWeatherSheet by rememberUpdatedState(weatherSheetSnap)
     val latestMoveHabit by rememberUpdatedState(moveToHabitEvent)
     val latestEditingNote by rememberUpdatedState(isEditingNote)
@@ -373,6 +441,10 @@ fun SearchHubScreen(
     DisposableEffect(Unit) {
         SearchHubOverlayHost.setBackHandler {
             when {
+                latestEngineMenuOpen -> {
+                    engineMenuOpen = false
+                    true
+                }
                 latestMoveHabit != null -> {
                     moveToHabitEvent = null
                     true
@@ -398,6 +470,7 @@ fun SearchHubScreen(
     if (LocalOnBackPressedDispatcherOwner.current != null) {
         BackHandler {
             when {
+                engineMenuOpen -> engineMenuOpen = false
                 moveToHabitEvent != null -> moveToHabitEvent = null
                 weatherSheetSnap != null -> weatherSheetSnap = null
                 isEditingNote -> closeNoteEditorToTab()
@@ -452,40 +525,63 @@ fun SearchHubScreen(
                     )
             ) {
                 Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-                    SearchBarRail(
-                        query = query,
-                        onQueryChange = { next ->
-                            userEditedQuery = true
-                            query = next
-                            SearchHubSession.lastQuery = next.text
-                        },
-                        engine = displayEngine,
-                        engines = engines,
-                        onSelectEngine = { selectedId = it.id },
-                        lockedByShortcut = route.lockedEngine != null,
-                        numeric = numericKeys,
-                        mathResult = math,
-                        textFocused = focusedRow < 0 && !isEditingNote,
-                        focusRequester = focusRequester,
-                        onSearch = { fireEngine() },
-                        onCopyMath = { copyMath() },
-                        onClear = {
-                            query = TextFieldValue("")
-                            SearchHubSession.lastQuery = ""
-                        },
-                        onSettings = {
-                            flushNoteDraft()
-                            keyboard?.hide()
-                            focusManager.clearFocus()
-                            onOpenSettings()
-                        },
-                        onPullDownQuickNote = {
-                            val seed = query.text.trim()
-                            query = TextFieldValue("")
-                            SearchHubSession.lastQuery = ""
-                            openScratchpadDraft(seed)
-                        }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                alpha = 0.25f + 0.75f * searchBarReveal.value
+                                translationY = (1f - searchBarReveal.value) * (-6f * density.density)
+                            }
+                    ) {
+                        SearchBarRail(
+                            query = query,
+                            onQueryChange = { next ->
+                                userEditedQuery = true
+                                query = next
+                                SearchHubSession.lastQuery = next.text
+                            },
+                            engine = displayEngine,
+                            engines = engines,
+                            onSelectEngine = { selectedId = it.id },
+                            lockedByShortcut = route.lockedEngine != null,
+                            numeric = numericKeys,
+                            mathResult = math,
+                            textFocused = focusedRow < 0 && !isEditingNote,
+                            focusRequester = focusRequester,
+                            onSearch = { fireEngine() },
+                            onCopyMath = { copyMath() },
+                            onClear = {
+                                query = TextFieldValue("")
+                                SearchHubSession.lastQuery = ""
+                            },
+                            onSettings = {
+                                flushNoteDraft()
+                                keyboard?.hide()
+                                focusManager.clearFocus()
+                                onOpenSettings()
+                            },
+                            onPullDownQuickNote = {
+                                engineMenuOpen = false
+                                val seed = query.text.trim()
+                                query = TextFieldValue("")
+                                SearchHubSession.lastQuery = ""
+                                openScratchpadDraft(seed)
+                            },
+                            externalEngineMenuOpen = engineMenuOpen,
+                            onExternalEngineMenuOpenChange = { engineMenuOpen = it }
+                        )
+                    }
+                    val flyoutBlurDp by animateDpAsState(
+                        targetValue = if (engineMenuOpen) 16.dp else 0.dp,
+                        animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+                        label = "engineFlyoutBlur"
                     )
+                    val bodyBlurModifier = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S && flyoutBlurDp > 0.25.dp) {
+                        Modifier.blur(flyoutBlurDp)
+                    } else {
+                        Modifier
+                    }
+                    Column(Modifier.weight(1f).fillMaxWidth().then(bodyBlurModifier)) {
                     val showHistory = historyMode != SearchHistoryMode.OFF && mode == SearchHubMode.SEARCH &&
                         !initialSearchEntry && !typing && !imeVisible && history.isNotEmpty()
                     if (showHistory && historyMode == SearchHistoryMode.TOP) {
@@ -503,20 +599,41 @@ fun SearchHubScreen(
                         val triggerCaptureNote: () -> Unit = {
                             val captured = query.text.trim()
                             query = TextFieldValue("")
-                            openQuickNote(captured)
+                            SearchHubSession.lastQuery = ""
+                            userEditedQuery = false
+                            openNewStandaloneNote(captured)
                         }
                         val triggerCaptureTask: () -> Unit = {
+                            val captured = query.text.trim()
+                            addTaskSeedTitle = captured
                             query = TextFieldValue("")
+                            SearchHubSession.lastQuery = ""
+                            userEditedQuery = false
                             keyboard?.hide()
                             focusManager.clearFocus()
                             activeTab = 1
                             addTaskSignal++
                         }
-                        val triggerCaptureEvent: () -> Unit = { openQuickAddCalendarEvent(context) }
+                        val triggerCaptureEvent: () -> Unit = {
+                            val captured = query.text.trim()
+                            query = TextFieldValue("")
+                            SearchHubSession.lastQuery = ""
+                            userEditedQuery = false
+                            keyboard?.hide()
+                            focusManager.clearFocus()
+                            if (openQuickAddCalendarEvent(context, title = captured)) {
+                                exitHub()
+                            }
+                        }
 
                         val containerWidth = maxWidth
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                            Box(Modifier.fillMaxSize()) {
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer { alpha = if (typing || isDirectDashboardRoute) 1f else dashboardFade.value }
+                            ) {
+                                if (isDashboardMounted || typing || isDirectDashboardRoute) {
                                 SearchDashboardMorphLayer(
                                     curtain = curtain,
                                     fullWidth = containerWidth,
@@ -540,9 +657,11 @@ fun SearchHubScreen(
                                         val seed = query.text.trim()
                                         query = TextFieldValue("")
                                         SearchHubSession.lastQuery = ""
+                                        userEditedQuery = false
                                         openScratchpadDraft(seed)
                                     },
                                     addTaskSignal = addTaskSignal,
+                                    addTaskSeedTitle = addTaskSeedTitle,
                                     agendaRefreshSignal = agendaRefreshSignal,
                                     tasksRefreshSignal = tasksRefreshSignal,
                                     onRequestMoveToHabit = { ev ->
@@ -599,6 +718,7 @@ fun SearchHubScreen(
                                     onNotesMutated = { notesVersion++ },
                                     contentLayoutDirection = realDirection
                                 )
+                                }
                                 val resultsAlpha = ((curtain - 0.15f) / 0.85f).coerceIn(0f, 1f)
                                 if (hasQuery && resultsAlpha > 0.01f) {
                                     CompositionLocalProvider(LocalLayoutDirection provides realDirection) {
@@ -628,6 +748,7 @@ fun SearchHubScreen(
                             userEditedQuery = true
                             query = TextFieldValue(it, TextRange(it.length))
                         }
+                    }
                     }
                 }
                 SearchThumbBar(
@@ -703,6 +824,50 @@ fun SearchHubScreen(
                             .padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
+            }
+            if (engineMenuOpen) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.22f))
+                        .pointerInput(Unit) { detectTapGestures { engineMenuOpen = false } }
+                )
+            }
+            AnimatedVisibility(
+                visible = engineMenuOpen,
+                enter = fadeIn(tween(130)) + scaleIn(
+                    initialScale = 0.94f,
+                    transformOrigin = TransformOrigin(0f, 0f),
+                    animationSpec = tween(140, easing = FastOutSlowInEasing)
+                ),
+                exit = fadeOut(tween(110)) + scaleOut(
+                    targetScale = 0.95f,
+                    transformOrigin = TransformOrigin(0f, 0f),
+                    animationSpec = tween(110)
+                ),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(
+                        start = with(density) { startInsetPx.toDp() } + 12.dp,
+                        top = with(density) { topInsetPx.toDp() } + 62.dp,
+                        end = with(density) { endInsetPx.toDp() } + 12.dp,
+                        bottom = with(density) { bottomInsetPx.toDp() } + 56.dp
+                    )
+            ) {
+                SearchEngineFlyoutPanel(
+                    engines = engines,
+                    selectedEngineId = displayEngine.id,
+                    onSelectEngine = { chosen ->
+                        selectedId = chosen.id
+                        val persistKey = if (wheelMode == WHEEL_FAVORITE) {
+                            LightspeedPreferences.KEY_SEARCH_FAVORITE_ENGINE
+                        } else {
+                            LightspeedPreferences.KEY_SEARCH_LAST_ENGINE
+                        }
+                        prefs.edit().putString(persistKey, chosen.id).apply()
+                        engineMenuOpen = false
+                    }
+                )
             }
             weatherSheetSnap?.let { snap ->
                 SearchWeatherInlineSheet(

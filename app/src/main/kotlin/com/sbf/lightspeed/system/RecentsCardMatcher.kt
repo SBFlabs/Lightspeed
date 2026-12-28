@@ -24,13 +24,23 @@ internal object RecentsCardMatcher {
         val boundsTop: Int,
         val boundsRight: Int,
         val boundsBottom: Int,
-        val isVisibleToUser: Boolean = true
+        val isVisibleToUser: Boolean = true,
+        val cardBoundsLeft: Int = boundsLeft,
+        val cardBoundsTop: Int = boundsTop,
+        val cardBoundsRight: Int = boundsRight,
+        val cardBoundsBottom: Int = boundsBottom
     ) {
         val width: Int get() = (boundsRight - boundsLeft).coerceAtLeast(0)
         val height: Int get() = (boundsBottom - boundsTop).coerceAtLeast(0)
         val area: Long get() = width.toLong() * height.toLong()
         val centerX: Int get() = boundsLeft + width / 2
         val centerY: Int get() = boundsTop + height / 2
+
+        val cardWidth: Int get() = (cardBoundsRight - cardBoundsLeft).coerceAtLeast(0)
+        val cardHeight: Int get() = (cardBoundsBottom - cardBoundsTop).coerceAtLeast(0)
+        val cardArea: Long get() = cardWidth.toLong() * cardHeight.toLong()
+        val cardCenterX: Int get() = cardBoundsLeft + cardWidth / 2
+        val cardCenterY: Int get() = cardBoundsTop + cardHeight / 2
     }
 
     sealed class Selection {
@@ -126,22 +136,61 @@ internal object RecentsCardMatcher {
         }
 
         // 2. Swipe-up fallback for OEM Recents (Samsung One UI / Infinix XOS) that expose the
-        // matching card node without ACTION_DISMISS.
+        // matching card or header node without ACTION_DISMISS.
         val minCardW = (screenWidth * 0.22f).toInt().coerceAtLeast(1)
         val minCardH = (screenHeight * 0.18f).toInt().coerceAtLeast(1)
-        val swipeable = scored
-            .map { it.first }
-            .filter { it.isVisibleToUser && it.width >= minCardW && it.height >= minCardH }
-            .sortedByDescending { it.area }
+        val swipeableCards = scored
+            .filter { (c, _) -> c.isVisibleToUser && c.cardWidth >= minCardW && c.cardHeight >= minCardH }
+            .sortedWith(
+                compareByDescending<Pair<NodeCandidate, MatchQuality>> { it.second.ordinal }
+                    .thenByDescending { it.first.cardArea }
+            )
 
-        val bestSwipeCard = swipeable.firstOrNull()
+        val bestSwipeCard = swipeableCards.firstOrNull()?.first
         if (bestSwipeCard != null) {
             return Selection.SwipeUpCardTarget(
                 candidateIndex = bestSwipeCard.index,
-                centerX = bestSwipeCard.centerX,
-                centerY = bestSwipeCard.centerY,
-                cardTop = bestSwipeCard.boundsTop,
-                cardHeight = bestSwipeCard.height
+                centerX = bestSwipeCard.cardCenterX.coerceIn((screenWidth * 0.12f).toInt(), (screenWidth * 0.88f).toInt()),
+                centerY = bestSwipeCard.cardCenterY.coerceIn((screenHeight * 0.25f).toInt(), (screenHeight * 0.78f).toInt()),
+                cardTop = bestSwipeCard.cardBoundsTop,
+                cardHeight = bestSwipeCard.cardHeight
+            )
+        }
+
+        // 3. Header-only fallback for OEM Recents (e.g. Infinix XOSLauncher on Android 16) that
+        // expose only a small TextView header ("Brawl Stars", dismiss=false) above an untitled
+        // task thumbnail surface. Exclude bottom dock/suggested-app icons (top >= 72% screenH)
+        // and swipe up from the card thumbnail body directly below the matched header.
+        val maxHeaderTop = (screenHeight * 0.72f).toInt()
+        val screenCenterX = screenWidth / 2
+        val headerMatches = scored
+            .filter { (c, _) ->
+                c.isVisibleToUser &&
+                    c.width > 0 &&
+                    c.height > 0 &&
+                    c.boundsTop >= 0 &&
+                    c.boundsTop < maxHeaderTop &&
+                    c.boundsRight > 0 &&
+                    c.boundsLeft < screenWidth
+            }
+            .sortedWith(
+                compareByDescending<Pair<NodeCandidate, MatchQuality>> { it.second.ordinal }
+                    .thenBy { kotlin.math.abs(it.first.centerX - screenCenterX) }
+                    .thenByDescending { it.first.area }
+            )
+
+        val bestHeader = headerMatches.firstOrNull()?.first
+        if (bestHeader != null) {
+            val swipeX = bestHeader.centerX.coerceIn((screenWidth * 0.15f).toInt(), (screenWidth * 0.85f).toInt())
+            val swipeY = (bestHeader.boundsBottom + (screenHeight * 0.18f).toInt())
+                .coerceIn((screenHeight * 0.30f).toInt(), (screenHeight * 0.72f).toInt())
+            val estCardH = (screenHeight * 0.42f).toInt().coerceAtLeast(minCardH)
+            return Selection.SwipeUpCardTarget(
+                candidateIndex = bestHeader.index,
+                centerX = swipeX,
+                centerY = swipeY,
+                cardTop = bestHeader.boundsTop,
+                cardHeight = estCardH
             )
         }
 

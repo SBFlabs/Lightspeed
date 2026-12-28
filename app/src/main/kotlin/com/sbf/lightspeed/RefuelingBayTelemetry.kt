@@ -90,8 +90,10 @@ internal fun rememberRefuelingBatteryTelemetry(context: Context): RefuelingBatte
                 val tempRaw = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0)
                 batteryTempC = tempRaw / 10.0f
 
+                val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
                 val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
-                isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+                val isChargeCapHold = plugged != 0 && status == BatteryManager.BATTERY_STATUS_NOT_CHARGING
+                isCharging = RefuelingPowerLogic.isPluggedOrCharging(plugged, status)
                 isFull = status == BatteryManager.BATTERY_STATUS_FULL || batteryPct >= 100
 
                 voltageMv = intent.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0)
@@ -104,10 +106,11 @@ internal fun rememberRefuelingBatteryTelemetry(context: Context): RefuelingBatte
                     currentMa = currentMaNow
 
                     val rawWattage = (voltageMv / 1000f) * (currentUa / 1_000_000f)
-                    wattage = if (isCharging && rawWattage > 0.05f) rawWattage else 0f
+                    wattage = if (isCharging && !isChargeCapHold && rawWattage > 0.05f) rawWattage else 0f
 
                     chargeTier = when {
                         !isCharging -> "battery"
+                        isChargeCapHold -> "capped"
                         wattage >= 45f -> "hyper"
                         wattage >= 20f -> "super_fast"
                         wattage >= 10f -> "fast"
@@ -150,6 +153,7 @@ internal fun rememberRefuelingBatteryTelemetry(context: Context): RefuelingBatte
 
     val chargeTypeLabel = when (chargeTier) {
         "battery" -> lsString(R.string.ref_bay_chg_on_battery)
+        "capped" -> lsString(R.string.ref_bay_chg_capped)
         "hyper" -> lsString(R.string.ref_bay_chg_hyper)
         "super_fast" -> lsString(R.string.ref_bay_chg_super_fast)
         "fast" -> lsString(R.string.ref_bay_chg_fast)

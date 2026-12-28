@@ -114,7 +114,7 @@ class Pass4PolishAndUnificationTest {
     }
 
     @Test
-    fun gravityHudStyleResolution_honorsPerGestureThenPerActionThenGlobal() {
+    fun gravityHudStyleResolution_honorsPerGestureThenLegacyTokenThenGlobal() {
         val prefs = InMemorySharedPrefs()
         // Default fallback -> global KEY_GRAVITY_HUD_STYLE default
         assertEquals(
@@ -129,16 +129,114 @@ class Pass4PolishAndUnificationTest {
             LightspeedPreferences.resolveHudStyle(prefs, "pref_macro_action_R_TOP", "system:scrub_gravity")
         )
 
-        // Saving per-gesture style overrides global for both scrubber and one-way action token
+        // Tap saves only this gesture; it must not write the shared action-token fallback.
         LightspeedPreferences.saveHudStyle(prefs, "pref_macro_action_R_TOP", "system:scrub_gravity", "canopy_droppod")
         assertEquals(
             "canopy_droppod",
             LightspeedPreferences.resolveHudStyle(prefs, "pref_macro_action_R_TOP", "system:scrub_gravity")
         )
         assertEquals(
-            "canopy_droppod",
+            LightspeedPreferences.GRAVITY_HUD_STYLE_ALPHA_SHADE,
+            LightspeedPreferences.resolveHudStyle(prefs, "pref_macro_action_L_BOTTOM", "system:scrub_gravity")
+        )
+        assertEquals(
+            LightspeedPreferences.GRAVITY_HUD_STYLE_ALPHA_SHADE,
             LightspeedPreferences.resolveHudStyle(prefs, gestureActionKey = null, actionToken = "system:scrub_gravity")
         )
+
+        // Legacy token fallback remains supported when explicitly present.
+        prefs.edit().putString("pref_action_hud_style_system_scrub_gravity", "signature_gravity_gyro").apply()
+        assertEquals(
+            "signature_gravity_gyro",
+            LightspeedPreferences.resolveHudStyle(prefs, gestureActionKey = null, actionToken = "system:scrub_gravity")
+        )
+        assertEquals(
+            "canopy_droppod",
+            LightspeedPreferences.resolveHudStyle(prefs, "pref_macro_action_R_TOP", "system:scrub_gravity")
+        )
+    }
+
+    @Test
+    fun hudStyleTap_onlyUpdatesSelectedGesture() {
+        val prefs = InMemorySharedPrefs()
+        prefs.edit()
+            .putString("pref_macro_action_TOP_SCRUBBING", "system:brightness")
+            .putString("pref_macro_action_BOTTOM_SCRUBBING", "system:brightness")
+            .putString("pref_macro_action_UNIFIED_SCRUBBING", "system:brightness")
+            .putString("pref_macro_hud_style_BOTTOM_SCRUBBING_system_brightness", "quantum_horizon")
+            .apply()
+
+        assertEquals(
+            "signature_solar_shade",
+            LightspeedPreferences.resolveHudStyle(prefs, "pref_macro_action_UNIFIED_SCRUBBING", "system:brightness")
+        )
+
+        LightspeedPreferences.saveHudStyle(prefs, "pref_macro_action_TOP_SCRUBBING", "system:brightness", "signature_solar_lux")
+
+        assertEquals(
+            "signature_solar_lux",
+            LightspeedPreferences.resolveHudStyle(prefs, "pref_macro_action_TOP_SCRUBBING", "system:brightness")
+        )
+        assertEquals(
+            "quantum_horizon",
+            LightspeedPreferences.resolveHudStyle(prefs, "pref_macro_action_BOTTOM_SCRUBBING", "system:brightness")
+        )
+        assertEquals(
+            "signature_solar_shade",
+            LightspeedPreferences.resolveHudStyle(prefs, "pref_macro_action_UNIFIED_SCRUBBING", "system:brightness")
+        )
+        assertFalse(prefs.contains("pref_action_hud_style_system_brightness"))
+    }
+
+    @Test
+    fun hudStyleLongPress_appliesOnlyToSameActionType() {
+        val prefs = InMemorySharedPrefs()
+        prefs.edit()
+            .putString("pref_macro_action_TOP_SCRUBBING", "system:brightness")
+            .putString("pref_macro_action_BOTTOM_TAP_HOLD", "system:brightness")
+            .putString("pref_macro_hud_style_BOTTOM_TAP_HOLD_system_brightness", "quantum_horizon")
+            .putString("pref_macro_action_LEFT_TOP_SCRUBBING", "system:volume")
+            .putString("pref_macro_hud_style_LEFT_TOP_SCRUBBING_system_volume", "signature_sonic_shade")
+            .putString("pref_macro_action_MEDIA_SCRUB", "system:media_scrubber")
+            .putString("pref_macro_hud_style_MEDIA_SCRUB_system_media_scrubber", "prism_timeline")
+            .putString("pref_macro_action_GRAVITY", "system:scrub_gravity")
+            .putString("pref_macro_hud_style_GRAVITY_system_scrub_gravity", "canopy_droppod")
+            .apply()
+
+        LightspeedPreferences.applyHudStyleToSameActionType(
+            prefs,
+            "pref_macro_action_TOP_SCRUBBING",
+            "system:brightness",
+            "signature_solar_shade"
+        )
+
+        assertEquals(
+            "signature_solar_shade",
+            LightspeedPreferences.resolveHudStyle(prefs, "pref_macro_action_TOP_SCRUBBING", "system:brightness")
+        )
+        assertEquals(
+            "signature_solar_shade",
+            LightspeedPreferences.resolveHudStyle(prefs, "pref_macro_action_BOTTOM_TAP_HOLD", "system:brightness")
+        )
+        assertEquals(
+            "signature_solar_shade",
+            LightspeedPreferences.resolveHudStyle(prefs, gestureActionKey = null, actionToken = "system:brightness")
+        )
+        assertEquals(
+            "signature_sonic_shade",
+            LightspeedPreferences.resolveHudStyle(prefs, "pref_macro_action_LEFT_TOP_SCRUBBING", "system:volume")
+        )
+        assertEquals(
+            "prism_timeline",
+            LightspeedPreferences.resolveHudStyle(prefs, "pref_macro_action_MEDIA_SCRUB", "system:media_scrubber")
+        )
+        assertEquals(
+            "canopy_droppod",
+            LightspeedPreferences.resolveHudStyle(prefs, "pref_macro_action_GRAVITY", "system:scrub_gravity")
+        )
+        assertFalse(prefs.contains("pref_action_hud_style_system_volume"))
+        assertFalse(prefs.contains("pref_action_hud_style_system_media_scrubber"))
+        assertFalse(prefs.contains("pref_action_hud_style_system_scrub_gravity"))
     }
 
     private class InMemorySharedPrefs : SharedPreferences {

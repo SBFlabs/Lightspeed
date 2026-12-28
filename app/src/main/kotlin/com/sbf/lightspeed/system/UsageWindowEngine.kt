@@ -137,7 +137,8 @@ object UsageWindowEngine {
         events: List<UsageEvt>,
         startMs: Long,
         endMs: Long,
-        excludedClasses: Set<String> = emptySet()
+        excludedClasses: Set<String> = emptySet(),
+        excludedEventPredicate: ((String, String?) -> Boolean)? = null
     ): Map<String, Long> {
         val result = HashMap<String, Long>()
         val depth = HashMap<String, Int>()
@@ -158,7 +159,11 @@ object UsageWindowEngine {
         for (ev in events.sortedBy { it.ts }) {
             if (ev.ts < startMs) continue
             if (ev.ts > endMs) break
-            if (ev.className != null && ev.className in excludedClasses) continue
+            if ((ev.className != null && ev.className in excludedClasses) ||
+                (excludedEventPredicate?.invoke(ev.pkg, ev.className) == true)
+            ) {
+                continue
+            }
             when (ev.type) {
                 EvtType.FOREGROUND -> {
                     seen.add(ev.pkg)
@@ -195,7 +200,8 @@ object UsageWindowEngine {
         weekStartDay: Int,
         source: UsageSource,
         history: DayHistory?,
-        excludedClasses: Set<String> = emptySet()
+        excludedClasses: Set<String> = emptySet(),
+        excludedEventPredicate: ((String, String?) -> Boolean)? = null
     ): Map<String, WindowResult> {
         if (windows.isEmpty()) return emptyMap()
         val ranges = windows.associate { it.key to resolve(it, nowMs, zone, weekStartDay) }
@@ -215,6 +221,7 @@ object UsageWindowEngine {
             if (unionStart < bEnd) {
                 for (b in source.queryDailyBuckets(unionStart, bEnd)) {
                     if (b.ms <= 0L) continue
+                    if (excludedEventPredicate?.invoke(b.pkg, null) == true) continue
                     val key = dateKey(b.firstTs + 2 * HOUR_MS, zone)
                     val m = built.getOrPut(key) { HashMap() }
                     m[b.pkg] = (m[b.pkg] ?: 0L) + b.ms
@@ -230,18 +237,25 @@ object UsageWindowEngine {
         fun valueFor(slice: DaySlice): SliceValue = memo.getOrPut(Triple(slice.dateKey, slice.start, slice.end)) {
             val evStart = maxOf(slice.start, horizon)
             val evUsage = if (evStart < slice.end) {
-                aggregateEvents(allEvents.filter { it.ts in evStart..slice.end }, evStart, slice.end, excludedClasses)
+                aggregateEvents(
+                    allEvents.filter { it.ts in evStart..slice.end },
+                    evStart,
+                    slice.end,
+                    excludedClasses,
+                    excludedEventPredicate
+                )
             } else emptyMap()
             var best: Map<String, Long> = evUsage
             var fromSystem = evUsage.isNotEmpty()
             var fromMemory = false
+            val hasActivityFilter = excludedClasses.isNotEmpty() || excludedEventPredicate != null
             if (slice.isFullDay || (slice.fromMidnight && slice.end >= nowMs)) {
                 val isTodayLive = slice.end >= nowMs && slice.start >= horizon
                 val bucket = if (slice.start < horizon) buckets()[slice.dateKey] else null
                 if (bucket != null && total(bucket) > total(best)) { best = bucket; fromSystem = true; fromMemory = false }
-                val mem = if (isTodayLive && fromSystem) null else history?.get(slice.dateKey)
+                val mem = if ((isTodayLive || hasActivityFilter) && fromSystem) null else history?.get(slice.dateKey)
                 if (mem != null && total(mem) > total(best)) { best = mem; fromSystem = false; fromMemory = true }
-                if (best.isNotEmpty() && fromSystem && excludedClasses.isEmpty()) history?.put(slice.dateKey, best)
+                if (best.isNotEmpty() && fromSystem && !hasActivityFilter) history?.put(slice.dateKey, best)
             }
             val filled = best.isNotEmpty() || (slice.start >= horizon) || (history?.get(slice.dateKey) != null)
             SliceValue(best, fromSystem, fromMemory, filled)

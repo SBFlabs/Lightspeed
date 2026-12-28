@@ -18,17 +18,5 @@ internal fun LightspeedCruiseOverlay.drawSettingsButton(canvas: Canvas, paint: P
 
 internal fun LightspeedCruiseOverlay.openSettingsFromButton() {
     dismissOverlay()
-    val svc = LightspeedAccessibilityService.instance
-    if (svc != null) {
-        com.sbf.lightspeed.settings.CentralCommandOverlayHost.show(svc)
-        return
-    }
-    try {
-        val intent = Intent(context, CentralCommandActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        }
-        context.startActivity(intent)
-    } catch (e: Exception) {
-        Log.e("SettingsButton", "Failed to open CentralCommandActivity", e)
-    }
+    CentralCommandActivity.launch(context)
 }

@@ -5,13 +5,20 @@ import com.sbf.lightspeed.system.lsString
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ControlCamera
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -151,6 +158,47 @@ fun CyberneticTrackpadAccordion(
                     HorizontalDivider(color = lsColors.borderSubtle.copy(alpha = 0.4f), thickness = 0.8.dp)
 
                     TrackpadRotatingTipBanner()
+
+                    // Live-Edit Macros quick launcher (Bots 1..10)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        for (botId in 1..LightspeedBotContract.MAX_BOT_MACROS) {
+                            val customName = prefs.getString("${com.sbf.lightspeed.system.LightspeedPreferences.KEY_BOT_MACRO_NAME_PREFIX}$botId", "")
+                                ?.trim()
+                                .orEmpty()
+                            val label = customName.ifBlank { lsString(R.string.act_bot_macro, botId.toString()) }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(lsColors.textPrimary.copy(alpha = 0.06f))
+                                    .border(0.6.dp, lsColors.borderSubtle, RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        val intent = android.content.Intent(
+                                            context,
+                                            com.sbf.lightspeed.system.bot.BotMacroEditorDialog::class.java
+                                        ).apply {
+                                            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            putExtra(com.sbf.lightspeed.system.bot.BotMacroEditorDialog.EXTRA_BOT_ID, botId)
+                                        }
+                                        context.startActivity(intent)
+                                    }
+                                    .padding(horizontal = 9.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = lsColors.textPrimary,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
 
                     currentSubOrder.forEach { subKey ->
                         when (subKey) {

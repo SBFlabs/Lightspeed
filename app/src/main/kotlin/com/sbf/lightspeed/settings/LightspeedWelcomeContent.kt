@@ -21,8 +21,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Launch
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material3.Button
@@ -51,8 +51,9 @@ import com.sbf.lightspeed.system.lsString
 import com.sbf.lightspeed.ui.theme.LightspeedStyle
 
 /**
- * Pure first-time onboarding content shown on fresh installs immediately before "What's New".
- * Hairline-separated typographic sections with zero nested card boxes or decorative delays.
+ * Animation-first Welcome Aboard onboarding content shown on fresh installs immediately before
+ * "What's New". Features a live device- & rotation-reactive Astrogation Core gesture hero and
+ * a crisp Daily Workspace vs. Control Plane mental model.
  */
 @Composable
 internal fun WelcomeIntroCardsContent(
@@ -60,8 +61,8 @@ internal fun WelcomeIntroCardsContent(
 ) {
     val lsColors = LightspeedStyle.colors
     val currentLangMode by LightspeedLanguageEngine.modeFlow.collectAsState()
-    val (cockpitTitle, cockpitSub) = LightspeedLanguageEngine.resolvePair(LightspeedVocabulary.Key.COCKPIT, currentLangMode)
-    val (commandTitle, commandSub) = LightspeedLanguageEngine.resolvePair(LightspeedVocabulary.Key.CENTRAL_COMMAND, currentLangMode)
+    val (cockpitTitle, _) = LightspeedLanguageEngine.resolvePair(LightspeedVocabulary.Key.COCKPIT, currentLangMode)
+    val (commandTitle, _) = LightspeedLanguageEngine.resolvePair(LightspeedVocabulary.Key.CENTRAL_COMMAND, currentLangMode)
 
     WelcomeTerminologyStyleSelector(
         context = context,
@@ -70,92 +71,119 @@ internal fun WelcomeIntroCardsContent(
 
     HorizontalDivider(color = lsColors.borderSubtle.copy(alpha = 0.55f), thickness = 0.6.dp)
 
-    WelcomeSectionBlock(title = lsString(R.string.wel_what_is_title)) {
-        Text(
-            text = lsString(R.string.wel_what_is_body),
-            fontSize = 13.sp,
-            lineHeight = 18.5.sp,
-            color = lsColors.textPrimary.copy(alpha = 0.90f)
+    // Punchy 1-line "What Lightspeed is" pitch
+    Text(
+        text = lsString(R.string.wel_what_is_short),
+        fontSize = 13.5.sp,
+        lineHeight = 18.5.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = lsColors.textPrimary.copy(alpha = 0.94f),
+        modifier = Modifier.fillMaxWidth()
+    )
+
+    // Interactive, device- & orientation-reactive Astrogation Core animation hero
+    OnboardingDeviceMotionHero(
+        cockpitLabel = cockpitTitle,
+        cruiseLabel = lsString(R.string.saf_sync_group_category_cruise),
+        searchHubLabel = lsString(R.string.search_slot_hub),
+        commandLabel = commandTitle
+    )
+
+    // Crisp 2-tier mental model: Daily Workspace vs. Control Plane
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        WelcomeMentalModelCard(
+            icon = Icons.Default.Bolt,
+            tint = lsColors.accent,
+            title = lsString(R.string.wel_tier_daily_title),
+            stations = lsString(R.string.wel_tier_daily_stations, cockpitTitle),
+            description = lsString(R.string.wel_tier_daily_desc)
         )
-        Spacer(modifier = Modifier.height(10.dp))
-        WelcomeLaunchPadRow(description = lsString(R.string.wel_launchpad_desc))
-        Spacer(modifier = Modifier.height(6.dp))
-        WelcomeStationRow(
-            stepLabel = "1",
-            name = "Category Cruise",
-            description = lsString(R.string.wel_station_cruise_desc)
-        )
-        WelcomeStationRow(
-            stepLabel = "2",
-            name = if (cockpitSub != null) "$cockpitTitle · $cockpitSub" else cockpitTitle,
-            description = lsString(R.string.wel_station_cockpit_desc)
-        )
-        WelcomeStationRow(
-            stepLabel = "3",
-            name = if (commandSub != null) "$commandTitle · $commandSub" else commandTitle,
-            description = lsString(R.string.wel_station_command_desc)
+        WelcomeMentalModelCard(
+            icon = Icons.Default.Tune,
+            tint = lsColors.accentInfo,
+            title = lsString(R.string.wel_tier_control_title),
+            stations = commandTitle,
+            description = lsString(R.string.wel_tier_control_desc)
         )
     }
 
-    HorizontalDivider(color = lsColors.borderSubtle.copy(alpha = 0.55f), thickness = 0.6.dp)
-
-    WelcomeSectionBlock(title = lsString(R.string.wel_action_title)) {
-        Text(
-            text = lsString(R.string.wel_action_body),
-            fontSize = 13.sp,
-            lineHeight = 18.5.sp,
-            color = lsColors.textPrimary.copy(alpha = 0.90f)
+    // Concise Guidebook pointer (deep docs live offline inside The Stranded in Space Guidebook)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(lsColors.textPrimary.copy(alpha = 0.04f))
+            .border(0.6.dp, lsColors.borderSubtle.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Outlined.MenuBook,
+            contentDescription = null,
+            tint = lsColors.accentInfo,
+            modifier = Modifier.size(16.dp)
         )
-        Spacer(modifier = Modifier.height(6.dp))
-        WelcomeExternalLinkRow(
-            icon = Icons.AutoMirrored.Outlined.MenuBook,
-            title = lsString(R.string.wel_watch_demos_title),
-            subtitle = lsString(R.string.wel_watch_demos_sub),
-            highlighted = true,
-            onClick = { openExternalUrl(context, com.sbf.lightspeed.system.LightspeedLocaleEngine.readmeUrl()) }
-        )
-        Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = lsString(R.string.wel_offline_guide_tip),
-            fontSize = 12.sp,
-            lineHeight = 16.5.sp,
+            text = lsString(R.string.wel_guidebook_note),
+            fontSize = 11.5.sp,
+            lineHeight = 15.5.sp,
             color = lsColors.textSecondary
         )
     }
+}
 
-    HorizontalDivider(color = lsColors.borderSubtle.copy(alpha = 0.55f), thickness = 0.6.dp)
-
-    WelcomeSectionBlock(title = lsString(R.string.wel_community_title)) {
-        Text(
-            text = lsString(R.string.wel_community_body),
-            fontSize = 13.sp,
-            lineHeight = 18.5.sp,
-            color = lsColors.textPrimary.copy(alpha = 0.88f)
+@Composable
+private fun WelcomeMentalModelCard(
+    icon: ImageVector,
+    tint: androidx.compose.ui.graphics.Color,
+    title: String,
+    stations: String,
+    description: String
+) {
+    val lsColors = LightspeedStyle.colors
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(tint.copy(alpha = 0.08f))
+            .border(0.7.dp, tint.copy(alpha = 0.30f), shape)
+            .padding(horizontal = 11.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .size(17.dp)
         )
-        Spacer(modifier = Modifier.height(4.dp))
-        WelcomeExternalLinkRow(
-            icon = Icons.Rounded.BugReport,
-            title = lsString(R.string.wel_link_issues_title),
-            subtitle = lsString(R.string.wel_link_issues_sub),
-            highlighted = false,
-            onClick = { openExternalUrl(context, "https://github.com/SBFlabs/Lightspeed/issues") }
-        )
-        HorizontalDivider(color = lsColors.borderSubtle.copy(alpha = 0.4f), thickness = 0.5.dp)
-        WelcomeExternalLinkRow(
-            icon = Icons.Rounded.Forum,
-            title = lsString(R.string.wel_link_xda_title),
-            subtitle = lsString(R.string.wel_link_xda_sub),
-            highlighted = false,
-            onClick = { openExternalUrl(context, "https://xdaforums.com/t/4804419/") }
-        )
-        HorizontalDivider(color = lsColors.borderSubtle.copy(alpha = 0.4f), thickness = 0.5.dp)
-        WelcomeExternalLinkRow(
-            icon = Icons.Default.PlayArrow,
-            title = lsString(R.string.wel_link_yt_title),
-            subtitle = lsString(R.string.wel_link_yt_sub),
-            highlighted = false,
-            onClick = { openExternalUrl(context, "https://www.youtube.com/@SBFlabs") }
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = title,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = lsColors.textPrimary
+            )
+            Text(
+                text = stations,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = tint
+            )
+            Text(
+                text = description,
+                fontSize = 11.5.sp,
+                lineHeight = 15.5.sp,
+                color = lsColors.textSecondary
+            )
+        }
     }
 }
 
@@ -366,14 +394,6 @@ internal fun CommunityLinksRow(context: Context) {
     val lsColors = LightspeedStyle.colors
     Column(modifier = Modifier.fillMaxWidth()) {
         WelcomeExternalLinkRow(
-            icon = Icons.AutoMirrored.Outlined.MenuBook,
-            title = lsString(R.string.wel_comm_readme_title),
-            subtitle = lsString(R.string.wel_comm_readme_sub),
-            highlighted = false,
-            onClick = { openExternalUrl(context, com.sbf.lightspeed.system.LightspeedLocaleEngine.readmeUrl()) }
-        )
-        HorizontalDivider(color = lsColors.borderSubtle.copy(alpha = 0.45f), thickness = 0.5.dp)
-        WelcomeExternalLinkRow(
             icon = Icons.Rounded.BugReport,
             title = lsString(R.string.wel_comm_issues_title),
             subtitle = lsString(R.string.wel_comm_issues_sub),
@@ -388,101 +408,6 @@ internal fun CommunityLinksRow(context: Context) {
             highlighted = false,
             onClick = { openExternalUrl(context, "https://xdaforums.com/t/4804419/") }
         )
-    }
-}
-
-@Composable
-private fun WelcomeSectionBlock(
-    title: String,
-    content: @Composable () -> Unit
-) {
-    val lsColors = LightspeedStyle.colors
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp)
-    ) {
-        BilingualTitleText(
-            title = title,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-            color = lsColors.textPrimary
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        content()
-    }
-}
-
-@Composable
-private fun WelcomeLaunchPadRow(
-    description: String
-) {
-    val lsColors = LightspeedStyle.colors
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(3.dp)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.TouchApp,
-                contentDescription = null,
-                tint = lsColors.accent,
-                modifier = Modifier.size(15.dp)
-            )
-            Text(
-                text = lsString(R.string.wel_launchpad_title),
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.Bold,
-                color = lsColors.accent
-            )
-        }
-        Text(
-            text = description,
-            fontSize = 12.sp,
-            lineHeight = 16.5.sp,
-            color = lsColors.textPrimary.copy(alpha = 0.88f)
-        )
-    }
-}
-
-@Composable
-private fun WelcomeStationRow(
-    stepLabel: String,
-    name: String,
-    description: String
-) {
-    val lsColors = LightspeedStyle.colors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.Top
-    ) {
-        Text(
-            text = "$stepLabel.",
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = lsColors.accent,
-            modifier = Modifier.padding(top = 1.dp)
-        )
-        Column {
-            Text(
-                text = name,
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.Bold,
-                color = lsColors.textPrimary
-            )
-            Text(
-                text = description,
-                fontSize = 12.sp,
-                lineHeight = 16.5.sp,
-                color = lsColors.textSecondary
-            )
-        }
     }
 }
 

@@ -102,7 +102,8 @@ internal fun DeflectorUnifiedScrubSubSection(
     onScrubToggle: () -> Unit,
     isGesturesExpanded: Boolean,
     onGesturesToggle: () -> Unit,
-    onMooringConfirm: (MooringConfirmData) -> Unit
+    onMooringConfirm: (MooringConfirmData) -> Unit,
+    onScrollToUnifiedRow: ((String) -> Unit)? = null
 ) {
     val lsColors = LightspeedStyle.colors
     val sepCount = (if (!uiState.isScrubLinked) 1 else 0) + uiState.gestureTiedState.values.count { !it }
@@ -113,7 +114,8 @@ internal fun DeflectorUnifiedScrubSubSection(
             Icon(Icons.Default.CallSplit, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
         },
         isExpanded = isScrubExpanded,
-        onToggle = onScrubToggle
+        onToggle = onScrubToggle,
+        animateBody = false
     ) {
         if (sepCount == 0) {
             Surface(
@@ -150,6 +152,7 @@ internal fun DeflectorUnifiedScrubSubSection(
                                 }
                                 try { LightspeedAccessibilityService.instance?.reloadPreferences() } catch (e: Exception) { logSwallowed("DeflectorUnifiedSection.kt", "onTieScrubber", e) }
                                 uiState.pendingRevealRowKey = "unified:SCRUBBING"
+                                onScrollToUnifiedRow?.invoke("SCRUBBING")
                             }
                         )
                     )
@@ -222,6 +225,7 @@ internal fun DeflectorUnifiedScrubSubSection(
                                     }
                                     try { LightspeedAccessibilityService.instance?.reloadPreferences() } catch (e: Exception) { logSwallowed("DeflectorUnifiedSection.kt", "onTieVector:$vectorKey", e) }
                                     uiState.pendingRevealRowKey = "unified:$vectorKey"
+                                    onScrollToUnifiedRow?.invoke(vectorKey)
                                 }
                             )
                         )
@@ -286,6 +290,7 @@ internal fun DeflectorUnifiedScrubSubSection(
                                     }
                                     try { LightspeedAccessibilityService.instance?.reloadPreferences() } catch (e: Exception) { logSwallowed("DeflectorUnifiedSection.kt", "onTieHoldVector:$holdKey", e) }
                                     uiState.pendingRevealRowKey = "unified:$holdKey"
+                                    onScrollToUnifiedRow?.invoke(holdKey)
                                 }
                             )
                         )
@@ -340,6 +345,7 @@ private fun mapVectorToOppositeFlank(vectorKey: String, fromLeft: Boolean): Stri
             "SWIPE_UP_RIGHT" -> "SWIPE_UP_LEFT"
             "SWIPE_DOWN_RIGHT" -> "SWIPE_DOWN_LEFT"
             "SWIPE_RIGHT_UP" -> "SWIPE_LEFT_UP"
+            "SWIPE_RIGHT_DOWN" -> "SWIPE_LEFT_DOWN"
             else -> vectorKey
         }
     } else {
@@ -349,6 +355,7 @@ private fun mapVectorToOppositeFlank(vectorKey: String, fromLeft: Boolean): Stri
             "SWIPE_UP_LEFT" -> "SWIPE_UP_RIGHT"
             "SWIPE_DOWN_LEFT" -> "SWIPE_DOWN_RIGHT"
             "SWIPE_LEFT_UP" -> "SWIPE_RIGHT_UP"
+            "SWIPE_LEFT_DOWN" -> "SWIPE_RIGHT_DOWN"
             else -> vectorKey
         }
     }
@@ -417,7 +424,6 @@ internal fun RopeRevealTarget(
     val requester = remember(rowKey) { BringIntoViewRequester() }
     LaunchedEffect(pendingKey, rowKey) {
         if (pendingKey == rowKey) {
-            withFrameNanos { }
             withFrameNanos { }
             try {
                 requester.bringIntoView()

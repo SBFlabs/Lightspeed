@@ -43,6 +43,12 @@ internal var vitalsChartCache: VitalsCachedChartData? = null
 internal var vitalsLiveMode: Boolean = true
 internal var vitalsSelectedBucketIndex: Int = -1
 internal val vitalsLivePillRect = RectF()
+internal val vitalsModeWheelTrackRect = RectF()
+internal val vitalsModeWheelCenterRect = RectF()
+private var vitalsModeWheelDragging: Boolean = false
+private var vitalsModeWheelDragAccumX: Float = 0f
+private var vitalsModeWheelLastX: Float = 0f
+private var vitalsModeWheelSlideOffset: Float = 0f
 private val vitalsPkgLabelCache = java.util.concurrent.ConcurrentHashMap<String, String>()
 
 private fun resolveVitalsAppLabel(context: android.content.Context, pkg: String): String {
@@ -108,6 +114,17 @@ private fun buildTimeAlignedBuckets(
     }
 }
 
+internal fun LightspeedCruiseOverlay.stepVitalsTelemetryModeWheel(direction: Int) {
+    if (direction == 0) return
+    vitalsLiveMode = !vitalsLiveMode
+    if (vitalsLiveMode) {
+        vitalsSelectedBucketIndex = -1
+    }
+    vitalsModeWheelSlideOffset = if (direction > 0) 1f else -1f
+    performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+    invalidate()
+}
+
 internal fun LightspeedCruiseOverlay.drawVitalsTelemetryHistorySection(
     canvas: Canvas,
     left: Float,
@@ -118,64 +135,94 @@ internal fun LightspeedCruiseOverlay.drawVitalsTelemetryHistorySection(
     accent: Int,
     dp: Float
 ): Float {
-    val modeTop = tabTop + tabH + 6f * dp
-    val modeH = 22f * dp
-    val segW = 54f * dp
-    vitalsLivePillRect.set(left + padX, modeTop, left + padX + segW, modeTop + modeH)
-    vitalsSpanModePillRect.set(vitalsLivePillRect.right + 3f * dp, modeTop, vitalsLivePillRect.right + 3f * dp + segW, modeTop + modeH)
+    val modeTop = tabTop + tabH + 5f * dp
+    val modeH = 28f * dp
+    val rowLeft = left + padX
+    val fullRight = vitalsModalRect.right - padX
+    vitalsSpanPillRects.clear()
+    vitalsModeWheelTrackRect.setEmpty()
+    vitalsLivePillRect.setEmpty()
+    vitalsSpanModePillRect.setEmpty()
 
-    fun drawSeg(rect: RectF, label: String, selected: Boolean) {
-        highlightPaint.style = Paint.Style.FILL
-        highlightPaint.color = if (selected) {
-            Color.argb(200, Color.red(accent), Color.green(accent), Color.blue(accent))
-        } else {
-            Color.argb(34, 255, 255, 255)
-        }
-        canvas.drawRoundRect(rect, 5f * dp, 5f * dp, highlightPaint)
-        textPaint.textAlign = Paint.Align.CENTER
-        textPaint.typeface = Typeface.DEFAULT_BOLD
-        textPaint.textSize = 8.8f * dp
-        textPaint.color = if (selected) Color.BLACK else Color.WHITE
-        val fm = textPaint.fontMetrics
-        canvas.drawText(label, rect.centerX(), rect.centerY() - (fm.descent + fm.ascent) * 0.5f, textPaint)
+    // Smoothly animate the compact thumb-side Span Square reveal/shrink (0f in Live -> 1f in Span)
+    val targetReveal = if (vitalsLiveMode) 0f else 1f
+    val curReveal = VitalsControlsTouchCoordinator.spanRevealFraction
+    val nextReveal = if (abs(targetReveal - curReveal) <= 0.03f) {
+        targetReveal
+    } else {
+        postInvalidateOnAnimation()
+        curReveal + (targetReveal - curReveal) * 0.34f
     }
-    drawSeg(vitalsLivePillRect, "Live", vitalsLiveMode)
-    drawSeg(vitalsSpanModePillRect, "Span", !vitalsLiveMode)
+    VitalsControlsTouchCoordinator.spanRevealFraction = nextReveal
+
+    // 1. Leading 2-line pure-Canvas Vector Vitals Triad (Temp thermometer + stacked RAM chip & Batt/Watt bolt)
+    val gap = 5.5f * dp
+    val triadRight = drawVitalsInlineTriad(
+        canvas = canvas,
+        left = rowLeft,
+        top = modeTop,
+        height = modeH,
+        dp = dp
+    )
+    val controlsLeft = triadRight + gap
+    val controlsAvailW = (fullRight - controlsLeft).coerceAtLeast(60f * dp)
+
+    // 2. Geared Wheel [LIVE | SPAN] + thumb-side 4-way Span Square [6H] (respects RTL / Left-Handed layout)
+    val fullSpanSqW = 46f * dp
+    val animSpanPlaceW = (fullSpanSqW + gap) * nextReveal
+    val isLeftThumb = isVitalsLeftHandedRtl()
+
+    val wheelLeft: Float
+    val wheelRight: Float
+    val sqLeft: Float
+    val sqRight: Float
+    if (isLeftThumb) {
+        sqLeft = controlsLeft
+        sqRight = controlsLeft + (fullSpanSqW * nextReveal)
+        wheelLeft = (controlsLeft + animSpanPlaceW).coerceAtMost(fullRight - 48f * dp)
+        wheelRight = fullRight
+    } else {
+        wheelLeft = controlsLeft
+        wheelRight = (fullRight - animSpanPlaceW).coerceAtLeast(controlsLeft + 48f * dp)
+        sqLeft = fullRight - (fullSpanSqW * nextReveal)
+        sqRight = fullRight
+    }
+
+    drawVitalsGearedWheel(
+        canvas = canvas,
+        state = VitalsControlsTouchCoordinator.drainModeWheel,
+        left = wheelLeft,
+        top = modeTop,
+        right = wheelRight,
+        height = modeH,
+        options = listOf("live" to "LIVE", "span" to "SPAN"),
+        selectedKey = if (vitalsLiveMode) "live" else "span",
+        accent = accent,
+        dp = dp
+    )
+
+    if (!vitalsLiveMode && nextReveal > 0.35f) {
+        drawVitalsCycleSquare(
+            canvas = canvas,
+            state = VitalsControlsTouchCoordinator.drainSpanSquare,
+            left = sqLeft,
+            top = modeTop,
+            right = sqRight,
+            height = modeH,
+            activeLabel = vitalsModalSpanKey,
+            accent = accent,
+            dp = dp
+        )
+    } else {
+        VitalsControlsTouchCoordinator.drainSpanSquare.clear()
+    }
+
+    if (vitalsLiveMode) {
+        vitalsChartRect.setEmpty()
+        return modeTop + modeH
+    }
 
     val snap = LightspeedCruiseHudPods.latestBatterySnapshot
-    if (vitalsLiveMode) {
-        vitalsSpanPillRects.clear()
-        vitalsChartRect.setEmpty()
-        val liveStripTop = modeTop + modeH + 6f * dp
-        val liveStripH = 36f * dp
-        vitalsBarTempRect.set(left + padX, liveStripTop, vitalsModalRect.right - padX, liveStripTop + liveStripH)
-        highlightPaint.style = Paint.Style.FILL
-        highlightPaint.color = Color.argb(24, 255, 255, 255)
-        canvas.drawRoundRect(vitalsBarTempRect, 7f * dp, 7f * dp, highlightPaint)
-
-        val ramPct = if (snap.totalRamGb > 0.1) ((snap.usedRamGb / snap.totalRamGb) * 100).toInt().coerceIn(0, 100) else 0
-        val tempStr = LightspeedCruiseHudPods.formatTemp(context, snap.tempC)
-        val wattStr = snap.wattageStr
-        val liveLine = "Temp $tempStr  ·  RAM $ramPct% (${String.format(java.util.Locale.US, "%.1f", snap.usedRamGb)}G)  ·  ${snap.levelPct}% ($wattStr)"
-        textPaint.textAlign = Paint.Align.LEFT
-        textPaint.typeface = Typeface.DEFAULT_BOLD
-        textPaint.textSize = 9.4f * dp
-        textPaint.color = Color.WHITE
-        val fm = textPaint.fontMetrics
-        canvas.drawText(
-            clipTextToWidth(liveLine, vitalsBarTempRect.width() - 16f * dp),
-            vitalsBarTempRect.left + 8f * dp,
-            vitalsBarTempRect.centerY() - (fm.descent + fm.ascent) * 0.5f,
-            textPaint
-        )
-        return vitalsBarTempRect.bottom
-    }
-
-    // Span selector pills right beside Live|Span toggle
-    val spanAreaLeft = vitalsSpanModePillRect.right + 8f * dp
-    val spanAreaRight = vitalsModalRect.right - padX
-    val spanGap = 3f * dp
-    val spanW = ((spanAreaRight - spanAreaLeft) - spanGap * (VITALS_SPAN_OPTIONS.size - 1)) / VITALS_SPAN_OPTIONS.size
     val windowMs = VITALS_SPAN_OPTIONS.firstOrNull { it.first == vitalsModalSpanKey }?.second ?: (6L * 3_600_000L)
 
     val chartTop = modeTop + modeH + 6f * dp
@@ -221,15 +268,6 @@ internal fun LightspeedCruiseOverlay.drawVitalsTelemetryHistorySection(
             buckets = buckets,
             maxRamMb = maxRam
         ).also { vitalsChartCache = it }
-    }
-
-    for ((idx, opt) in VITALS_SPAN_OPTIONS.withIndex()) {
-        val (key, _) = opt
-        val isSel = (vitalsModalSpanKey == key)
-        val pLeft = spanAreaLeft + idx * (spanW + spanGap)
-        val pRect = vitalsSpanPillRects.getOrPut(key) { RectF() }
-        pRect.set(pLeft, modeTop, pLeft + spanW, modeTop + modeH)
-        drawSeg(pRect, key, isSel)
     }
 
     highlightPaint.style = Paint.Style.FILL
@@ -326,11 +364,28 @@ internal fun LightspeedCruiseOverlay.handleVitalsTaskManagerModalTouch(event: Mo
             vitalsVelocityTracker?.recycle()
             vitalsVelocityTracker = VelocityTracker.obtain().apply { addMovement(event) }
             vitalsModalDraggingList = false
+            vitalsModeWheelDragging = false
+            vitalsModeWheelDragAccumX = 0f
+            VitalsControlsTouchCoordinator.resetActiveDrag()
             touchDownX = x; touchDownY = y; lastTouchY = y
             if (vitalsCloseRect.contains(x, y) || !vitalsModalRect.contains(x, y)) {
                 triggerHardwareHaptic(18, 80)
                 closeVitalsTaskManagerModal()
                 return true
+            }
+            if (!vitalsInfoOpen) {
+                VitalsControlsTouchCoordinator.findSquareAt(x, y)?.let { sq ->
+                    VitalsControlsTouchCoordinator.activeSquare = sq
+                    VitalsControlsTouchCoordinator.squareDownX = x
+                    VitalsControlsTouchCoordinator.squareDownY = y
+                    VitalsControlsTouchCoordinator.squareLastX = x
+                    return true
+                }
+                VitalsControlsTouchCoordinator.findWheelAt(x, y)?.let { wheel ->
+                    VitalsControlsTouchCoordinator.activeWheel = wheel
+                    VitalsControlsTouchCoordinator.wheelLastX = x
+                    return true
+                }
             }
             val railSlop = 5f * resources.displayMetrics.density
             if (!vitalsInfoOpen && !vitalsFastRailRect.isEmpty &&
@@ -348,6 +403,45 @@ internal fun LightspeedCruiseOverlay.handleVitalsTaskManagerModalTouch(event: Mo
         }
         MotionEvent.ACTION_MOVE -> {
             vitalsVelocityTracker?.addMovement(event)
+            VitalsControlsTouchCoordinator.activeSquare?.let { sq ->
+                val dp = resources.displayMetrics.density
+                val totalDy = y - VitalsControlsTouchCoordinator.squareDownY
+                val totalDx = x - VitalsControlsTouchCoordinator.squareDownX
+                if (!VitalsControlsTouchCoordinator.squareVerticalFired &&
+                    !VitalsControlsTouchCoordinator.squareHorizontalStepped &&
+                    abs(totalDy) >= 16f * dp && abs(totalDy) > abs(totalDx) * 1.15f
+                ) {
+                    VitalsControlsTouchCoordinator.squareVerticalFired = true
+                    // Swipe Up (totalDy < 0) -> jump to highest span; Swipe Down (totalDy > 0) -> jump to first/lowest span
+                    stepVitalsSquareById(sq, jumpToEnd = (totalDy < 0f))
+                    return true
+                }
+                if (!VitalsControlsTouchCoordinator.squareVerticalFired) {
+                    val dx = x - VitalsControlsTouchCoordinator.squareLastX
+                    VitalsControlsTouchCoordinator.squareLastX = x
+                    VitalsControlsTouchCoordinator.squareAccumX += dx
+                    val detentPx = 22f * dp
+                    while (abs(VitalsControlsTouchCoordinator.squareAccumX) >= detentPx) {
+                        val dir = if (VitalsControlsTouchCoordinator.squareAccumX > 0f) 1 else -1
+                        VitalsControlsTouchCoordinator.squareAccumX -= dir * detentPx
+                        VitalsControlsTouchCoordinator.squareHorizontalStepped = true
+                        stepVitalsSquareById(sq, stepDir = dir)
+                    }
+                }
+                return true
+            }
+            VitalsControlsTouchCoordinator.activeWheel?.let { wheel ->
+                val dx = x - VitalsControlsTouchCoordinator.wheelLastX
+                VitalsControlsTouchCoordinator.wheelLastX = x
+                VitalsControlsTouchCoordinator.wheelAccumX -= dx
+                val detentPx = 26f * resources.displayMetrics.density
+                while (abs(VitalsControlsTouchCoordinator.wheelAccumX) >= detentPx) {
+                    val dir = if (VitalsControlsTouchCoordinator.wheelAccumX > 0f) 1 else -1
+                    VitalsControlsTouchCoordinator.wheelAccumX -= dir * detentPx
+                    stepVitalsWheelById(wheel, dir)
+                }
+                return true
+            }
             if (vitalsModalDraggingRail) {
                 scrollFromRailY(y)
                 return true
@@ -370,6 +464,39 @@ internal fun LightspeedCruiseOverlay.handleVitalsTaskManagerModalTouch(event: Mo
         }
         MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
             vitalsVelocityTracker?.addMovement(event)
+            VitalsControlsTouchCoordinator.activeSquare?.let { sq ->
+                val wasTap = event.actionMasked == MotionEvent.ACTION_UP &&
+                    !VitalsControlsTouchCoordinator.squareVerticalFired &&
+                    !VitalsControlsTouchCoordinator.squareHorizontalStepped &&
+                    hypot((x - touchDownX).toDouble(), (y - touchDownY).toDouble()) <
+                    ViewConfiguration.get(context).scaledTouchSlop * 1.2
+                VitalsControlsTouchCoordinator.resetActiveDrag()
+                vitalsVelocityTracker?.recycle()
+                vitalsVelocityTracker = null
+                if (wasTap) {
+                    stepVitalsSquareById(sq, stepDir = 1)
+                }
+                return true
+            }
+            VitalsControlsTouchCoordinator.activeWheel?.let { wheel ->
+                val wasTap = event.actionMasked == MotionEvent.ACTION_UP &&
+                    hypot((x - touchDownX).toDouble(), (y - touchDownY).toDouble()) <
+                    ViewConfiguration.get(context).scaledTouchSlop * 1.2
+                VitalsControlsTouchCoordinator.resetActiveDrag()
+                vitalsVelocityTracker?.recycle()
+                vitalsVelocityTracker = null
+                if (wasTap) {
+                    when {
+                        !wheel.leftPeekRect.isEmpty && wheel.leftPeekRect.contains(x, y) ->
+                            stepVitalsWheelById(wheel, -1)
+                        !wheel.rightPeekRect.isEmpty && wheel.rightPeekRect.contains(x, y) ->
+                            stepVitalsWheelById(wheel, 1)
+                        !wheel.centerRect.isEmpty && wheel.centerRect.contains(x, y) ->
+                            stepVitalsWheelById(wheel, 1)
+                    }
+                }
+                return true
+            }
             if (vitalsModalDraggingRail) {
                 vitalsModalDraggingRail = false
                 vitalsModalDraggingList = false
@@ -458,7 +585,7 @@ internal fun LightspeedCruiseOverlay.handleVitalsTaskManagerModalTouch(event: Mo
                     switchVitalsTaskTab(vitalsActiveTabKey, forceRefresh = true)
                     return true
                 }
-                if (vitalsTempUnitToggleRect.contains(x, y)) {
+                if (vitalsTempUnitToggleRect.contains(x, y) || vitalsInlineTriadRect.contains(x, y)) {
                     triggerHardwareHaptic(16, 80)
                     LightspeedCruiseHudPods.toggleTempUnit(context)
                     invalidate()

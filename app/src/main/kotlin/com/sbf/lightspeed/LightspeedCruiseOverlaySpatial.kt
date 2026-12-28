@@ -61,6 +61,18 @@ internal fun LightspeedCruiseOverlay.evaluateSpatialMetrics(rawX: Float, rawY: F
             invalidate()
             return
         }
+        if (com.sbf.lightspeed.settings.CentralCommandQuickHopSession.isScrubbing) {
+            if (flankDistance <= (14f * density)) {
+                com.sbf.lightspeed.settings.CentralCommandQuickHopSession.reset()
+                invalidate()
+                return
+            }
+            if (com.sbf.lightspeed.settings.CentralCommandQuickHopSession.updateIndex(flankDistance, 38f * density)) {
+                triggerCruiseCategoryHaptic()
+            }
+            invalidate()
+            return
+        }
         val horizontalPull = flankDistance - (if (isOpenedFromLeftFlank) touchDownRawX else (wF - touchDownRawX)).coerceAtLeast(0f)
         
         // Inward direction lock right before crossing into GRID
@@ -77,6 +89,12 @@ internal fun LightspeedCruiseOverlay.evaluateSpatialMetrics(rawX: Float, rawY: F
                     invalidate()
                     return
                 }
+                if (overscrollTopSlot == com.sbf.lightspeed.search.OverscrollSlot.CentralCommand) {
+                    com.sbf.lightspeed.settings.CentralCommandQuickHopSession.start(context, flankDistance)
+                    triggerCruiseLayerJumpHaptic()
+                    invalidate()
+                    return
+                }
                 // Inward swipe on the armed top slot opens its Dashboard Mode instead of entering the grid.
                 topSlotArmed = false
                 launchOverscrollSlot(overscrollTopSlot, com.sbf.lightspeed.search.SearchHubMode.DASHBOARD)
@@ -89,6 +107,12 @@ internal fun LightspeedCruiseOverlay.evaluateSpatialMetrics(rawX: Float, rawY: F
                 isSearchHubTabScrubbing = true
                 searchHubScrubStartFlankDist = flankDistance
                 activeSearchHubTabIndex = 0
+                triggerCruiseLayerJumpHaptic()
+                invalidate()
+                return
+            }
+            if (isBottomVirtual && overscrollBottomSlot == com.sbf.lightspeed.search.OverscrollSlot.CentralCommand) {
+                com.sbf.lightspeed.settings.CentralCommandQuickHopSession.start(context, flankDistance)
                 triggerCruiseLayerJumpHaptic()
                 invalidate()
                 return

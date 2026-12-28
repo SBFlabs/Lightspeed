@@ -194,16 +194,18 @@ internal fun LightspeedCruiseOverlay.drawVitalsNetworkTabContent(
     st.appRowInfoRects.clear()
     vitalsStorageJumpMarkers.clear()
 
-    // Row 1: Summary total + [ALL | WI-FI | CELL] (or [ALL | WI-FI] on Wi-Fi-only devices) + Refresh [↻]
+    // Single Consolidated Header Row:
+    // [24 APPS · 1.4G] (cyan left) + [Geared Wheel: ALL | WI-FI | DATA] (center) + [4-Way Span Square] + [↓] + [↻]
     val row1Top = startTop + 4f * dp
-    val row1H = 26f * dp
-    val refreshW = 28f * dp
-    val trPillW = 42f * dp
-    val trGap = 3.5f * dp
-    val trCount = transportOptions.size
-    val trGroupW = trCount * trPillW + (trCount - 1) * trGap
+    val row1H = 27f * dp
+    val gap = 4.0f * dp
+    val refreshW = 26f * dp
+    val revW = 25f * dp
+    val spanSqW = 48f * dp
+
     val refreshLeft = right - padX - refreshW
-    val trGroupLeft = refreshLeft - 5f * dp - trGroupW
+    val revLeft = refreshLeft - gap - revW
+    val spanSqLeft = revLeft - gap - spanSqW
 
     st.refreshPillRect.set(refreshLeft, row1Top, refreshLeft + refreshW, row1Top + row1H)
     highlightPaint.style = Paint.Style.FILL
@@ -217,99 +219,77 @@ internal fun LightspeedCruiseOverlay.drawVitalsNetworkTabContent(
         canvas = canvas,
         cx = st.refreshPillRect.centerX(),
         cy = st.refreshPillRect.centerY(),
-        r = 5.2f * dp,
+        r = 5.0f * dp,
         color = accent,
-        strokeW = 1.55f * dp
+        strokeW = 1.5f * dp
     )
 
-    var fm = textPaint.fontMetrics
-    for ((idx, opt) in transportOptions.withIndex()) {
-        val (tKey, tLabel) = opt
-        val isSel = (st.transportFilter == tKey)
-        val pLeft = trGroupLeft + idx * (trPillW + trGap)
-        val pRect = RectF(pLeft, row1Top, pLeft + trPillW, row1Top + row1H)
-        st.transportPillRects[tKey] = pRect
-
-        highlightPaint.style = Paint.Style.FILL
-        highlightPaint.color = if (isSel) Color.argb(215, ar, ag, ab) else Color.argb(36, 255, 255, 255)
-        canvas.drawRoundRect(pRect, 6f * dp, 6f * dp, highlightPaint)
-        highlightPaint.style = Paint.Style.STROKE
-        highlightPaint.strokeWidth = 0.85f * dp
-        highlightPaint.color = if (isSel) accent else Color.argb(65, 255, 255, 255)
-        canvas.drawRoundRect(pRect, 6f * dp, 6f * dp, highlightPaint)
-
-        textPaint.textAlign = Paint.Align.CENTER
-        textPaint.typeface = Typeface.DEFAULT_BOLD
-        textPaint.textSize = 9.0f * dp
-        textPaint.color = if (isSel) Color.BLACK else Color.WHITE
-        fm = textPaint.fontMetrics
-        canvas.drawText(tLabel, pRect.centerX(), pRect.centerY() - ((fm.descent + fm.ascent) / 2f), textPaint)
-    }
-
-    val displayedTotal = st.filteredEntries.sumOf { it.totalForTransport(st.transportFilter) }
-    val devTotal = maxOf(st.deviceTotalForFilter(), displayedTotal)
-    val summaryText = "${st.filteredEntries.size} APPS · ${LightspeedCruiseHudPods.formatTrafficSize(devTotal)}"
-    val maxSummaryW = (trGroupLeft - (left + padX) - 6f * dp).coerceAtLeast(48f * dp)
-    textPaint.textAlign = Paint.Align.LEFT
-    textPaint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-    textPaint.textSize = 10.6f * dp
-    textPaint.color = Color.rgb(34, 211, 238)
-    fm = textPaint.fontMetrics
-    canvas.drawText(clipTextToWidth(summaryText, maxSummaryW), left + padX, row1Top + row1H * 0.5f - ((fm.descent + fm.ascent) / 2f), textPaint)
-
-    // Row 2: Time Span Pills [1H | 3H | TODAY | 3D | 7D | 30D] + Reverse arrow [↓ / ↑]
-    val row2Top = row1Top + row1H + 6f * dp
-    val row2H = 25f * dp
-    val revW = 30f * dp
-    val spanGap = 3.5f * dp
-    val spanAvailW = (modalW - padX * 2f - revW - spanGap).coerceAtLeast(120f * dp)
-    val spanCount = LightspeedNetworkUsageAnalyzer.SPAN_OPTIONS.size
-    val spanPillW = (spanAvailW - spanGap * (spanCount - 1)) / spanCount
-    val spanTextSize = (spanPillW / 5.4f).coerceIn(7.6f * dp, 9.0f * dp)
-
-    for ((idx, opt) in LightspeedNetworkUsageAnalyzer.SPAN_OPTIONS.withIndex()) {
-        val (sKey, sLabel) = opt
-        val isSel = (st.spanKey == sKey)
-        val sLeft = left + padX + idx * (spanPillW + spanGap)
-        val sRect = RectF(sLeft, row2Top, sLeft + spanPillW, row2Top + row2H)
-        st.spanPillRects[sKey] = sRect
-
-        highlightPaint.style = Paint.Style.FILL
-        highlightPaint.color = if (isSel) Color.argb(215, ar, ag, ab) else Color.argb(36, 255, 255, 255)
-        canvas.drawRoundRect(sRect, 5f * dp, 5f * dp, highlightPaint)
-        highlightPaint.style = Paint.Style.STROKE
-        highlightPaint.strokeWidth = 0.8f * dp
-        highlightPaint.color = if (isSel) accent else Color.argb(65, 255, 255, 255)
-        canvas.drawRoundRect(sRect, 5f * dp, 5f * dp, highlightPaint)
-
-        textPaint.textAlign = Paint.Align.CENTER
-        textPaint.typeface = Typeface.DEFAULT_BOLD
-        textPaint.textSize = spanTextSize
-        textPaint.color = if (isSel) Color.BLACK else Color.WHITE
-        fm = textPaint.fontMetrics
-        canvas.drawText(sLabel, sRect.centerX(), sRect.centerY() - ((fm.descent + fm.ascent) / 2f), textPaint)
-    }
-
-    val revLeft = right - padX - revW
-    st.reversePillRect.set(revLeft, row2Top, revLeft + revW, row2Top + row2H)
+    st.reversePillRect.set(revLeft, row1Top, revLeft + revW, row1Top + row1H)
     highlightPaint.style = Paint.Style.FILL
-    highlightPaint.color = Color.argb(58, ar, ag, ab)
-    canvas.drawRoundRect(st.reversePillRect, 5f * dp, 5f * dp, highlightPaint)
+    highlightPaint.color = Color.argb(54, ar, ag, ab)
+    canvas.drawRoundRect(st.reversePillRect, 6f * dp, 6f * dp, highlightPaint)
     highlightPaint.style = Paint.Style.STROKE
-    highlightPaint.strokeWidth = 0.9f * dp
+    highlightPaint.strokeWidth = 0.85f * dp
     highlightPaint.color = accent
-    canvas.drawRoundRect(st.reversePillRect, 5f * dp, 5f * dp, highlightPaint)
+    canvas.drawRoundRect(st.reversePillRect, 6f * dp, 6f * dp, highlightPaint)
     LightspeedHudVectorIcons.drawVectorArrow(
         canvas = canvas,
         cx = st.reversePillRect.centerX(),
         cy = st.reversePillRect.centerY(),
-        r = 5.0f * dp,
+        r = 4.8f * dp,
         direction = if (st.reversed) 1 else 0,
         color = Color.WHITE,
-        strokeW = 1.6f * dp
+        strokeW = 1.55f * dp
     )
 
-    var curListTop = row2Top + row2H + 7f * dp
+    val activeSpanLabel = LightspeedNetworkUsageAnalyzer.SPAN_OPTIONS
+        .firstOrNull { it.first == st.spanKey }?.second ?: st.spanKey
+    drawVitalsCycleSquare(
+        canvas = canvas,
+        state = VitalsControlsTouchCoordinator.networkSpanSquare,
+        left = spanSqLeft,
+        top = row1Top,
+        right = spanSqLeft + spanSqW,
+        height = row1H,
+        activeLabel = activeSpanLabel,
+        accent = accent,
+        dp = dp
+    )
+
+    val displayedTotal = st.filteredEntries.sumOf { it.totalForTransport(st.transportFilter) }
+    val devTotal = maxOf(st.deviceTotalForFilter(), displayedTotal)
+    val summaryText = "${st.filteredEntries.size}·${LightspeedCruiseHudPods.formatTrafficSize(devTotal).replace(" ", "")}"
+    textPaint.textAlign = Paint.Align.LEFT
+    textPaint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+    textPaint.textSize = 9.2f * dp
+    textPaint.color = Color.rgb(34, 211, 238)
+    var fm = textPaint.fontMetrics
+    val maxSummaryW = 76f * dp
+    val clippedSum = clipTextToWidth(summaryText, maxSummaryW)
+    val drawnSumW = textPaint.measureText(clippedSum)
+    canvas.drawText(
+        clippedSum,
+        left + padX,
+        row1Top + row1H * 0.5f - ((fm.descent + fm.ascent) / 2f),
+        textPaint
+    )
+
+    val wheelLeft = (left + padX + drawnSumW + gap).coerceAtMost(spanSqLeft - gap - 54f * dp)
+    val wheelRight = (spanSqLeft - gap).coerceAtLeast(wheelLeft + 50f * dp)
+    drawVitalsGearedWheel(
+        canvas = canvas,
+        state = VitalsControlsTouchCoordinator.networkTransportWheel,
+        left = wheelLeft,
+        top = row1Top,
+        right = wheelRight,
+        height = row1H,
+        options = transportOptions,
+        selectedKey = st.transportFilter,
+        accent = accent,
+        dp = dp
+    )
+
+    var curListTop = row1Top + row1H + 7f * dp
 
     if (!st.hasUsageAccess) {
         val bannerH = 26f * dp
@@ -508,19 +488,6 @@ internal fun LightspeedCruiseOverlay.drawVitalsNetworkTabContent(
             dragY = vitalsStorageDragY,
             primaryText = LightspeedCruiseHudPods.formatTrafficSize(app.totalForTransport(st.transportFilter)),
             secondaryLabel = app.label,
-            accent = accent,
-            dp = dp
-        )
-    }
-
-    if (vitalsInfoOpen) {
-        drawVitalsInfoCard(
-            canvas = canvas,
-            left = left + padX,
-            top = row2Top,
-            right = right - padX,
-            bottom = listBottom,
-            tabKey = "network",
             accent = accent,
             dp = dp
         )

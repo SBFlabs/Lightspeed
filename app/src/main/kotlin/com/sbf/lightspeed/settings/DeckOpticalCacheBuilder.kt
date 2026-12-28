@@ -55,11 +55,13 @@ internal class UnifiedDeckOpticalCache(
     val outerHaloPaint: android.graphics.Paint?,
     val secondaryHaloPaint: android.graphics.Paint?,
     val substratePaint: Paint,
-    val tintInfusionPaint: Paint,
+    val tintInfusionPaint: Paint?,
     val lavaRefractionPaint: Paint?,
     val secondaryPocketPaint: Paint?,
     val topGlarePaint: Paint?,
     val bottomCatchPaint: Paint?,
+    val innerRect: Rect,
+    val innerTopCr: CornerRadius,
     val innerCushionPath: Path,
     val innerCushionPaint: Paint?,
     val specularPath: Path?,
@@ -81,7 +83,8 @@ internal fun buildUnifiedDeckOpticalCache(
     isApi28Plus: Boolean,
     density: Density,
     bottomCr: CornerRadius = cr,
-    useLightweightHudBlur: Boolean = false
+    useLightweightHudBlur: Boolean = false,
+    isStackedModal: Boolean = false
 ): UnifiedDeckOpticalCache = with(density) {
     val w = safeSize.width
     val h = safeSize.height
@@ -90,7 +93,7 @@ internal fun buildUnifiedDeckOpticalCache(
     val suppressOrnaments = isCard || isMiniTile || useLightweightHudBlur || isMaterial3
     val allowGlassHighlights = !suppressOrnaments && (isBlurAvailable || isFlyout)
 
-    val baseAlpha = if (isMaterial3 && !useLightweightHudBlur) {
+    val rawBaseAlpha = if (isMaterial3 && !useLightweightHudBlur) {
         snapshot.panelAlpha.coerceIn(0.0f, 1.0f)
     } else if (useLightweightHudBlur) {
         if (isCard) {
@@ -105,17 +108,36 @@ internal fun buildUnifiedDeckOpticalCache(
     } else if (isBlurAvailable) {
         BackdropBlurModeManager.resolveNativeBlurPanelAlpha(styleId, snapshot.panelAlpha)
     } else if (isFlyout) {
-        (snapshot.panelAlpha * 1.06f).coerceIn(0.15f, 0.98f)
+        // No active native or screenshot blur backdrop: enforce legible opaque-glass floor
+        // so dialogs over bright content (e.g. Refueling Bay widgets) never turn see-through.
+        maxOf(snapshot.panelAlpha * 1.06f, 0.94f).coerceIn(0.94f, 0.98f)
     } else {
         // When backdrop blur is off (0px) or not yet captured, still respect user's Surface Opacity slider
         snapshot.panelAlpha.coerceIn(0.0f, 0.98f)
+    }
+    // Stacked floating windows and in-window flyouts on translucent low-dim themes (Liquid Jelly &
+    // Glass Lava) need a deeper legibility floor when no blur is active (0.88f), and a gentler
+    // optical floor (0.58f) on flyouts over live RenderEffect/Screenshot blur so text stays crisp
+    // while the blurred UI visibly shines through.
+    val needsLegibleFlyoutFloor = styleId == DeckStylePresets.JELLY.styleId ||
+        styleId == DeckStylePresets.PRISM.styleId
+    val baseAlpha = if (!isCard && !isMiniTile && !useLightweightHudBlur && (isStackedModal || isFlyout) && needsLegibleFlyoutFloor) {
+        if (!isBlurAvailable) {
+            maxOf(rawBaseAlpha, 0.88f).coerceIn(0.88f, 0.96f)
+        } else if (isFlyout) {
+            maxOf(rawBaseAlpha, 0.58f).coerceIn(0.58f, 0.86f)
+        } else {
+            rawBaseAlpha
+        }
+    } else {
+        rawBaseAlpha
     }
 
     val topAlpha = if (isMaterial3 && !useLightweightHudBlur) {
         baseAlpha
     } else if (!isBlurAvailable && !isFlyout && !isCard) {
         (baseAlpha * 0.96f).coerceIn(0.0f, 0.98f)
-    } else if (snapshot.isProgressive && !useLightweightHudBlur) {
+    } else if (snapshot.isProgressive && !useLightweightHudBlur && isBlurAvailable) {
         (baseAlpha * 0.42f).coerceIn(0.0f, 0.92f)
     } else if (useLightweightHudBlur) {
         baseAlpha
@@ -124,7 +146,7 @@ internal fun buildUnifiedDeckOpticalCache(
     }
     val botAlpha = if (isMaterial3 && !useLightweightHudBlur) {
         baseAlpha
-    } else if (snapshot.isProgressive && !useLightweightHudBlur) {
+    } else if (snapshot.isProgressive && !useLightweightHudBlur && isBlurAvailable) {
         (baseAlpha * 1.20f).coerceIn(0.0f, 0.98f)
     } else {
         baseAlpha
@@ -148,14 +170,19 @@ internal fun buildUnifiedDeckOpticalCache(
         "frosted" -> 0.24f
         else -> 0.18f
     }
-    val tintBrush = Brush.linearGradient(
-        colors = listOf(
-            colors.tintColor.copy(alpha = tintIntensity),
-            colors.tintColor.copy(alpha = tintIntensity * 0.30f)
-        ),
-        start = Offset.Zero,
-        end = Offset(w, h)
-    )
+    val tintPaint = if (tintIntensity > 0.001f) {
+        ditheredBrushPaint(
+            Brush.linearGradient(
+                colors = listOf(
+                    colors.tintColor.copy(alpha = tintIntensity),
+                    colors.tintColor.copy(alpha = tintIntensity * 0.30f)
+                ),
+                start = Offset.Zero,
+                end = Offset(w, h)
+            ),
+            safeSize
+        )
+    } else null
 
     val lavaPaint = if (suppressOrnaments) null else when (styleId) {
         "jelly" -> ditheredBrushPaint(
@@ -397,11 +424,13 @@ internal fun buildUnifiedDeckOpticalCache(
         outerHaloPaint = outerHaloPaint,
         secondaryHaloPaint = secondaryHaloPaint,
         substratePaint = ditheredBrushPaint(substrateBrush, safeSize),
-        tintInfusionPaint = ditheredBrushPaint(tintBrush, safeSize),
+        tintInfusionPaint = tintPaint,
         lavaRefractionPaint = lavaPaint,
         secondaryPocketPaint = secondaryPocketPaint,
         topGlarePaint = topGlarePaint,
         bottomCatchPaint = bottomCatchPaint,
+        innerRect = innerRect,
+        innerTopCr = innerTopCr,
         innerCushionPath = innerCushionPath,
         innerCushionPaint = innerCushionPaint,
         specularPath = specularPath,

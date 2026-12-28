@@ -337,6 +337,10 @@ internal fun LightspeedCruiseOverlay.handleCockpitHangarTouch(event: MotionEvent
             }
         }
         MotionEvent.ACTION_MOVE -> {
+            if (hangarIconSliderActive) {
+                updateHangarIconSliderFromX(x)
+                return true
+            }
             val distMoved = kotlin.math.hypot(x - hangarBayTouchDownX, y - hangarBayTouchDownY)
             if (isTouchingHangarTip) {
                 if (distMoved > 14f * d) {
@@ -398,6 +402,10 @@ internal fun LightspeedCruiseOverlay.handleCockpitHangarTouch(event: MotionEvent
             }
         }
         MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+            if (hangarIconSliderActive) {
+                hangarIconSliderActive = false
+                return true
+            }
             longPressHangarBayRunnable?.let { removeCallbacks(it) }
             longPressCogRunnable?.let { removeCallbacks(it) }
             longPressHangarBayRunnable = null

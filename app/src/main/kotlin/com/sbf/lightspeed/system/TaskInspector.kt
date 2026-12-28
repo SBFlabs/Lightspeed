@@ -80,16 +80,238 @@ object TaskInspector {
     data class ForegroundTaskInfo(
         val taskId: Int? = null,
         val packageName: String? = null,
-        val componentName: String? = null
+        val componentName: String? = null,
+        val windowingMode: Int = TopTaskSelectionPolicy.WINDOWING_MODE_UNDEFINED,
+        val isFloating: Boolean = false
     )
+
+    internal fun inspectAccessibilityTopWindow(context: Context): TopTaskSelectionPolicy.A11yWindowSelection {
+        val service = com.sbf.lightspeed.LightspeedAccessibilityService.instance
+            ?: return TopTaskSelectionPolicy.A11yWindowSelection()
+        val windows = try { service.windows } catch (_: Exception) { null }
+            ?: return TopTaskSelectionPolicy.A11yWindowSelection()
+        if (windows.isEmpty()) return TopTaskSelectionPolicy.A11yWindowSelection()
+
+        val (screenW, screenH) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                val wm = context.getSystemService(android.view.WindowManager::class.java)
+                val b = wm?.currentWindowMetrics?.bounds
+                if (b != null && b.width() > 0 && b.height() > 0) b.width() to b.height()
+                else context.resources.displayMetrics.let { it.widthPixels.coerceAtLeast(1) to it.heightPixels.coerceAtLeast(1) }
+            } catch (_: Exception) {
+                context.resources.displayMetrics.let { it.widthPixels.coerceAtLeast(1) to it.heightPixels.coerceAtLeast(1) }
+            }
+        } else {
+            context.resources.displayMetrics.let { it.widthPixels.coerceAtLeast(1) to it.heightPixels.coerceAtLeast(1) }
+        }
+
+        val myPkg = context.packageName
+        val rect = android.graphics.Rect()
+        val snapshots = ArrayList<TopTaskSelectionPolicy.A11yWindowSnapshot>(windows.size)
+        for (win in windows) {
+            if (win.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION) continue
+            val root = try { win.root } catch (_: Exception) { null } ?: continue
+            val pkg = try { root.packageName?.toString() } catch (_: Exception) { null } ?: continue
+            try { win.getBoundsInScreen(rect) } catch (_: Exception) { rect.setEmpty() }
+            val isOwnOrSys = pkg == myPkg ||
+                pkg.startsWith("com.sbf.lightspeed") ||
+                pkg == "com.android.systemui" ||
+                pkg.contains("systemui") ||
+                LightspeedForegroundTracker.isInputMethodPackage(context, pkg) ||
+                isSystem(pkg)
+            val isLauncher = !isOwnOrSys && LightspeedOrientationEngine.isLauncherPackage(context, pkg)
+            val isPip = try { win.isInPictureInPictureMode } catch (_: Exception) { false }
+            val isFocused = try { win.isFocused } catch (_: Exception) { false }
+            val isActive = try { win.isActive } catch (_: Exception) { false }
+            val layer = try { win.layer } catch (_: Exception) { 0 }
+            snapshots.add(
+                TopTaskSelectionPolicy.A11yWindowSnapshot(
+                    packageName = pkg,
+                    layer = layer,
+                    left = rect.left,
+                    top = rect.top,
+                    right = rect.right,
+                    bottom = rect.bottom,
+                    isFocused = isFocused,
+                    isActive = isActive,
+                    isPip = isPip,
+                    isOwnOrSystem = isOwnOrSys,
+                    isLauncher = isLauncher
+                )
+            )
+        }
+        return TopTaskSelectionPolicy.selectTopAccessibleAppWindow(snapshots, screenW, screenH)
+    }
+
+    private fun extractWindowingMode(taskInfo: Any?): Int {
+        if (taskInfo == null) return TopTaskSelectionPolicy.WINDOWING_MODE_UNDEFINED
+        try {
+            val direct = taskInfo.javaClass.methods.firstOrNull {
+                it.name == "getWindowingMode" && it.parameterTypes.isEmpty()
+            }?.invoke(taskInfo) as? Int
+            if (direct != null && direct != TopTaskSelectionPolicy.WINDOWING_MODE_UNDEFINED) return direct
+        } catch (_: Exception) {}
+        try {
+            val config = taskInfo.javaClass.getField("configuration").get(taskInfo)
+            val winCfg = config?.javaClass?.getField("windowConfiguration")?.get(config)
+            val mode = winCfg?.javaClass?.getMethod("getWindowingMode")?.invoke(winCfg) as? Int
+            if (mode != null) return mode
+        } catch (_: Exception) {}
+        return TopTaskSelectionPolicy.WINDOWING_MODE_UNDEFINED
+    }
+
+    private fun extractBooleanFieldOrMethod(obj: Any?, fieldName: String, methodName: String, defaultVal: Boolean): Boolean {
+        if (obj == null) return defaultVal
+        try {
+            return obj.javaClass.getField(fieldName).getBoolean(obj)
+        } catch (_: Exception) {}
+        try {
+            val m = obj.javaClass.methods.firstOrNull { it.name == methodName && it.parameterTypes.isEmpty() }
+            if (m != null) return (m.invoke(obj) as? Boolean) ?: defaultVal
+        } catch (_: Exception) {}
+        return defaultVal
+    }
+
+    private fun extractTaskIdFromInfo(item: Any?): Int {
+        if (item == null) return -1
+        val tId = try { item.javaClass.getField("taskId").getInt(item) } catch (_: Exception) { -1 }
+        if (tId > 0) return tId
+        val pId = try { item.javaClass.getField("persistentId").getInt(item) } catch (_: Exception) { -1 }
+        return if (pId > 0) pId else -1
+    }
+
+    private fun extractTaskPkgAndComponent(item: Any?): Pair<String?, String?> {
+        if (item == null) return null to null
+        val intent = try { item.javaClass.getField("baseIntent").get(item) as? Intent } catch (_: Exception) { null }
+        val topActivity = try { item.javaClass.getField("topActivity").get(item) as? ComponentName } catch (_: Exception) { null }
+        val realActivity = try { item.javaClass.getField("realActivity").get(item) as? ComponentName } catch (_: Exception) { null }
+        val resolvedComp = realActivity ?: topActivity ?: intent?.component
+        val pkg = resolvedComp?.packageName ?: intent?.`package`
+        return pkg to resolvedComp?.flattenToShortString()
+    }
+
+    private fun queryLiveRunningTaskSnapshotsViaAtm(context: Context, atm: Any): List<TopTaskSelectionPolicy.TaskSnapshot> {
+        val focusedTaskId: Int = try {
+            val focusedRoot = atm.javaClass.methods.firstOrNull {
+                it.name == "getFocusedRootTaskInfo" && it.parameterTypes.isEmpty()
+            }?.invoke(atm)
+            extractTaskIdFromInfo(focusedRoot)
+        } catch (_: Exception) { -1 }
+
+        val rawTasks: List<*> = try {
+            val getTasksMethod = atm.javaClass.methods
+                .filter { it.name == "getTasks" }
+                .sortedByDescending { it.parameterTypes.size }
+                .firstOrNull { m ->
+                    val p = m.parameterTypes
+                    (p.size == 4 && p[0] == Int::class.javaPrimitiveType && p[1] == Boolean::class.javaPrimitiveType && p[2] == Boolean::class.javaPrimitiveType && p[3] == Int::class.javaPrimitiveType) ||
+                        (p.size == 3 && p[0] == Int::class.javaPrimitiveType && p[1] == Boolean::class.javaPrimitiveType && p[2] == Boolean::class.javaPrimitiveType) ||
+                        (p.size == 2 && p[0] == Int::class.javaPrimitiveType && p[1] == Boolean::class.javaPrimitiveType) ||
+                        (p.size == 1 && p[0] == Int::class.javaPrimitiveType)
+                }
+            val invoked = when (getTasksMethod?.parameterTypes?.size) {
+                4 -> getTasksMethod.invoke(atm, 12, false, false, 0)
+                3 -> getTasksMethod.invoke(atm, 12, false, false)
+                2 -> getTasksMethod.invoke(atm, 12, false)
+                1 -> getTasksMethod.invoke(atm, 12)
+                else -> null
+            }
+            (invoked as? List<*>) ?: emptyList<Any>()
+        } catch (e: Exception) {
+            Log.d(TAG, "IActivityTaskManager.getTasks failed", e)
+            emptyList<Any>()
+        }
+
+        val myPkg = context.packageName
+        val snapshots = ArrayList<TopTaskSelectionPolicy.TaskSnapshot>(rawTasks.size)
+        rawTasks.forEachIndexed { idx, item ->
+            if (item == null) return@forEachIndexed
+            val tId = extractTaskIdFromInfo(item)
+            if (tId <= 0) return@forEachIndexed
+            val (pkg, comp) = extractTaskPkgAndComponent(item)
+            if (pkg.isNullOrBlank()) return@forEachIndexed
+            val mode = extractWindowingMode(item)
+            val isVisible = extractBooleanFieldOrMethod(item, "isVisible", "isVisible", defaultVal = true)
+            val isFocused = extractBooleanFieldOrMethod(item, "isFocused", "isFocused", defaultVal = false) ||
+                (focusedTaskId > 0 && tId == focusedTaskId)
+            val isProtected = pkg == myPkg || isLauncherTask(context, item)
+            snapshots.add(
+                TopTaskSelectionPolicy.TaskSnapshot(
+                    taskId = tId,
+                    packageName = pkg,
+                    componentName = comp,
+                    windowingMode = mode,
+                    isVisible = isVisible,
+                    isFocused = isFocused,
+                    isLauncherOrSystem = isProtected,
+                    zOrderIndex = idx
+                )
+            )
+        }
+        return snapshots
+    }
+
+    internal fun findTaskIdForPackage(context: Context, packageName: String, atm: Any? = null): Int? {
+        if (packageName.isBlank()) return null
+        val resolvedAtm = atm ?: ElevatedTaskCloser.getActivityTaskManager()
+        if (resolvedAtm != null) {
+            val running = queryLiveRunningTaskSnapshotsViaAtm(context, resolvedAtm)
+            val runningMatch = running.firstOrNull { it.packageName == packageName && it.isVisible }
+                ?: running.firstOrNull { it.packageName == packageName }
+            if (runningMatch != null && runningMatch.taskId > 0) return runningMatch.taskId
+
+            try {
+                val getRecentTasksMethod = resolvedAtm.javaClass.methods.firstOrNull { it.name == "getRecentTasks" }
+                if (getRecentTasksMethod != null) {
+                    val rawResult = when (getRecentTasksMethod.parameterTypes.size) {
+                        2 -> getRecentTasksMethod.invoke(resolvedAtm, 16, 0x0002)
+                        3 -> getRecentTasksMethod.invoke(resolvedAtm, 16, 0x0002, 0)
+                        4 -> getRecentTasksMethod.invoke(resolvedAtm, 16, 0x0002, 0, false)
+                        else -> null
+                    }
+                    val recentList = rawResult?.let { it.javaClass.getMethod("getList").invoke(it) as? List<*> }.orEmpty()
+                    for (task in recentList) {
+                        val (pkg, _) = extractTaskPkgAndComponent(task)
+                        if (pkg == packageName) {
+                            val tid = extractTaskIdFromInfo(task)
+                            if (tid > 0) return tid
+                        }
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+        return null
+    }
 
     fun getTopForegroundTaskInfo(context: Context): ForegroundTaskInfo {
         val myPkg = context.packageName
         var targetTaskId: Int? = null
         var targetPkg: String? = null
         var targetComponent: String? = null
+        var targetMode: Int = TopTaskSelectionPolicy.WINDOWING_MODE_UNDEFINED
+        var targetIsFloating = false
+
+        val a11ySelection = inspectAccessibilityTopWindow(context)
 
         if (!ElevatedTaskCloser.isShizukuActive) {
+            if (!a11ySelection.packageName.isNullOrBlank()) {
+                val pkg = a11ySelection.packageName
+                val comp = try {
+                    context.packageManager.getLaunchIntentForPackage(pkg)?.component?.flattenToShortString()
+                } catch (_: Exception) { null }
+                return ForegroundTaskInfo(
+                    taskId = null,
+                    packageName = pkg,
+                    componentName = comp,
+                    windowingMode = if (a11ySelection.isFloatingOverAnotherWindow) TopTaskSelectionPolicy.WINDOWING_MODE_FREEFORM else TopTaskSelectionPolicy.WINDOWING_MODE_UNDEFINED,
+                    isFloating = a11ySelection.isFloatingOverAnotherWindow
+                )
+            }
+            if (a11ySelection.isOnHomeScreen) {
+                Log.i(TAG, "A11Y windows confirm Home screen with no floating app")
+                return ForegroundTaskInfo(null, null, null)
+            }
+
             val service = com.sbf.lightspeed.LightspeedAccessibilityService.instance
             val rawRoot = try { service?.rootInActiveWindow?.packageName?.toString() } catch (_: Exception) { null }
             if (!rawRoot.isNullOrBlank() && isLauncherOrSystem(context, rawRoot)) {
@@ -111,65 +333,122 @@ object TaskInspector {
             return ForegroundTaskInfo(null, pkg, comp)
         }
 
-        if (ElevatedTaskCloser.isShizukuActive) {
+        // 1. Primary (Shizuku): Z-ordered live running tasks via IActivityTaskManager.getTasks (<2ms).
+        // Properly surfaces visible floating/freeform tasks (AOSP mode=5 and OEM floating modes >= 10)
+        // above fullscreen apps and over the Home screen instead of trusting history-sorted getRecentTasks[0].
+        var resolvedAuthoritativelyFromRunningTasks = false
+        var atm: Any? = null
+        try {
+            atm = ElevatedTaskCloser.getActivityTaskManager()
+            if (atm != null) {
+                val runningSnapshots = queryLiveRunningTaskSnapshotsViaAtm(context, atm)
+                if (runningSnapshots.isNotEmpty()) {
+                    resolvedAuthoritativelyFromRunningTasks = true
+                    val selected = TopTaskSelectionPolicy.selectTopCloseableTask(runningSnapshots)
+                    if (selected != null) {
+                        targetTaskId = selected.taskId
+                        targetPkg = selected.packageName
+                        targetComponent = selected.componentName
+                        targetMode = selected.windowingMode
+                        targetIsFloating = TopTaskSelectionPolicy.isFloatingWindowingMode(selected.windowingMode)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Z-ordered running task lookup failed", e)
+        }
+
+        // 2. OEM Floating Window Cross-Check via AccessibilityService.windows:
+        // If an OEM (e.g. TCL Android 16) hosts a visible floating window in a custom container that
+        // was not marked freeform in getTasks (or while Home/underlying app held focus), prefer that
+        // visible floating app window and resolve its real taskId.
+        if (a11ySelection.isFloatingOverAnotherWindow &&
+            !a11ySelection.packageName.isNullOrBlank() &&
+            a11ySelection.packageName != targetPkg &&
+            !targetIsFloating
+        ) {
+            val floatingPkg = a11ySelection.packageName
+            val floatingTaskId = findTaskIdForPackage(context, floatingPkg, atm)
+            Log.i(TAG, "A11Y floating window override: pkg=$floatingPkg taskId=$floatingTaskId (was pkg=$targetPkg)")
+            targetTaskId = floatingTaskId
+            targetPkg = floatingPkg
+            targetComponent = null
+            targetMode = TopTaskSelectionPolicy.WINDOWING_MODE_FREEFORM
+            targetIsFloating = true
+        }
+
+        // If getTasks gave an authoritative Home-only answer with no floating window, stop here cleanly.
+        if (resolvedAuthoritativelyFromRunningTasks && targetPkg == null) {
+            Log.i(TAG, "Top visible running task is launcher/system with no floating window")
+            return ForegroundTaskInfo(null, null, null)
+        }
+
+        // 3. Fallback 1 (Shizuku): Parse visible Z-ordered tasks from `dumpsys activity activities`
+        if (targetPkg == null) {
             try {
-                val atm = ElevatedTaskCloser.getActivityTaskManager()
-                if (atm != null) {
-                    val getRecentTasksMethod = atm.javaClass.methods.firstOrNull { it.name == "getRecentTasks" }
-                    if (getRecentTasksMethod != null) {
-                        val paramsCount = getRecentTasksMethod.parameterTypes.size
-                        val rawResult = when (paramsCount) {
-                            2 -> getRecentTasksMethod.invoke(atm, 5, 0x0002)
-                            3 -> getRecentTasksMethod.invoke(atm, 5, 0x0002, 0)
-                            else -> null
+                val process = ElevatedTaskCloser.execShizuku(
+                    "dumpsys activity activities 2>&1 | grep -E 'Task\\{|topResumedActivity|mResumedActivity|realActivity=|origActivity=|mWindowingMode=' | head -n 140"
+                )
+                val dumpText = process?.readTextOrKill(2500L).orEmpty()
+                if (dumpText.isNotBlank()) {
+                    val dumpTasks = TopTaskSelectionPolicy.parseVisibleTasksFromActivitiesDump(dumpText) { pkg ->
+                        pkg == myPkg || isLauncherOrSystem(context, pkg)
+                    }
+                    if (dumpTasks.isNotEmpty()) {
+                        val selected = TopTaskSelectionPolicy.selectTopCloseableTask(dumpTasks)
+                        if (selected == null) {
+                            Log.i(TAG, "dumpsys visible tasks indicate Home screen with no floating window")
+                            return ForegroundTaskInfo(null, null, null)
                         }
-                        if (rawResult != null) {
-                            val getListMethod = rawResult.javaClass.getMethod("getList")
-                            val recentTasksList = getListMethod.invoke(rawResult) as? List<*>
-                            if (!recentTasksList.isNullOrEmpty()) {
-                                val topItem = recentTasksList[0]
-                                if (isLauncherTask(context, topItem)) {
-                                    Log.i(TAG, "Top recent task is launcher/system, no app in foreground")
-                                    return ForegroundTaskInfo(null, null, null)
-                                }
-                                val tId = topItem?.javaClass?.getField("taskId")?.getInt(topItem)
-                                val baseIntentField = try { topItem?.javaClass?.getField("baseIntent") } catch (e: Exception) {
-                                    Log.w(TAG, "No baseIntent field in RecentTaskInfo", e)
-                                    null
-                                }
-                                val intent = baseIntentField?.get(topItem) as? Intent
-                                val topActivityField = try { topItem?.javaClass?.getField("topActivity") } catch (e: Exception) {
-                                    Log.w(TAG, "No topActivity field in RecentTaskInfo", e)
-                                    null
-                                }
-                                val topActivity = topActivityField?.get(topItem) as? ComponentName
-                                val realActivityField = try { topItem?.javaClass?.getField("realActivity") } catch (e: Exception) {
-                                    Log.w(TAG, "No realActivity field in RecentTaskInfo", e)
-                                    null
-                                }
-                                val realActivity = realActivityField?.get(topItem) as? ComponentName
+                        targetTaskId = selected.taskId
+                        targetPkg = selected.packageName
+                        targetComponent = selected.componentName
+                        targetMode = selected.windowingMode
+                        targetIsFloating = TopTaskSelectionPolicy.isFloatingWindowingMode(selected.windowingMode)
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "dumpsys activity activities lookup failed", e)
+            }
+        }
 
-                                val resolvedComp = realActivity ?: topActivity ?: intent?.component
-                                val pkg = resolvedComp?.packageName ?: intent?.`package`
-
-                                if (pkg != null && !isLauncherOrSystem(context, pkg) && pkg != myPkg && tId != null && tId > 0) {
-                                    targetTaskId = tId
-                                    targetPkg = pkg
-                                    targetComponent = resolvedComp?.flattenToShortString()
-                                        ?: context.packageManager.getLaunchIntentForPackage(pkg)?.component?.flattenToShortString()
-                                }
-                            }
+        // 4. Fallback 2 (Shizuku): getRecentTasks + windowing-mode check, then mFocusedApp
+        if (targetPkg == null && atm != null) {
+            try {
+                val getRecentTasksMethod = atm.javaClass.methods.firstOrNull { it.name == "getRecentTasks" }
+                if (getRecentTasksMethod != null) {
+                    val rawResult = when (getRecentTasksMethod.parameterTypes.size) {
+                        2 -> getRecentTasksMethod.invoke(atm, 5, 0x0002)
+                        3 -> getRecentTasksMethod.invoke(atm, 5, 0x0002, 0)
+                        else -> null
+                    }
+                    val recentTasksList = rawResult?.let { it.javaClass.getMethod("getList").invoke(it) as? List<*> }.orEmpty()
+                    if (recentTasksList.isNotEmpty()) {
+                        val topItem = recentTasksList[0]
+                        if (isLauncherTask(context, topItem)) {
+                            Log.i(TAG, "Top recent task is launcher/system, no app in foreground")
+                            return ForegroundTaskInfo(null, null, null)
+                        }
+                        val tId = extractTaskIdFromInfo(topItem)
+                        val (pkg, comp) = extractTaskPkgAndComponent(topItem)
+                        val mode = extractWindowingMode(topItem)
+                        if (pkg != null && !isLauncherOrSystem(context, pkg) && pkg != myPkg && tId > 0) {
+                            targetTaskId = tId
+                            targetPkg = pkg
+                            targetComponent = comp
+                            targetMode = mode
+                            targetIsFloating = TopTaskSelectionPolicy.isFloatingWindowingMode(mode)
                         }
                     }
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "Fast binder task lookup failed", e)
+                Log.w(TAG, "Fallback getRecentTasks lookup failed", e)
             }
         }
 
-        if (targetTaskId == null && ElevatedTaskCloser.isShizukuActive) {
+        if (targetPkg == null) {
             try {
-                val process = ElevatedTaskCloser.execShizuku("dumpsys activity activities 2>&1 | grep -E -m 1 'topResumedActivity|mResumedActivity' || dumpsys window 2>&1 | grep -m 1 'mFocusedApp=ActivityRecord'")
+                val process = ElevatedTaskCloser.execShizuku("dumpsys window 2>&1 | grep -m 1 'mFocusedApp=ActivityRecord'")
                 process?.let { p ->
                     val text = p.readTextOrKill().orEmpty()
                     for (line in text.lineSequence()) {
@@ -177,7 +456,7 @@ object TaskInspector {
                         if (parsed != null) {
                             val (pkg, act, tId) = parsed
                             if (isLauncherOrSystem(context, pkg) || pkg == myPkg) {
-                                Log.i(TAG, "dumpsys top activity is launcher/system: $pkg")
+                                Log.i(TAG, "dumpsys window focused app is launcher/system: $pkg")
                                 return ForegroundTaskInfo(null, null, null)
                             }
                             targetTaskId = tId
@@ -188,7 +467,7 @@ object TaskInspector {
                     }
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "dumpsys activity activities lookup failed", e)
+                Log.w(TAG, "dumpsys window lookup failed", e)
             }
         }
 
@@ -201,7 +480,13 @@ object TaskInspector {
             }
         }
 
-        return ForegroundTaskInfo(targetTaskId, targetPkg, targetComponent)
+        return ForegroundTaskInfo(
+            taskId = targetTaskId,
+            packageName = targetPkg,
+            componentName = targetComponent,
+            windowingMode = targetMode,
+            isFloating = targetIsFloating
+        )
     }
 
     fun getTaskLinesFromDumpsys(): List<String> {

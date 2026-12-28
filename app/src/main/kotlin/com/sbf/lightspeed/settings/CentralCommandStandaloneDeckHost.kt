@@ -75,7 +75,6 @@ object CentralCommandStandaloneDeckHost {
             LightspeedPreferences.migrateLegacyPreferences(service.defaultPrefs())
             LightspeedLocaleEngine.init(service)
             BackdropBlurModeManager.getMode(service)
-            CentralCommandBackdropBlur.prepareForCentralCommand(wm)
 
             val view = ComposeView(service)
             val owner = OverlayLifecycleOwner()
@@ -108,7 +107,6 @@ object CentralCommandStandaloneDeckHost {
                 )
                 @Suppress("DEPRECATION")
                 win.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-                CentralCommandBackdropBlur.registerHostWindow(win)
             }
             dlg.setCancelable(true)
             dlg.setCanceledOnTouchOutside(true)
@@ -133,6 +131,7 @@ object CentralCommandStandaloneDeckHost {
 
                 CompositionLocalProvider(
                     LocalDeckDialogWindow provides dlg.window,
+                    LocalHostOwnsWindowBlur provides true,
                     LocalOnBackPressedDispatcherOwner provides backOwner,
                     LocalViewModelStoreOwner provides owner
                 ) {
@@ -184,23 +183,25 @@ object CentralCommandStandaloneDeckHost {
                 }
             }
 
-            applyWindowLayoutAndBlur(forceBlurReapply = true)
-
-            try {
-                dlg.show()
-            } catch (e: Exception) {
-                logSwallowed("CentralCommandStandaloneDeckHost", "show.dialog", e)
-                dismissInternal()
-                return@post
-            }
-
-            // Re-apply synchronously right after Dialog.show() so DecorView/BackgroundBlurDrawable
-            // is attached before frame 1 renders (no transparent pop-in flash).
-            dlg.window?.let { BackdropBlurModeManager.invalidateAppliedBlurState(it) }
-            applyWindowLayoutAndBlur(forceBlurReapply = true)
-            view.post {
-                if (isShowing()) {
-                    applyWindowLayoutAndBlur()
+            // Capture screenshot backdrop BEFORE showing Dialog on screenshot-blur OEMs (e.g. Infinix XOS)
+            // so the deck never pops in unblurred, hides for capture, and pops in a second time.
+            CentralCommandBackdropBlur.prepareForCentralCommand(
+                windowManager = wm,
+                hideActiveHosts = false
+            ) {
+                mainHandler.post {
+                    if (dialog !== dlg || activeDeck != deck) return@post
+                    dlg.window?.let { CentralCommandBackdropBlur.registerHostWindow(it) }
+                    applyWindowLayoutAndBlur(forceBlurReapply = true)
+                    try {
+                        dlg.show()
+                    } catch (e: Exception) {
+                        logSwallowed("CentralCommandStandaloneDeckHost", "show.dialog", e)
+                        dismissInternal()
+                        return@post
+                    }
+                    dlg.window?.let { BackdropBlurModeManager.invalidateAppliedBlurState(it) }
+                    applyWindowLayoutAndBlur(forceBlurReapply = true)
                 }
             }
         }
@@ -303,8 +304,10 @@ object CentralCommandStandaloneDeckHost {
         if (!CentralCommandOverlayHost.isShowing() && !CentralCommandActivity.isActive) {
             CentralCommandBackdropBlur.onWindowHidden(false)
         }
+        val returnCtx = hostService
         activeDeck = null
         hostService = null
         windowManager = null
+        GuidebookSessionMemory.consumeExternalReturnAndReopen(returnCtx)
     }
 }

@@ -212,21 +212,26 @@ internal object LightspeedCruiseHudTelemetryPoller {
         context: Context,
         force: Boolean = false,
         activeCategoryId: String? = null,
-        activeModes: Set<String>? = null
+        activeModes: Set<String>? = null,
+        includeUsage: Boolean = true
     ) {
-        val needUsage = activeModes == null || activeModes.any {
+        val needUsage = includeUsage && (activeModes == null || activeModes.any {
             it == LightspeedCruiseHudPods.MODE_LS_SCREEN_TIME ||
                 it == LightspeedCruiseHudPods.MODE_LS_BATTERY_SYSTEM ||
                 it == LightspeedCruiseHudPods.MODE_APP_AND_CAT
-        }
+        })
         val needBattery = activeModes == null ||
             LightspeedCruiseHudPods.MODE_LS_BATTERY_SYSTEM in activeModes
         if (!needUsage && !needBattery) return
 
         val appCtx = context.applicationContext ?: context
         val now = System.currentTimeMillis()
-        val activeSystemSpans = linkedSetOf("today", "7d")
-        if (needBattery) {
+        val activeSystemSpans = linkedSetOf<String>()
+        if (includeUsage) {
+            activeSystemSpans.add("today")
+            activeSystemSpans.add("7d")
+        }
+        if (needBattery && includeUsage) {
             val batSlots = if (!activeCategoryId.isNullOrBlank()) {
                 CategoryHudManager.getHudItems(appCtx, activeCategoryId)
                     .filter { it.type == LightspeedCruiseHudPods.MODE_LS_BATTERY_SYSTEM }
@@ -282,7 +287,8 @@ internal object LightspeedCruiseHudTelemetryPoller {
 
         val shizukuActive = com.sbf.lightspeed.system.ElevatedTaskCloser.isShizukuActive
         val drainCooldownMs = if (LightspeedCruiseHudPods.shizukuBatteryDrainApps.isNotEmpty()) 30_000L else 5_000L
-        val shouldFetchShizukuDrain = needBattery &&
+        val shouldFetchShizukuDrain = includeUsage &&
+            needBattery &&
             shizukuActive &&
             !LightspeedCruiseHudPods.isRefreshingShizukuBatteryDrain &&
             (force || !LightspeedCruiseHudPods.hasShizukuBatteryDrainSnapshot || (now - LightspeedCruiseHudPods.lastShizukuBatteryDrainRefreshMs) >= drainCooldownMs)

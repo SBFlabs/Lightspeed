@@ -170,6 +170,7 @@ internal fun LightspeedCruiseOverlay.drawBatterySpanInfoBubble(canvas: Canvas) {
     val heading = when {
         isSystemView && isPartial -> "◈ SYSTEM · PARTIAL ${batterySpanInfoKey.uppercase()} SPAN"
         isSystemView -> "◈ SYSTEM VITALS · SPAN GUIDE"
+        isPartial && batterySpanInfoKey == "3d" -> lsString(R.string.hud_apps_info_heading_partial_3d).ifBlank { "◈ APPS · PARTIAL 3D DRAIN" }
         isPartial -> lsString(R.string.hud_apps_info_heading_partial).ifBlank { "◈ APPS · PARTIAL 7D DRAIN" }
         else -> lsString(R.string.hud_apps_info_heading).ifBlank { "◈ APPS · UNPLUGGED POWER DRAIN" }
     }
@@ -211,6 +212,11 @@ internal fun LightspeedCruiseOverlay.drawBatterySpanInfoBubble(canvas: Canvas) {
         val spanLine = when (batterySpanInfoKey) {
             "last_charge" -> lsString(R.string.hud_apps_info_span_last_chg)
             "today" -> lsString(R.string.hud_apps_info_span_today)
+            "3d" -> if (isPartial) {
+                lsString(R.string.hud_apps_info_span_3d_partial, availCompact)
+            } else {
+                lsString(R.string.hud_apps_info_span_3d_full)
+            }
             else -> if (isPartial) {
                 lsString(R.string.hud_apps_info_span_7d_partial, availCompact)
             } else {

@@ -48,75 +48,48 @@ fun WidgetEngineToolbar(
     onAddWidget: () -> Unit,
     isLandscape: Boolean = false,
     isStackMemoryEnabled: Boolean = false,
-    onToggleStackMemory: () -> Unit = {}
+    onToggleStackMemory: () -> Unit = {},
+    isStackLoopEnabled: Boolean = false,
+    onToggleStackLoop: () -> Unit = {},
+    isCurrentWidgetPinned: Boolean = false,
+    hasAnyPinnedWidget: Boolean = false,
+    onToggleStackPin: () -> Unit = {}
 ) {
     val snapshot = LocalDeckTheme.current
     val opticalColors = snapshot.resolveOpticalColors()
-    val cornerRadius = (snapshot.cornerRadiusDp * 0.40f).coerceIn(8f, 14f).dp
-    val statusShape = RoundedCornerShape(cornerRadius)
-    val countLabel = widgetCount.toString().padStart(2, '0')
+    val isStackMode = widgetLayoutMode == "smart_stack"
     val stackStr = lsString(R.string.ref_bay_mode_stack)
     val gridStr = lsString(R.string.ref_bay_mode_grid)
-    val modeLabel = if (widgetLayoutMode == "smart_stack") stackStr else gridStr
+    val pillCornerDp = (snapshot.cornerRadiusDp * 0.34f).coerceIn(8f, 12f)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 2.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = if (isStackMode && widgetCount > 0) Arrangement.SpaceBetween else Arrangement.End,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Left interactive telemetry badge: quick layout mode status & one-tap Stack <-> Grid switch
-        Row(
-            modifier = Modifier
-                .height(30.dp)
-                .clip(statusShape)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            opticalColors.panelColor.copy(alpha = 0.72f),
-                            opticalColors.panelColor.copy(alpha = 0.52f)
-                        )
-                    )
-                )
-                .border(1.dp, opticalColors.borderColor.copy(alpha = 0.36f), statusShape)
-                .clickable { onToggleLayoutMode() }
-                .padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Icon(
-                imageVector = if (widgetLayoutMode == "smart_stack") Icons.Default.ViewCarousel else Icons.Default.GridView,
-                contentDescription = "Active Layout",
-                tint = opticalColors.readableTintColor,
-                modifier = Modifier.size(12.dp)
-            )
-            Text(
-                text = "$modeLabel · $countLabel",
-                fontSize = 9.5.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                color = Color.White.copy(alpha = 0.90f),
-                maxLines = 1,
-                softWrap = false
+        // Left compact Smart Stack behavior capsule: [ Memory | Pin Default | Cycle Loop ]
+        if (isStackMode && widgetCount > 0) {
+            SmartStackBehaviorCapsule(
+                isMemoryEnabled = isStackMemoryEnabled,
+                isCurrentWidgetPinned = isCurrentWidgetPinned,
+                hasAnyPinnedWidget = hasAnyPinnedWidget,
+                isLoopEnabled = isStackLoopEnabled,
+                opticalColors = opticalColors,
+                cornerRadiusDp = pillCornerDp,
+                onToggleMemory = onToggleStackMemory,
+                onTogglePin = onToggleStackPin,
+                onToggleLoop = onToggleStackLoop
             )
         }
 
-        // Right Central-Command DeckButtons
+        // Right Central-Command DeckButtons + single unambiguous Stack|Grid segmented toggle
         Row(
             modifier = Modifier.wrapContentSize(),
             horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (widgetLayoutMode == "smart_stack") {
-                ToolbarDeckPillButton(
-                    icon = Icons.Default.Memory,
-                    label = if (isStackMemoryEnabled) lsString(R.string.ref_bay_mem_on) else lsString(R.string.ref_bay_mem_off),
-                    isActive = isStackMemoryEnabled,
-                    onClick = onToggleStackMemory
-                )
-            }
-
             ToolbarDeckPillButton(
                 icon = if (isEditMode) Icons.Default.Done else Icons.Default.Tune,
                 label = if (isEditMode) lsString(R.string.ref_bay_btn_done) else lsString(R.string.ref_bay_btn_edit),
@@ -131,11 +104,161 @@ fun WidgetEngineToolbar(
                 onClick = onAddWidget
             )
 
-            ToolbarDeckPillButton(
-                icon = if (widgetLayoutMode == "smart_stack") Icons.Default.GridView else Icons.Default.ViewCarousel,
-                label = if (widgetLayoutMode == "smart_stack") gridStr else stackStr,
-                isActive = false,
-                onClick = onToggleLayoutMode
+            LayoutModeSegmentedToggle(
+                isStackMode = isStackMode,
+                stackContentDesc = stackStr,
+                gridContentDesc = gridStr,
+                opticalColors = opticalColors,
+                cornerRadiusDp = pillCornerDp,
+                onToggleLayoutMode = onToggleLayoutMode
+            )
+        }
+    }
+}
+
+@Composable
+private fun SmartStackBehaviorCapsule(
+    isMemoryEnabled: Boolean,
+    isCurrentWidgetPinned: Boolean,
+    hasAnyPinnedWidget: Boolean,
+    isLoopEnabled: Boolean,
+    opticalColors: com.sbf.lightspeed.settings.OpticalSurfaceColors,
+    cornerRadiusDp: Float,
+    onToggleMemory: () -> Unit,
+    onTogglePin: () -> Unit,
+    onToggleLoop: () -> Unit
+) {
+    val outerShape = RoundedCornerShape(cornerRadiusDp.dp)
+    val innerShape = RoundedCornerShape((cornerRadiusDp - 2f).coerceAtLeast(6f).dp)
+    Row(
+        modifier = Modifier
+            .height(30.dp)
+            .clip(outerShape)
+            .background(Color.White.copy(alpha = 0.08f))
+            .border(1.dp, opticalColors.borderColor.copy(alpha = 0.34f), outerShape)
+            .padding(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        StackCapsuleToggleItem(
+            icon = Icons.Default.Memory,
+            contentDescription = if (isMemoryEnabled) lsString(R.string.ref_bay_mem_on) else lsString(R.string.ref_bay_mem_off),
+            isActive = isMemoryEnabled,
+            showSubtleDot = false,
+            accent = opticalColors.readableTintColor,
+            shape = innerShape,
+            onClick = onToggleMemory
+        )
+        StackCapsuleToggleItem(
+            icon = Icons.Default.PushPin,
+            contentDescription = lsString(R.string.ref_bay_stack_pin_cd),
+            isActive = isCurrentWidgetPinned,
+            showSubtleDot = !isCurrentWidgetPinned && hasAnyPinnedWidget,
+            accent = opticalColors.readableTintColor,
+            shape = innerShape,
+            onClick = onTogglePin
+        )
+        StackCapsuleToggleItem(
+            icon = Icons.Default.Loop,
+            contentDescription = lsString(R.string.ref_bay_stack_loop_cd),
+            isActive = isLoopEnabled,
+            showSubtleDot = false,
+            accent = opticalColors.readableTintColor,
+            shape = innerShape,
+            onClick = onToggleLoop
+        )
+    }
+}
+
+@Composable
+private fun StackCapsuleToggleItem(
+    icon: ImageVector,
+    contentDescription: String,
+    isActive: Boolean,
+    showSubtleDot: Boolean,
+    accent: Color,
+    shape: RoundedCornerShape,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(width = 28.dp, height = 26.dp)
+            .clip(shape)
+            .background(if (isActive) accent.copy(alpha = 0.24f) else Color.Transparent)
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = if (isActive) accent else Color.White.copy(alpha = if (showSubtleDot) 0.72f else 0.45f),
+            modifier = Modifier.size(14.dp)
+        )
+        if (showSubtleDot) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 3.dp, end = 3.dp)
+                    .size(4.dp)
+                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(accent.copy(alpha = 0.85f))
+            )
+        }
+    }
+}
+
+@Composable
+private fun LayoutModeSegmentedToggle(
+    isStackMode: Boolean,
+    stackContentDesc: String,
+    gridContentDesc: String,
+    opticalColors: com.sbf.lightspeed.settings.OpticalSurfaceColors,
+    cornerRadiusDp: Float,
+    onToggleLayoutMode: () -> Unit
+) {
+    val outerShape = RoundedCornerShape(cornerRadiusDp.dp)
+    val innerShape = RoundedCornerShape((cornerRadiusDp - 2f).coerceAtLeast(6f).dp)
+    Row(
+        modifier = Modifier
+            .height(30.dp)
+            .clip(outerShape)
+            .background(Color.White.copy(alpha = 0.08f))
+            .border(1.dp, opticalColors.borderColor.copy(alpha = 0.34f), outerShape)
+            .clickable { onToggleLayoutMode() }
+            .padding(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 28.dp, height = 26.dp)
+                .clip(innerShape)
+                .background(
+                    if (isStackMode) opticalColors.readableTintColor.copy(alpha = 0.24f) else Color.Transparent
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.ViewCarousel,
+                contentDescription = stackContentDesc,
+                tint = if (isStackMode) opticalColors.readableTintColor else Color.White.copy(alpha = 0.45f),
+                modifier = Modifier.size(14.dp)
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(width = 28.dp, height = 26.dp)
+                .clip(innerShape)
+                .background(
+                    if (!isStackMode) opticalColors.readableTintColor.copy(alpha = 0.24f) else Color.Transparent
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.GridView,
+                contentDescription = gridContentDesc,
+                tint = if (!isStackMode) opticalColors.readableTintColor else Color.White.copy(alpha = 0.45f),
+                modifier = Modifier.size(14.dp)
             )
         }
     }

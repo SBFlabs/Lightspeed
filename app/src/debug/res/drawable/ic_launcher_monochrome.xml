@@ -1,66 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    Nightly App Icon — Monochrome Layer (Android 13+ Themed Icons)
+    Authentic extracted rocket silhouette paired with a subtle Nightly crescent moon
+    in the upper-left sky so Nightly and Stable themed icons are instantly distinguishable.
+-->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Top-Right Cosmic Orbital Halo / Arc (Themed Monochromatic Accent) -->
+    <!-- Nightly crescent moon badge inside adaptive-icon safe zone (r < 30dp from center) -->
     <path
-        android:strokeColor="#FFFFFF"
-        android:strokeAlpha="0.35"
-        android:strokeWidth="3.6"
-        android:strokeLineCap="round"
-        android:pathData="M 86,-10.5 A 26.5,26.5 0 1,0 86.001,-10.5" />
+        android:fillColor="#FFFFFF"
+        android:pathData="M41.73,32.18 A6.5,6.5 0 1,0 42.60,42.10 A5.4,5.4 0 0,1 41.73,32.18 Z" />
 
-    <path
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="1.8"
-        android:strokeLineCap="round"
-        android:pathData="M 86,-10.5 A 26.5,26.5 0 1,0 86.001,-10.5" />
-
-    <!-- Spaceship Silhouette Group (Scaled and centered for 72dp circular mask safety) -->
     <group
-        android:pivotX="0"
-        android:pivotY="0"
-        android:translateX="58.5"
-        android:translateY="49.5"
-        android:rotation="44.5"
-        android:scaleX="0.80"
-        android:scaleY="0.80">
+        android:translateX="34.56"
+        android:translateY="73.53"
+        android:scaleX="0.009"
+        android:scaleY="-0.009">
 
-        <!-- Left Wing / Fin -->
-        <path
-            android:fillColor="#FFFFFF"
-            android:pathData="M -11.6,3.6 L -21.2,14.5 L -19.0,28.2 L -11.0,20.8 Z" />
-
-        <!-- Right Wing / Fin -->
-        <path
-            android:fillColor="#FFFFFF"
-            android:pathData="M 11.6,3.6 L 21.2,14.5 L 19.0,28.2 L 10.8,20.8 Z" />
-
-        <!-- Engine Nozzle -->
-        <path
-            android:fillColor="#FFFFFF"
-            android:pathData="M -4.2,23.2 L 4.2,23.2 C 4.9,23.2 5.4,23.7 5.4,24.4 L 5.4,26.2 C 5.4,26.9 4.9,27.4 4.2,27.4 L -4.2,27.4 C -4.9,27.4 -5.4,26.9 -5.4,26.2 L -5.4,24.4 C -5.4,23.7 -4.9,23.2 -4.2,23.2 Z" />
-
-        <!-- Fuselage with Porthole Cutout (evenOdd) -->
+        <!-- Rocket silhouette: hull + porthole as evenOdd cutout -->
         <path
             android:fillColor="#FFFFFF"
             android:fillType="evenOdd"
-            android:pathData="
-                M -9.6,-13.6
-                C -14.4,-4.5 -14.4,10.0 -10.6,20.8
-                L 10.6,20.8
-                C 14.4,10.0 14.4,-4.5 9.6,-13.6
-                Z
-                M 0,-6
-                A 6,6 0 1,0 0.001,-6
-                Z" />
+            android:pathData="M4125 4328 c-283 -52 -510 -103 -625 -140 -132 -43 -180 -63 -178 -76 4 -18 770 -782 784 -782 6 0 17 21 24 48 7 26 16 52 20 57 4 6 15 39 24 75 10 36 28 108 42 160 48 184 89 403 99 541 7 80 6 88 -14 108 -23 23 -83 27 -176 9z M3170 3988 l0 -74 -207 -62 c-166 -50 -222 -62 -276 -62 -58 0 -98 -10 -117 -30 -3 -3 -32 -23 -65 -45 -128 -85 -225 -162 -375 -294 -227 -201 -453 -454 -671 -751 -62 -85 -179 -257 -179 -264 0 -2 -23 -44 -51 -93 -135 -233 -325 -635 -314 -664 9 -25 752 -759 767 -759 9 0 105 45 214 100 204 102 218 110 376 205 50 30 93 55 95 55 10 0 263 178 383 269 236 178 486 410 653 606 62 72 114 132 117 135 36 34 211 278 258 360 11 19 38 64 60 100 54 86 222 426 222 450 0 17 -855 880 -880 888 -6 2 -10 -27 -10 -70z M1080 2690 c-36 -5 -128 -14 -205 -20 -77 -7 -152 -19 -167 -26 -14 -8 -113 -113 -220 -236 -106 -122 -197 -226 -203 -232 -5 -6 -46 -51 -90 -101 -44 -49 -95 -106 -113 -126 -51 -57 -83 -102 -79 -114 4 -12 42 -18 292 -45 105 -11 249 -27 320 -35 188 -21 188 -21 204 18 65 150 149 322 222 454 59 108 114 198 121 201 5 2 8 7 8 12 0 5 34 58 75 119 41 61 75 118 75 126 0 12 -16 15 -87 14 -49 -1 -117 -5 -153 -9z M910 1418 c-121 -49 -170 -80 -170 -107 0 -9 130 -146 289 -305 206 -205 294 -287 307 -284 24 4 102 151 103 193 1 26 -30 61 -242 273 -133 133 -247 242 -252 241 -6 0 -21 -5 -35 -11z M2610 1270 c-47 -33 -92 -63 -100 -66 -8 -4 -24 -15 -35 -24 -11 -9 -49 -35 -85 -57 -62 -38 -91 -55 -205 -118 -27 -15 -54 -31 -60 -35 -5 -5 -88 -47 -182 -95 -145 -72 -173 -90 -173 -108 0 -21 3 -44 36 -292 9 -66 20 -151 25 -190 4 -38 10 -95 14 -125 10 -95 27 -160 42 -160 11 0 68 45 113 90 8 8 60 56 115 105 55 50 111 101 125 115 14 14 45 43 70 64 60 52 220 197 293 266 33 30 65 66 72 80 8 15 17 103 24 220 6 107 14 239 17 293 4 77 3 97 -8 97 -7 -1 -51 -28 -98 -60z M2910 3389 c-77 -9 -166 -45 -228 -92 -58 -44 -95 -85 -87 -97 3 -5 -11 -36 -31 -71 -33 -55 -37 -72 -42 -149 -7 -131 34 -238 127 -331 76 -75 170 -116 292 -126 64 -5 82 -2 123 16 27 11 57 21 67 21 10 0 47 21 83 48 50 36 74 63 105 117 40 71 71 167 71 223 0 36 -21 135 -30 142 -15 11 -30 49 -25 62 12 31 -70 123 -148 167 -47 26 -56 27 -26 1 l24 -20 -45 20 c-25 11 -44 24 -42 30 3 13 -51 37 -98 42 -19 2 -60 1 -90 -3z" />
 
-        <!-- Sleek Tapered Nose Cone -->
-        <path
-            android:fillColor="#FFFFFF"
-            android:pathData="M -9.4,-15.2 C -8.2,-21.5 -5.0,-28.5 -0.3,-31.4 C -0.1,-31.5 0.1,-31.5 0.3,-31.4 C 5.0,-28.5 8.2,-21.5 9.4,-15.2 Z" />
     </group>
 </vector>

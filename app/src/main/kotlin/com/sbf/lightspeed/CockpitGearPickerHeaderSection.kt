@@ -1,9 +1,5 @@
 package com.sbf.lightspeed
 
-import com.sbf.lightspeed.system.lsString
-
-import com.sbf.lightspeed.R
-
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -24,20 +20,22 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -50,8 +48,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -62,27 +63,39 @@ import com.sbf.lightspeed.settings.DeckDialog
 import com.sbf.lightspeed.settings.verticalScrollWithEdgeFade
 import com.sbf.lightspeed.system.LightspeedHapticEngine
 import com.sbf.lightspeed.system.LightspeedLocaleEngine
+import com.sbf.lightspeed.system.lsString
 import com.sbf.lightspeed.ui.theme.LightspeedStyle
 import com.sbf.lightspeed.ui.theme.LightspeedTokens
 import kotlinx.coroutines.delay
 
 /**
- * Top Header and Profile info for Cockpit Gear Picker.
- * Header subtitle rotates contextual Action Selection Menu tips; tapping opens the full tips list.
+ * Compact Top Header + Integrated Slim Search & Inline "None" Chip for Action Selection Menu / Cockpit Gear Picker.
+ *
+ * Eliminates the old 1/3-card vertical bloat (bulky 56dp TextField + giant 2-line None card +
+ * permanent yellow Deep Activities banner) and collapses into a single ultra-slim 38dp header row
+ * in phone landscape so 85%+ of the window height belongs to the actual action & app list.
  */
 @Composable
-internal fun CockpitGearPickerHeaderRow(
+internal fun CockpitGearPickerCompactTopSection(
     isSingleSelect: Boolean,
     singleSelectTitle: String,
     ringIndex: Int,
     isSplitMode: Boolean,
     profileName: String,
     selectedCount: Int,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    showInlineNoneChip: Boolean,
+    isNoneSelected: Boolean,
+    onSelectNone: () -> Unit,
+    dynamicPrimary: Color,
     dynamicSecondary: Color,
     onCloseClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val config = LocalConfiguration.current
+    val isCompactLandscape = config.screenWidthDp > config.screenHeightDp && config.screenHeightDp < 540
     val lsColors = LightspeedStyle.colors
     val localeState = LightspeedLocaleEngine.state
     val isArabicScript = localeState.primary == LightspeedLocaleEngine.AppLanguage.AR
@@ -118,69 +131,171 @@ internal fun CockpitGearPickerHeaderRow(
     }
 
     val safeTipIndex = tipIndex % resolvedTips.size
+    val resolvedTitle = if (isSingleSelect) {
+        singleSelectTitle
+    } else {
+        "Assign to Gear ${ringIndex + 1} (${if (ringIndex == 0) "Outer" else "Inner"})"
+    }
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(bottom = 12.dp),
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
+    if (isCompactLandscape) {
+        // Single 38dp row in landscape: [Title] + [Tips ?] + [Expanding Search Pill] + [None Chip] + [Minimal Close]
+        // Title uses natural widthIn(max) so Search Pill gets 100% of remaining weight, pinning None & Close flush top-right.
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             Text(
-                text = if (isSingleSelect) singleSelectTitle else "Assign to Gear ${ringIndex + 1} (${if (ringIndex == 0) "Outer" else "Inner"})",
-                fontSize = 16.sp,
+                text = resolvedTitle,
+                fontSize = 13.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = lsColors.textPrimary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 220.dp)
             )
-            CompositionLocalProvider(LocalLayoutDirection provides tipLayoutDir) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 2.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable {
-                            LightspeedHapticEngine.tick(context)
-                            showAllPickerTipsDialog = true
-                        }
-                        .padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Text(
-                        text = "✦",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = dynamicSecondary
-                    )
-                    AnimatedContent(
-                        targetState = resolvedTips[safeTipIndex],
-                        transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },
-                        modifier = Modifier.weight(1f),
-                        label = "picker_header_tip"
-                    ) { tipText ->
-                        Text(
-                            text = tipText,
-                            fontSize = 11.5.sp,
-                            lineHeight = 14.5.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            color = dynamicSecondary
-                        )
-                    }
-                }
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(lsColors.textPrimary.copy(alpha = 0.06f))
+                    .clickable {
+                        LightspeedHapticEngine.tick(context)
+                        showAllPickerTipsDialog = true
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Info,
+                    contentDescription = null,
+                    tint = dynamicSecondary,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+            CockpitSlimSearchPill(
+                query = searchQuery,
+                onQueryChange = onSearchQueryChange,
+                modifier = Modifier.weight(1f)
+            )
+            if (showInlineNoneChip) {
+                CockpitCompactNoneChip(
+                    isSelected = isNoneSelected,
+                    dynamicPrimary = dynamicPrimary,
+                    onSelectNone = onSelectNone
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { onCloseClick() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Close",
+                    tint = lsColors.textPrimary.copy(alpha = 0.78f),
+                    modifier = Modifier.size(19.dp)
+                )
             }
         }
-        IconButton(
-            onClick = onCloseClick,
-            modifier = Modifier
-                .padding(top = 2.dp)
-                .size(32.dp)
-                .background(lsColors.textPrimary.copy(alpha = 0.08f), CircleShape)
+    } else {
+        // Sleek 2-row Portrait / Tablet header:
+        // Row 1: Title + 1-line rotating tip + Close X
+        // Row 2: Slim 38dp Search Pill + compact inline [None] chip (zero giant 2-line None card, zero sticky yellow banner)
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            Icon(Icons.Default.Close, contentDescription = "Close", tint = lsColors.textPrimary, modifier = Modifier.size(18.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = resolvedTitle,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = lsColors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    CompositionLocalProvider(LocalLayoutDirection provides tipLayoutDir) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable {
+                                    LightspeedHapticEngine.tick(context)
+                                    showAllPickerTipsDialog = true
+                                }
+                                .padding(vertical = 1.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "✦",
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = dynamicSecondary
+                            )
+                            AnimatedContent(
+                                targetState = resolvedTips[safeTipIndex],
+                                transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },
+                                modifier = Modifier.weight(1f),
+                                label = "picker_header_tip"
+                            ) { tipText ->
+                                Text(
+                                    text = tipText,
+                                    fontSize = 11.sp,
+                                    lineHeight = 13.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = dynamicSecondary
+                                )
+                            }
+                        }
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onCloseClick() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Close",
+                        tint = lsColors.textPrimary.copy(alpha = 0.78f),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                CockpitSlimSearchPill(
+                    query = searchQuery,
+                    onQueryChange = onSearchQueryChange,
+                    modifier = Modifier.weight(1f)
+                )
+                if (showInlineNoneChip) {
+                    CockpitCompactNoneChip(
+                        isSelected = isNoneSelected,
+                        dynamicPrimary = dynamicPrimary,
+                        onSelectNone = onSelectNone
+                    )
+                }
+            }
         }
     }
 
@@ -244,115 +359,115 @@ internal fun CockpitGearPickerHeaderRow(
     }
 }
 
-/**
- * Tactical search text field.
- */
 @Composable
-internal fun CockpitGearPickerSearchBar(
+private fun CockpitSlimSearchPill(
     query: String,
     onQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val lsColors = LightspeedStyle.colors
-    TextField(
-        value = query,
-        onValueChange = onQueryChange,
-        placeholder = { Text(lsString(R.string.picker_gear_search), color = lsColors.textPrimary.copy(alpha = 0.45f), fontSize = 13.sp) },
-        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = lsColors.textPrimary.copy(alpha = 0.6f), modifier = Modifier.size(18.dp)) },
-        trailingIcon = {
-            if (query.isNotEmpty()) {
-                IconButton(onClick = { onQueryChange("") }) {
-                    Icon(Icons.Default.Close, contentDescription = "Clear", tint = lsColors.textPrimary.copy(alpha = 0.6f), modifier = Modifier.size(16.dp))
-                }
-            }
-        },
-        colors = TextFieldDefaults.colors(
-            focusedContainerColor = lsColors.textPrimary.copy(alpha = 0.08f),
-            unfocusedContainerColor = lsColors.textPrimary.copy(alpha = 0.05f),
-            focusedTextColor = lsColors.textPrimary,
-            unfocusedTextColor = lsColors.textPrimary,
-            focusedIndicatorColor = Color.Transparent,
-            unfocusedIndicatorColor = Color.Transparent,
-            disabledIndicatorColor = Color.Transparent
-        ),
-        shape = RoundedCornerShape(16.dp),
+    val pillShape = RoundedCornerShape(12.dp)
+    Row(
         modifier = modifier
-            .fillMaxWidth()
-            .padding(bottom = 8.dp),
-        singleLine = true
-    )
+            .height(36.dp)
+            .clip(pillShape)
+            .background(lsColors.textPrimary.copy(alpha = 0.06f))
+            .border(0.8.dp, lsColors.textPrimary.copy(alpha = 0.11f), pillShape)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Default.Search,
+            contentDescription = null,
+            tint = lsColors.textPrimary.copy(alpha = 0.58f),
+            modifier = Modifier.size(16.dp)
+        )
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            if (query.isEmpty()) {
+                Text(
+                    text = lsString(R.string.picker_gear_search),
+                    color = lsColors.textPrimary.copy(alpha = 0.42f),
+                    fontSize = 12.2.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                cursorBrush = SolidColor(lsColors.accent),
+                textStyle = TextStyle(
+                    color = lsColors.textPrimary,
+                    fontSize = 12.5.sp
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        if (query.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .clickable { onQueryChange("") },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Clear",
+                    tint = lsColors.textPrimary.copy(alpha = 0.65f),
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+        }
+    }
 }
 
-/**
- * None / Clear action row for single-select mode.
- */
 @Composable
-internal fun CockpitGearPickerNoneRow(
+private fun CockpitCompactNoneChip(
     isSelected: Boolean,
     dynamicPrimary: Color,
     onSelectNone: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val lsColors = LightspeedStyle.colors
+    val chipShape = RoundedCornerShape(12.dp)
     Row(
         modifier = modifier
-            .fillMaxWidth()
-            .padding(bottom = 8.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (isSelected) dynamicPrimary.copy(alpha = 0.28f) else lsColors.textPrimary.copy(alpha = 0.04f))
-            .border(1.dp, if (isSelected) dynamicPrimary.copy(alpha = 0.65f) else lsColors.textPrimary.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
-            .clickable { onSelectNone() }
-            .padding(horizontal = 12.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(Icons.Default.Close, contentDescription = null, tint = LightspeedTokens.StatusErrorSoft, modifier = Modifier.size(20.dp))
-        Spacer(modifier = Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(lsString(R.string.picker_none_action), color = lsColors.textPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
-            Text(lsString(R.string.picker_none_action_sub), color = lsColors.textSecondary.copy(alpha = 0.5f), fontSize = 10.5.sp)
-        }
-        if (isSelected) {
-            Box(
-                modifier = Modifier
-                    .background(dynamicPrimary, CircleShape)
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(lsString(R.string.cc_common_active), color = Color.Black, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
-            }
-        }
-    }
-}
-
-/**
- * Advisory Warning Banner for Deep Activities.
- */
-@Composable
-internal fun CockpitGearPickerWarningBanner(modifier: Modifier = Modifier) {
-    val lsColors = LightspeedStyle.colors
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(bottom = 8.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(lsColors.accentWarn.copy(alpha = 0.12f))
-            .border(1.dp, lsColors.accentWarn.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(imageVector = Icons.Default.WarningAmber, contentDescription = null, tint = lsColors.accentWarn, modifier = Modifier.size(16.dp))
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = lsString(R.string.picker_deep_warn),
-                fontSize = 11.sp,
-                color = LightspeedTokens.StatusGoldBadge,
-                lineHeight = 14.sp
+            .height(36.dp)
+            .clip(chipShape)
+            .background(
+                if (isSelected) dynamicPrimary.copy(alpha = 0.24f)
+                else lsColors.textPrimary.copy(alpha = 0.05f)
             )
-        }
+            .border(
+                width = if (isSelected) 1.1.dp else 0.8.dp,
+                color = if (isSelected) dynamicPrimary.copy(alpha = 0.72f)
+                else lsColors.textPrimary.copy(alpha = 0.12f),
+                shape = chipShape
+            )
+            .clickable { onSelectNone() }
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Default.Block,
+            contentDescription = null,
+            tint = if (isSelected) dynamicPrimary else LightspeedTokens.StatusErrorSoft,
+            modifier = Modifier.size(14.dp)
+        )
+        Text(
+            text = lsString(R.string.cc_common_none),
+            color = if (isSelected) lsColors.textPrimary else lsColors.textSecondary,
+            fontSize = 12.sp,
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+            maxLines = 1
+        )
     }
 }
 
@@ -367,18 +482,21 @@ internal fun CockpitGearPickerBottomBar(
     onSave: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val config = LocalConfiguration.current
+    val isCompactLandscape = config.screenWidthDp > config.screenHeightDp && config.screenHeightDp < 540
+    val barHeight = if (isCompactLandscape) 38.dp else 44.dp
     val lsColors = LightspeedStyle.colors
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 14.dp),
+            .padding(top = if (isCompactLandscape) 8.dp else 12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         OutlinedButton(
             onClick = onCancel,
             modifier = Modifier
                 .weight(1f)
-                .height(46.dp),
+                .height(barHeight),
             shape = RoundedCornerShape(12.dp),
             border = BorderStroke(1.dp, lsColors.textPrimary.copy(alpha = 0.20f))
         ) {
@@ -391,7 +509,7 @@ internal fun CockpitGearPickerBottomBar(
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier
                 .weight(1f)
-                .height(46.dp)
+                .height(barHeight)
         ) {
             Text(lsString(R.string.picker_save_cnt, selectedCount), color = lsColors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
         }

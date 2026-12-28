@@ -30,6 +30,7 @@ internal fun LightspeedAccessibilityService.initializeServiceSession() {
     com.sbf.lightspeed.system.display.LightspeedRefreshRateEngine.warmCacheAsync(this)
     LightspeedShizukuBatteryDrainStore.prewarmAsync(applicationContext)
     LightspeedKeyEngine.startShizukuPowerMonitor(this)
+    LightspeedThreeFingerEngine.syncState(this)
     PowerLongPressTakeover.sync(this)
     LightspeedWatchdogEngine.initSentinel(this)
     LightspeedWatchdogEngine.registerFastTriggers(this)
@@ -148,15 +149,15 @@ internal fun LightspeedAccessibilityService.initializeServiceSession() {
             old.dataBridge.destroy()
             try { windowManager?.removeView(old) } catch (_: Exception) {}
         }
+        // Create right/main Cruise host instance; updateOverlaysVisibility() attaches it on demand
         overlayView = LightspeedCruiseOverlay(this)
-        windowManager?.addView(overlayView, windowParams)
-        overlayView?.post { overlayView?.updateMetricsDimensions() }
-    } catch (e: Exception) { logSwallowed("LightspeedAccessibilityService", "addOverlayView", e) }
+    } catch (e: Exception) { logSwallowed("LightspeedAccessibilityService", "initOverlayView", e) }
 
-    // 2. Initialize Left Deflector Wing Overlay Window
+    // 2. Initialize Left Deflector Wing Params (view attaches lazily only when Left Deflector is enabled & visible)
+    val initialWingHeightPx = (300f * resources.displayMetrics.density).toInt().coerceAtLeast(100)
     leftWingWindowParams = WindowManager.LayoutParams(
         edgeWidthPx,
-        WindowManager.LayoutParams.WRAP_CONTENT,
+        initialWingHeightPx,
         WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
         overlayFlags,
         PixelFormat.TRANSLUCENT
@@ -170,21 +171,17 @@ internal fun LightspeedAccessibilityService.initializeServiceSession() {
             blurBehindRadius = 0
         }
     }
+    leftWingOverlayView?.let { old ->
+        try { windowManager?.removeView(old) } catch (_: Exception) {}
+        leftWingOverlayView = null
+    }
 
-    try {
-        leftWingOverlayView?.let { old ->
-            try { windowManager?.removeView(old) } catch (_: Exception) {}
-        }
-        leftWingOverlayView = LightspeedLeftWingOverlay(this, this)
-        windowManager?.addView(leftWingOverlayView, leftWingWindowParams)
-        leftWingOverlayView?.post { leftWingOverlayView?.updateMetricsDimensions() }
-    } catch (e: Exception) { logSwallowed("LightspeedAccessibilityService", "addLeftWingOverlay", e) }
-
-    // 3. Initialize Status Bar Overlay Window
+    // 3. Initialize Sensor Touch Targets & On-Demand Top HUD Lifecycle
     val prefs = defaultPrefs()
     prefs.registerOnSharedPreferenceChangeListener(prefChangeListener)
-    setupStatusBarOverlay(prefs)
-    setupNotchOverlay()
+    registerOverlayTelemetryLifecycle()
+    setupSensorTouchOverlay(prefs)
+    setupBottomSensorTouchOverlay(prefs)
 
     // 4. Initialize Back Tap Engine
     LightspeedBackTapEngine.init(this)

@@ -63,6 +63,7 @@ object ConfigVaultDomainClassifier {
         "pref_keep_haptics_in_battery_saver" to VaultSyncDomain.SYSTEM_DECKS_AND_WELLNESS,
         "pref_manual_native_rotation_policy" to VaultSyncDomain.SYSTEM_DECKS_AND_WELLNESS,
         "pref_privacy_muted_checks" to VaultSyncDomain.SYSTEM_DECKS_AND_WELLNESS,
+        "pref_stay_on_while_charging" to VaultSyncDomain.SYSTEM_DECKS_AND_WELLNESS,
         "pref_video_override_packages" to VaultSyncDomain.SYSTEM_DECKS_AND_WELLNESS,
         "pref_service_intentionally_stopped" to VaultSyncDomain.DEVICE_LOCAL_GEOMETRY_AND_HARDWARE
     )
@@ -198,6 +199,8 @@ object ConfigVaultDomainClassifier {
         "pref_rail_" to VaultSyncDomain.SYSTEM_DECKS_AND_WELLNESS,
         "pref_media_" to VaultSyncDomain.SYSTEM_DECKS_AND_WELLNESS,
         "pref_refueling_" to VaultSyncDomain.SYSTEM_DECKS_AND_WELLNESS,
+        "pref_touch_lock_" to VaultSyncDomain.SYSTEM_DECKS_AND_WELLNESS,
+        "pref_sync_trigger" to VaultSyncDomain.SYSTEM_DECKS_AND_WELLNESS,
         "pref_unified_" to VaultSyncDomain.SYSTEM_DECKS_AND_WELLNESS,
         "pref_screen_time_" to VaultSyncDomain.SYSTEM_DECKS_AND_WELLNESS,
         "pref_firewall_" to VaultSyncDomain.SYSTEM_DECKS_AND_WELLNESS,

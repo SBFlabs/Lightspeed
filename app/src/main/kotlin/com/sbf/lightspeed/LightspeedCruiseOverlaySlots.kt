@@ -123,6 +123,7 @@ internal fun LightspeedCruiseOverlay.refreshOverscrollSlots() {
     settingsRevealHapticFired = false
     overScrollAnchorRawY = -1f
     isSearchHubTabScrubbing = false
+    com.sbf.lightspeed.settings.CentralCommandQuickHopSession.reset()
     activeSearchHubTabIndex = 0
     searchHubScrubStartFlankDist = 0f
 }

@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -45,6 +46,8 @@ import com.sbf.lightspeed.system.lsString
 import com.sbf.lightspeed.ui.theme.LightspeedStyle
 
 private const val SBF_SUPPORT_EMAIL = "sbflabs@gmail.com"
+internal const val GMD_PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=com.goodmooddroid.gestures"
+internal const val GMD_XDA_THREAD_URL = "https://xdaforums.com/t/app-12-17-gmd-gestures-is-back-after-10-years-major-2026-rewrite-shizuku.1535740/"
 
 private data class CreditProjectEntry(
     val name: String,
@@ -76,7 +79,7 @@ internal fun openSbfSupportEmail(context: Context, versionLine: String) {
 }
 
 /** Opens an external project/store URL via standard ACTION_VIEW (zero INTERNET permission). */
-private fun openExternalCreditUrl(context: Context, url: String) {
+internal fun openExternalCreditUrl(context: Context, url: String) {
     CentralCommandOverlayHost.dismiss()
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -156,6 +159,21 @@ fun LightspeedCreditsDialog(onDismiss: () -> Unit) {
                 )
 
                 HorizontalDivider(color = lsColors.borderSubtle.copy(alpha = 0.5f), thickness = 0.6.dp)
+
+                // Section 2 Hero Heading: Community Inspirations & Standalone Picks
+                CreditsNarrativeBlock(
+                    title = lsString(R.string.about_credits_sec_cleanroom),
+                    body = lsString(R.string.about_credits_body_cleanroom),
+                    accentTint = primary,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.Explore,
+                            contentDescription = null,
+                            tint = primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                )
 
                 // Category 1: Search & Browsers
                 CreditsCategoryBlock(
@@ -279,6 +297,15 @@ fun LightspeedCreditsDialog(onDismiss: () -> Unit) {
                                 "GitHub" to "https://github.com/sameerasw/essentials",
                                 "Overcast" to "https://play.google.com/store/apps/details?id=com.sameerasw.overcast",
                                 "Essential WatchFace" to "https://play.google.com/store/apps/details?id=com.sameerasw.essentials.watchface"
+                            )
+                        ),
+                        CreditProjectEntry(
+                            name = "GMD Gesture Control",
+                            tag = "GMD Gestures",
+                            note = lsString(R.string.about_credits_note_gmd),
+                            links = listOf(
+                                "Play Store" to GMD_PLAY_STORE_URL,
+                                "XDA" to GMD_XDA_THREAD_URL
                             )
                         ),
                         CreditProjectEntry(
@@ -636,12 +663,12 @@ fun OpenSourceLicensesDialog(onDismiss: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "Shizuku API & Provider\nCopyright (c) 2021 RikkaW\nLicensed under the MIT License.",
+                    text = "AndroidX & Jetpack Compose\nCopyright (c) The Android Open Source Project\nLicensed under the Apache License, Version 2.0\nhttps://www.apache.org/licenses/LICENSE-2.0",
                     fontSize = 11.5.sp,
                     color = lsColors.textPrimary
                 )
                 Text(
-                    text = "AndroidX & Jetpack Compose\nCopyright (c) The Android Open Source Project\nLicensed under the Apache License, Version 2.0\nhttps://www.apache.org/licenses/LICENSE-2.0",
+                    text = "Shizuku API & Provider\nCopyright (c) 2021 RikkaW\nLicensed under the MIT License.",
                     fontSize = 11.5.sp,
                     color = lsColors.textPrimary
                 )

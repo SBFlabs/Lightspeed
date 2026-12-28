@@ -359,11 +359,32 @@ internal fun LightspeedCruiseOverlay.handleCockpitHangarAccordionTouch(
                 return true
             }
 
-            // Sub-row 4: 3-Way Color Engine Selector
+            // Sub-row 4: Gear Icon Size Slider (0.65x .. 1.50x)
+            val iconLabelW = 92f * d
+            val iconLabelRect = RectF(leftX, layout.sub4Y - 14f * d, leftX + iconLabelW, layout.sub4Y + 14f * d)
+            val trackLeft = leftX + iconLabelW + gap + 6f * d
+            val trackRight = rightX - 6f * d
+            val sliderHitRect = RectF(trackLeft - 8f * d, layout.sub4Y - 15f * d, trackRight + 8f * d, layout.sub4Y + 15f * d)
+            if (iconLabelRect.contains(x, y)) {
+                CockpitGearRepository.setGearIconSizeScale(context, 1.0f)
+                triggerHardwareHaptic(24, 120)
+                invalidate()
+                return true
+            }
+            if (sliderHitRect.contains(x, y)) {
+                hangarIconSliderActive = true
+                hangarIconSliderLeft = trackLeft
+                hangarIconSliderRight = trackRight
+                updateHangarIconSliderFromX(x)
+                triggerHardwareHaptic(18, 100)
+                return true
+            }
+
+            // Sub-row 5: 3-Way Color Engine Selector
             val colW = (deckW - (gap * 2f)) / 3f
-            val col1Rect = RectF(leftX, layout.sub4Y - 14f * d, leftX + colW, layout.sub4Y + 14f * d)
-            val col2Rect = RectF(leftX + colW + gap, layout.sub4Y - 14f * d, leftX + colW * 2f + gap, layout.sub4Y + 14f * d)
-            val col3Rect = RectF(rightX - colW, layout.sub4Y - 14f * d, rightX, layout.sub4Y + 14f * d)
+            val col1Rect = RectF(leftX, layout.sub5Y - 14f * d, leftX + colW, layout.sub5Y + 14f * d)
+            val col2Rect = RectF(leftX + colW + gap, layout.sub5Y - 14f * d, leftX + colW * 2f + gap, layout.sub5Y + 14f * d)
+            val col3Rect = RectF(rightX - colW, layout.sub5Y - 14f * d, rightX, layout.sub5Y + 14f * d)
             if (col1Rect.contains(x, y)) {
                 prefs.edit().putString(LightspeedPreferences.KEY_COCKPIT_COLOR_MODE, LightspeedPreferences.COCKPIT_COLOR_MODE_THEME_12).apply()
                 com.sbf.lightspeed.system.CockpitGimbalConfigCache.flush()
@@ -386,8 +407,8 @@ internal fun LightspeedCruiseOverlay.handleCockpitHangarAccordionTouch(
                 return true
             }
 
-            // Sub-row 5: Browse 13 Themes Deep-Link (Flight Control Deck)
-            val browseThemesRect = RectF(leftX, layout.sub5Y - 14f * d, rightX, layout.sub5Y + 14f * d)
+            // Sub-row 6: Browse 13 Themes Deep-Link (Flight Control Deck)
+            val browseThemesRect = RectF(leftX, layout.sub6Y - 14f * d, rightX, layout.sub6Y + 14f * d)
             if (browseThemesRect.contains(x, y)) {
                 triggerHardwareHaptic(25, 140)
                 com.sbf.lightspeed.system.CockpitGimbalConfigCache.clearPreview()
@@ -398,4 +419,17 @@ internal fun LightspeedCruiseOverlay.handleCockpitHangarAccordionTouch(
         }
     }
     return false
+}
+
+internal var hangarIconSliderActive: Boolean = false
+internal var hangarIconSliderLeft: Float = 0f
+internal var hangarIconSliderRight: Float = 1f
+
+internal fun LightspeedCruiseOverlay.updateHangarIconSliderFromX(x: Float) {
+    val frac = ((x - hangarIconSliderLeft) / (hangarIconSliderRight - hangarIconSliderLeft).coerceAtLeast(1f)).coerceIn(0f, 1f)
+    val stepped = (kotlin.math.round((0.65f + frac * (1.50f - 0.65f)) * 20f) / 20f).coerceIn(0.65f, 1.50f)
+    if (kotlin.math.abs(CockpitGearRepository.getGearIconSizeScale(context) - stepped) >= 0.01f) {
+        CockpitGearRepository.setGearIconSizeScale(context, stepped)
+        invalidate()
+    }
 }

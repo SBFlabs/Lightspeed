@@ -225,7 +225,11 @@ object UnifiedSystemDeckHost {
             if (!CentralCommandActivity.isActive) {
                 CentralCommandBackdropBlur.onWindowHidden(false)
             }
-            com.sbf.lightspeed.LightspeedAccessibilityService.instance?.updateOverlaysVisibility()
+            com.sbf.lightspeed.LightspeedAccessibilityService.instance?.let { svc ->
+                svc.updateOverlaysVisibility()
+                SonicVoiceIsolationEngine.teardownIfIdle(svc.applicationContext)
+                com.sbf.lightspeed.settings.GuidebookSessionMemory.consumeExternalReturnAndReopen(svc)
+            }
         }
     }
 

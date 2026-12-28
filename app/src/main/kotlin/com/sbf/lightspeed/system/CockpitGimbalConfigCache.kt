@@ -19,6 +19,7 @@ object CockpitGimbalConfigCache {
     @Volatile private var cachedGearShape: String? = null
     @Volatile private var cachedDpiIndependent: Boolean? = null
     @Volatile private var cachedCustomDiameterScale: Float? = null
+    @Volatile private var cachedIconSizeScale: Float? = null
     @Volatile private var cachedUnitScale: Float? = null
     @Volatile private var cachedColorMode: String? = null
     @Volatile var lastResolvedPalette: CanvasThemePalette? = null
@@ -55,6 +56,7 @@ object CockpitGimbalConfigCache {
             key == LightspeedPreferences.KEY_GEAR_SHAPE ||
             key == LightspeedPreferences.KEY_GEAR_DPI_INDEPENDENT ||
             key == LightspeedPreferences.KEY_GEAR_CUSTOM_DIAMETER_SCALE ||
+            key == LightspeedPreferences.KEY_GEAR_ICON_SIZE_SCALE ||
             key == LightspeedPreferences.KEY_COCKPIT_COLOR_MODE ||
             key == LightspeedPreferences.KEY_DECK_STYLE
         ) {
@@ -80,6 +82,7 @@ object CockpitGimbalConfigCache {
         cachedGearShape = null
         cachedDpiIndependent = null
         cachedCustomDiameterScale = null
+        cachedIconSizeScale = null
         cachedUnitScale = null
         cachedColorMode = null
         lastResolvedPalette = null
@@ -144,6 +147,14 @@ object CockpitGimbalConfigCache {
         ensureListener(context)
         val v = CockpitGearRepository.getGearCustomDiameterScale(context)
         cachedCustomDiameterScale = v
+        return v
+    }
+
+    fun getIconSizeScale(context: Context): Float {
+        cachedIconSizeScale?.let { return it }
+        ensureListener(context)
+        val v = CockpitGearRepository.getGearIconSizeScale(context)
+        cachedIconSizeScale = v
         return v
     }
 

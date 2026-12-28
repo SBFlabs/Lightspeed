@@ -224,4 +224,83 @@ class SafSyncForensicsAndMergeTest {
         assertTrue(SafSyncIoHelpers.isLocalOnlySyncMetadataFile("saf_actions_tombstones.json"))
         assertFalse(SafSyncIoHelpers.isLocalOnlySyncMetadataFile("search_action_items.json"))
     }
+
+    @Test
+    fun mergeSyncTriggerConfig_prefersNewerTimestampAndAvoidsPingPong() {
+        val local = SafSyncMergeLogic.SyncTriggerConfig(
+            appOpen = true,
+            screenUnlock = false,
+            onEdit = true,
+            folderWatcher = true,
+            updatedAtMs = 1_000L
+        )
+        val remoteNewer = SafSyncMergeLogic.SyncTriggerConfig(
+            appOpen = true,
+            screenUnlock = true,
+            onEdit = false,
+            folderWatcher = true,
+            updatedAtMs = 2_000L
+        )
+        val pull = SafSyncMergeLogic.mergeSyncTriggerConfig(local, remoteNewer)
+        assertTrue(pull.changedLocal)
+        assertFalse(pull.changedRemote)
+        assertTrue(pull.config.screenUnlock)
+        assertFalse(pull.config.onEdit)
+
+        val converged = SafSyncMergeLogic.mergeSyncTriggerConfig(pull.config, remoteNewer)
+        assertFalse(converged.changedLocal)
+        assertFalse(converged.changedRemote)
+    }
+
+    @Test
+    fun shouldDispatchAutoPull_bypassesCooldownWhenNotificationDirtyFlagIsPending() {
+        // Respects disabled trigger even when dirty
+        assertFalse(
+            SafSyncMergeLogic.shouldDispatchAutoPull(
+                triggerEnabled = false,
+                hasPendingDirty = true,
+                nowMs = 100_000L,
+                lastSuccessMs = 95_000L,
+                lastDispatchMs = 0L,
+                cooldownMs = 60_000L,
+                inFlightGuardMs = 4_000L
+            )
+        )
+        // Within cooldown & clean -> skip
+        assertFalse(
+            SafSyncMergeLogic.shouldDispatchAutoPull(
+                triggerEnabled = true,
+                hasPendingDirty = false,
+                nowMs = 100_000L,
+                lastSuccessMs = 90_000L,
+                lastDispatchMs = 90_000L,
+                cooldownMs = 60_000L,
+                inFlightGuardMs = 4_000L
+            )
+        )
+        // Within cooldown & dirty (e.g. notification Mark Done) -> dispatch once in-flight guard passes
+        assertTrue(
+            SafSyncMergeLogic.shouldDispatchAutoPull(
+                triggerEnabled = true,
+                hasPendingDirty = true,
+                nowMs = 100_000L,
+                lastSuccessMs = 90_000L,
+                lastDispatchMs = 90_000L,
+                cooldownMs = 60_000L,
+                inFlightGuardMs = 4_000L
+            )
+        )
+        // In-flight burst guard always blocks rapid double-fire
+        assertFalse(
+            SafSyncMergeLogic.shouldDispatchAutoPull(
+                triggerEnabled = true,
+                hasPendingDirty = true,
+                nowMs = 100_000L,
+                lastSuccessMs = 10_000L,
+                lastDispatchMs = 98_000L,
+                cooldownMs = 60_000L,
+                inFlightGuardMs = 4_000L
+            )
+        )
+    }
 }

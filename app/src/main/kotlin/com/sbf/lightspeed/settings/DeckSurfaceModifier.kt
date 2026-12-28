@@ -71,7 +71,8 @@ fun Modifier.deckGlassSurface(
     withNoise: Boolean = true,
     colorScheme: ColorScheme = MaterialTheme.colorScheme,
     shapeOverride: Shape? = null,
-    useLightweightHudBlur: Boolean = false
+    useLightweightHudBlur: Boolean = false,
+    isStackedModal: Boolean = false
 ): Modifier {
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
@@ -135,6 +136,10 @@ fun Modifier.deckGlassSurface(
         val customOutline = shapeOverride?.takeIf { it !is RoundedCornerShape }
             ?.createOutline(safeSize, layoutDirection, density)
         val isGenericShape = customOutline is Outline.Generic
+        val isUniformRoundRect = customOutline == null &&
+            topLeftCr == topRightCr &&
+            topLeftCr == bottomRightCr &&
+            topLeftCr == bottomLeftCr
         val outlinePath = when (customOutline) {
             is Outline.Generic -> customOutline.path
             is Outline.Rounded -> Path().apply { addRoundRect(customOutline.roundRect) }
@@ -165,7 +170,8 @@ fun Modifier.deckGlassSurface(
             isApi28Plus = isApi28Plus,
             density = density,
             bottomCr = bottomRightCr,
-            useLightweightHudBlur = useLightweightHudBlur
+            useLightweightHudBlur = useLightweightHudBlur,
+            isStackedModal = isStackedModal
         )
 
         onDrawBehind {
@@ -191,46 +197,88 @@ fun Modifier.deckGlassSurface(
                 }
             }
 
-            // 3. Clipped interior optical layers
-            clipPath(outlinePath) {
+            if (isUniformRoundRect) {
+                // Fast analytical SDF rounded-rect path: zero clipPath stencil buffer allocation on Skia OpenGL.
                 drawIntoCanvas { canvas ->
-                    canvas.drawPath(outlinePath, cache.substratePaint)
-                    canvas.drawPath(outlinePath, cache.tintInfusionPaint)
+                    canvas.drawRoundRect(0f, 0f, w, h, cr.x, cr.y, cache.substratePaint)
+                    cache.tintInfusionPaint?.let {
+                        canvas.drawRoundRect(0f, 0f, w, h, cr.x, cr.y, it)
+                    }
                     cache.lavaRefractionPaint?.let {
-                        canvas.drawPath(outlinePath, it)
+                        canvas.drawRoundRect(0f, 0f, w, h, cr.x, cr.y, it)
                     }
                     cache.secondaryPocketPaint?.let {
-                        canvas.drawPath(outlinePath, it)
+                        canvas.drawRoundRect(0f, 0f, w, h, cr.x, cr.y, it)
                     }
                 }
 
                 if (noiseBrush != null && cache.noiseAlpha > 0.005f) {
-                    drawRect(brush = noiseBrush, alpha = cache.noiseAlpha)
+                    drawRoundRect(brush = noiseBrush, cornerRadius = cr, alpha = cache.noiseAlpha)
                 }
 
                 drawIntoCanvas { canvas ->
                     cache.topGlarePaint?.let {
-                        canvas.drawPath(outlinePath, it)
+                        canvas.drawRoundRect(0f, 0f, w, h, cr.x, cr.y, it)
                     }
                     cache.bottomCatchPaint?.let {
-                        canvas.drawPath(outlinePath, it)
+                        canvas.drawRoundRect(0f, 0f, w, h, cr.x, cr.y, it)
                     }
                     cache.innerCushionPaint?.let {
-                        canvas.drawPath(
-                            if (isGenericShape) outlinePath else cache.innerCushionPath,
-                            it
-                        )
+                        val ir = cache.innerRect
+                        val icr = cache.innerTopCr
+                        canvas.drawRoundRect(ir.left, ir.top, ir.right, ir.bottom, icr.x, icr.y, it)
                     }
-                    if (!isGenericShape && cache.specularPath != null && cache.specularPaint != null) {
+                    if (cache.specularPath != null && cache.specularPaint != null) {
                         canvas.drawPath(cache.specularPath, cache.specularPaint)
                     }
+                    cache.borderPaint?.let {
+                        canvas.drawRoundRect(0f, 0f, w, h, cr.x, cr.y, it)
+                    }
                 }
-            }
+            } else {
+                // 3. Clipped interior optical layers for asymmetric or custom shapes (e.g. bottom sheets)
+                clipPath(outlinePath) {
+                    drawIntoCanvas { canvas ->
+                        canvas.drawPath(outlinePath, cache.substratePaint)
+                        cache.tintInfusionPaint?.let {
+                            canvas.drawPath(outlinePath, it)
+                        }
+                        cache.lavaRefractionPaint?.let {
+                            canvas.drawPath(outlinePath, it)
+                        }
+                        cache.secondaryPocketPaint?.let {
+                            canvas.drawPath(outlinePath, it)
+                        }
+                    }
 
-            // 4. Crisp outer refractive / neon / chamfer border
-            drawIntoCanvas { canvas ->
-                cache.borderPaint?.let {
-                    canvas.drawPath(outlinePath, it)
+                    if (noiseBrush != null && cache.noiseAlpha > 0.005f) {
+                        drawRect(brush = noiseBrush, alpha = cache.noiseAlpha)
+                    }
+
+                    drawIntoCanvas { canvas ->
+                        cache.topGlarePaint?.let {
+                            canvas.drawPath(outlinePath, it)
+                        }
+                        cache.bottomCatchPaint?.let {
+                            canvas.drawPath(outlinePath, it)
+                        }
+                        cache.innerCushionPaint?.let {
+                            canvas.drawPath(
+                                if (isGenericShape) outlinePath else cache.innerCushionPath,
+                                it
+                            )
+                        }
+                        if (!isGenericShape && cache.specularPath != null && cache.specularPaint != null) {
+                            canvas.drawPath(cache.specularPath, cache.specularPaint)
+                        }
+                    }
+                }
+
+                // 4. Crisp outer refractive / neon / chamfer border
+                drawIntoCanvas { canvas ->
+                    cache.borderPaint?.let {
+                        canvas.drawPath(outlinePath, it)
+                    }
                 }
             }
         }
@@ -243,6 +291,9 @@ fun Modifier.deckGlassSurface(
  * 2. [Modifier.deckGlassSurface] rendering the full 12-theme optical stack (including outer neon bloom & 3D rotated depth sheets),
  * 3. Foreground content clipped to the card's rounded geometry.
  */
+val LocalHostOwnsWindowBlur = androidx.compose.runtime.staticCompositionLocalOf { false }
+val LocalIsStackedDeckWindow = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 @Composable
 fun DeckGlassCardSurface(
     modifier: Modifier = Modifier,
@@ -250,48 +301,67 @@ fun DeckGlassCardSurface(
     isFlyout: Boolean = false,
     shapeOverride: Shape? = null,
     useLightweightHudBlur: Boolean = false,
+    inAppBlurBehind: Boolean = false,
+    isStackedModal: Boolean = LocalIsStackedDeckWindow.current,
     content: @Composable BoxScope.() -> Unit
 ) {
     val activeSnapshot by DeckThemeManager.snapshotFlow.collectAsState()
     val snapshot = snapshotOverride ?: activeSnapshot
     val view = LocalView.current
     val blurMode by BackdropBlurModeManager.modeFlow.collectAsState()
-    val isBlurAvailable = (useLightweightHudBlur && CentralCommandBackdropBlur.backdropBitmap != null) ||
-        (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            (CentralCommandActivity.isCrossWindowBlurActive || CentralCommandBackdropBlur.backdropBitmap != null))
+    val hostOwnsWindowBlur = LocalHostOwnsWindowBlur.current
+    val wm = remember(view.context) {
+        view.context.getSystemService(android.view.WindowManager::class.java)
+    }
+    val usingNativeBlur = !inAppBlurBehind && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+        BackdropBlurModeManager.shouldUseNativeBlur(wm, blurMode) &&
+        snapshot.windowBlurRadiusPx > 0
+    val usingScreenshotBlur = !inAppBlurBehind && CentralCommandBackdropBlur.backdropBitmap != null &&
+        (useLightweightHudBlur ||
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                BackdropBlurModeManager.shouldUseScreenshotBlur(wm, blurMode) &&
+                snapshot.windowBlurRadiusPx > 0))
+    val isBlurAvailable = inAppBlurBehind || usingNativeBlur || usingScreenshotBlur
     val shape = remember(shapeOverride, snapshot.cornerRadiusDp) {
         shapeOverride ?: RoundedCornerShape(snapshot.cornerRadiusDp.dp)
     }
     val dialogWindow = LocalDeckDialogWindow.current ?: (view.parent as? DialogWindowProvider)?.window
 
-    DisposableEffect(dialogWindow) {
-        if (dialogWindow != null) {
+    DisposableEffect(dialogWindow, hostOwnsWindowBlur) {
+        if (!hostOwnsWindowBlur && dialogWindow != null) {
             CentralCommandBackdropBlur.registerHostWindow(dialogWindow)
         }
         onDispose {
-            if (dialogWindow != null) {
+            if (!hostOwnsWindowBlur && dialogWindow != null) {
                 CentralCommandBackdropBlur.unregisterHostWindow(dialogWindow)
             }
         }
     }
 
-    // Hardware window blur for modal dialog windows & standalone overlay decks.
-    // Keyed via LaunchedEffect so scrolling or unrelated recompositions never mutate WindowManager attributes.
+    // Hardware window blur for standalone modal dialog windows.
+    // Skipped when an outer overlay host (CentralCommandOverlayHost / CentralCommandStandaloneDeckHost)
+    // already owns the window's blur & dimAmount so child cards never overwrite targetDim = 0f.
     val density = LocalDensity.current
     val cornerPx = with(density) { snapshot.cornerRadiusDp.dp.toPx() }
+    val (stackedBlurPx, stackedDimAmount) = BackdropBlurModeManager.resolveStackedWindowBlurAndDim(
+        snapshot = snapshot,
+        isStackedOverDeck = isStackedModal || isFlyout
+    )
     LaunchedEffect(
+        hostOwnsWindowBlur,
         dialogWindow,
-        snapshot.dimAmount,
-        snapshot.windowBlurRadiusPx,
+        stackedDimAmount,
+        stackedBlurPx,
         blurMode,
         useLightweightHudBlur,
         cornerPx
     ) {
+        if (hostOwnsWindowBlur) return@LaunchedEffect
         val currentDialogWindow = dialogWindow ?: (view.parent as? DialogWindowProvider)?.window
-        BackdropBlurModeManager.applyWindowDimAmount(currentDialogWindow, snapshot.dimAmount)
+        BackdropBlurModeManager.applyWindowDimAmount(currentDialogWindow, stackedDimAmount)
         BackdropBlurModeManager.applyWindowBlurFlags(
             view = view,
-            blurRadiusPx = snapshot.windowBlurRadiusPx,
+            blurRadiusPx = stackedBlurPx,
             mode = blurMode,
             window = currentDialogWindow,
             clampMinRadius = 0,
@@ -301,20 +371,23 @@ fun DeckGlassCardSurface(
     }
 
     Box(modifier = modifier) {
-        // Layer 1: Clipped fallback hardware blur strictly inside the card's rounded bounds
-        // Hardware RenderNode clip keeps Layer 1 isolated from foreground scroll invalidations.
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .graphicsLayer {
-                    this.shape = shape
-                    this.clip = true
-                }
-        ) {
-            ClippedFallbackBlurLayer(
-                snapshot = snapshot,
-                useLightweightHudBlur = useLightweightHudBlur
-            )
+        // Layer 1: Clipped fallback hardware blur strictly inside the card's rounded bounds.
+        // Only mounted when screenshot/lightweight fallback blur actually renders content;
+        // skipped on Material 3 and Native-Blur devices to avoid an empty clipped RenderNode.
+        if (!inAppBlurBehind && (usingScreenshotBlur || useLightweightHudBlur)) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .graphicsLayer {
+                        this.shape = shape
+                        this.clip = true
+                    }
+            ) {
+                ClippedFallbackBlurLayer(
+                    snapshot = snapshot,
+                    useLightweightHudBlur = useLightweightHudBlur
+                )
+            }
         }
 
         // Layer 2: Unified 12-theme optical surface (draws outer glow/depth sheets + clipped glass finish)
@@ -326,7 +399,8 @@ fun DeckGlassCardSurface(
                     isBlurAvailable = isBlurAvailable,
                     isFlyout = isFlyout,
                     shapeOverride = shape,
-                    useLightweightHudBlur = useLightweightHudBlur
+                    useLightweightHudBlur = useLightweightHudBlur,
+                    isStackedModal = isStackedModal
                 )
         )
 
@@ -413,6 +487,19 @@ fun DeckThemeSnapshot.resolveOpticalColors(): OpticalSurfaceColors {
     )
 }
 
+internal object DeckDropdownBlurTracker {
+    private val _activeCount = kotlinx.coroutines.flow.MutableStateFlow(0)
+    val activeCount: kotlinx.coroutines.flow.StateFlow<Int> = _activeCount
+
+    fun onOpen() {
+        _activeCount.value = (_activeCount.value + 1).coerceAtLeast(1)
+    }
+
+    fun onClose() {
+        _activeCount.value = (_activeCount.value - 1).coerceAtLeast(0)
+    }
+}
+
 /**
  * 12-Theme Optical Dropdown Menu.
  * Wraps [DropdownMenu] in the authentic glass optical stack of the active theme
@@ -448,6 +535,17 @@ fun DeckThemedDropdownMenu(
         Modifier.width(anchorWidth).then(modifier).clip(shape)
     } else {
         Modifier.widthIn(min = 180.dp, max = 260.dp).then(modifier).clip(shape)
+    }
+
+    DisposableEffect(expanded) {
+        if (expanded) {
+            DeckDropdownBlurTracker.onOpen()
+        }
+        onDispose {
+            if (expanded) {
+                DeckDropdownBlurTracker.onClose()
+            }
+        }
     }
 
     DropdownMenu(
@@ -520,12 +618,16 @@ fun DeckThemedDropdownMenu(
                     }
 
                     // Layer 2: Unified 12-theme optical surface
+                    // On API 31+ with blur enabled, MainSettingsScreen applies live RenderEffect frost blur
+                    // behind open dropdowns; in Screenshot mode ClippedFallbackBlurLayer supplies the backdrop.
+                    val hasLiveDropdownBlur = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && snapshot.windowBlurRadiusPx > 0) ||
+                        CentralCommandBackdropBlur.backdropBitmap != null
                     Box(
                         modifier = Modifier
                             .matchParentSize()
                             .deckGlassSurface(
                                 snapshot = snapshot,
-                                isBlurAvailable = true,
+                                isBlurAvailable = hasLiveDropdownBlur,
                                 isMiniTile = false,
                                 isFlyout = true
                             )
@@ -681,10 +783,10 @@ fun Modifier.verticalScrollWithEdgeFade(
     .verticalScroll(state = state, enabled = enabled)
 
 /**
- * Zero-offscreen edge feathering for high-throughput `LazyColumn` lists (Central Command tabs).
- * Avoids `CompositingStrategy.Offscreen` FBO allocations and per-pixel `layoutInfo` scans during
- * fling frames by drawing a cached substrate-tinted top/bottom feather driven only by boolean
- * boundary states (`canScrollBackward` / `canScrollForward`).
+ * Clean alpha-mask edge feathering for high-throughput `LazyColumn` lists (Central Command tabs,
+ * Cockpit Gear Picker). Driven strictly by boolean boundary states (`canScrollBackward` /
+ * `canScrollForward`) with cached [BlendMode.DstOut] gradient masks so translucent glass themes
+ * (such as Glass Lava) fade content alpha cleanly without painting dark opaque shadow bands.
  */
 @Composable
 fun Modifier.verticalLazyEdgeFade(
@@ -692,46 +794,61 @@ fun Modifier.verticalLazyEdgeFade(
     topFeatherDp: Dp = 14.dp,
     bottomFeatherDp: Dp = 16.dp
 ): Modifier {
-    val optical = LocalDeckTheme.current.resolveOpticalColors()
-    val edgeColor = remember(optical.panelColor) { optical.panelColor.copy(alpha = 0.72f) }
+    val snapshot = LocalDeckTheme.current
+    val isOpaqueMaterial3 = snapshot.styleId == DeckStylePresets.MATERIAL_3.styleId && snapshot.panelAlpha >= 0.99f
+    val solidContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
     val showTop by remember(listState) {
         androidx.compose.runtime.derivedStateOf { listState.canScrollBackward }
     }
     val showBottom by remember(listState) {
         androidx.compose.runtime.derivedStateOf { listState.canScrollForward }
     }
-    return this.drawWithCache {
-        val topPx = minOf(topFeatherDp.toPx(), size.height * 0.25f)
-        val botPx = minOf(bottomFeatherDp.toPx(), size.height * 0.25f)
-        val topBrush = Brush.verticalGradient(
-            0.0f to edgeColor,
-            1.0f to Color.Transparent,
-            startY = 0f,
-            endY = topPx.coerceAtLeast(1f)
-        )
-        val botStartY = (size.height - botPx).coerceAtLeast(0f)
-        val bottomBrush = Brush.verticalGradient(
-            0.0f to Color.Transparent,
-            1.0f to edgeColor,
-            startY = botStartY,
-            endY = size.height.coerceAtLeast(botStartY + 1f)
-        )
-        onDrawWithContent {
-            drawContent()
-            if (showTop && topPx > 2f) {
-                drawRect(
-                    brush = topBrush,
-                    topLeft = Offset.Zero,
-                    size = Size(size.width, topPx)
-                )
-            }
-            if (showBottom && botPx > 2f) {
-                drawRect(
-                    brush = bottomBrush,
-                    topLeft = Offset(0f, botStartY),
-                    size = Size(size.width, botPx)
-                )
+    return this
+        .graphicsLayer {
+            compositingStrategy = if (!isOpaqueMaterial3 && (showTop || showBottom)) {
+                CompositingStrategy.Offscreen
+            } else {
+                CompositingStrategy.Auto
             }
         }
-    }
+        .drawWithCache {
+            val topPx = minOf(topFeatherDp.toPx(), size.height * 0.25f)
+            val botPx = minOf(bottomFeatherDp.toPx(), size.height * 0.25f)
+            val fadeBase = if (isOpaqueMaterial3) solidContainerColor else Color.Black
+            val fadeBlend = if (isOpaqueMaterial3) BlendMode.SrcOver else BlendMode.DstOut
+            val topBrush = Brush.verticalGradient(
+                0.0f to fadeBase,
+                0.55f to fadeBase.copy(alpha = 0.50f),
+                1.0f to Color.Transparent,
+                startY = 0f,
+                endY = topPx.coerceAtLeast(1f)
+            )
+            val botStartY = (size.height - botPx).coerceAtLeast(0f)
+            val bottomBrush = Brush.verticalGradient(
+                0.0f to Color.Transparent,
+                0.45f to fadeBase.copy(alpha = 0.50f),
+                1.0f to fadeBase,
+                startY = botStartY,
+                endY = size.height.coerceAtLeast(botStartY + 1f)
+            )
+            onDrawWithContent {
+                drawContent()
+                if (showTop && topPx > 2f) {
+                    drawRect(
+                        brush = topBrush,
+                        topLeft = Offset.Zero,
+                        size = Size(size.width, topPx),
+                        blendMode = fadeBlend
+                    )
+                }
+                if (showBottom && botPx > 2f) {
+                    drawRect(
+                        brush = bottomBrush,
+                        topLeft = Offset(0f, botStartY),
+                        size = Size(size.width, botPx),
+                        blendMode = fadeBlend
+                    )
+                }
+            }
+        }
 }

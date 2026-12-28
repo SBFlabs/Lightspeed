@@ -82,8 +82,6 @@ import com.sbf.lightspeed.system.logSwallowed
 import com.sbf.lightspeed.system.lsString
 import com.sbf.lightspeed.ui.theme.LightspeedStyle
 
-private enum class SlotEdge { TOP, BOTTOM }
-
 @Composable
 fun SearchHubSettingsScreen(
     onBack: () -> Unit,
@@ -99,8 +97,6 @@ fun SearchHubSettingsScreen(
     val colors = MaterialTheme.colorScheme
     val lsColors = LightspeedStyle.colors
     var version by remember { mutableIntStateOf(0) } // bump to re-read prefs after edits
-    var slotDialog by remember { mutableStateOf<SlotEdge?>(null) }
-    var slotAppPicker by remember { mutableStateOf<SlotEdge?>(null) }
     var browserPicker by remember { mutableStateOf(false) }
     var showCustomUrlDialog by remember { mutableStateOf(false) }
     var showCalendarPicker by remember { mutableStateOf(false) }
@@ -141,8 +137,6 @@ fun SearchHubSettingsScreen(
     } else null
 
     @Suppress("UNUSED_EXPRESSION") version
-    val top = SearchSlotConfig.top(context)
-    val bottom = SearchSlotConfig.bottom(context)
     val historyMode = SearchHistoryStore.mode(context)
     val globalTargetBrowser = SearchEngineCatalog.globalTargetBrowser(context)
     val customTargetUrl = context.defaultPrefs().getString(LightspeedPreferences.KEY_SEARCH_CUSTOM_TARGET_URL, "").orEmpty()
@@ -198,12 +192,6 @@ fun SearchHubSettingsScreen(
         ).toDp()
     }
 
-    fun slotLabel(slot: OverscrollSlot) = when (slot) {
-        OverscrollSlot.SearchHub -> lsString(R.string.search_slot_hub)
-        OverscrollSlot.CentralCommand -> lsString(R.string.search_slot_cc)
-        is OverscrollSlot.ExternalApp -> slot.packageName
-    }
-
     CompositionLocalProvider(LocalContentColor provides lsColors.textPrimary) {
         Column(
             Modifier
@@ -241,12 +229,8 @@ fun SearchHubSettingsScreen(
                 }
             }
             LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { SectionLabel(lsString(R.string.search_section_slots)) }
-                item { ValueRow(lsString(R.string.search_slot_top), slotLabel(top)) { slotDialog = SlotEdge.TOP } }
-                item { ValueRow(lsString(R.string.search_slot_bottom), slotLabel(bottom)) { slotDialog = SlotEdge.BOTTOM } }
-
                 item {
-                    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             lsString(R.string.search_section_history),
                             fontWeight = FontWeight.Bold,
@@ -327,6 +311,19 @@ fun SearchHubSettingsScreen(
                     ) {
                         LightspeedHapticEngine.searchHubTick(context)
                         showSecondaryCalPicker = true
+                    }
+                }
+                item {
+                    val activeWeekMode = remember(version) {
+                        com.sbf.lightspeed.LightspeedCruiseHudPods.getWeekCycleMode(context)
+                    }
+                    ValueRow(
+                        lsString(R.string.search_week_start_label),
+                        com.sbf.lightspeed.LightspeedCruiseHudPods.weekCycleFullLabel(activeWeekMode)
+                    ) {
+                        LightspeedHapticEngine.searchHubTick(context)
+                        com.sbf.lightspeed.LightspeedCruiseHudPods.cycleWeekCycleMode(context)
+                        version++
                     }
                 }
                 item { SectionLabel(lsString(R.string.search_section_weather)) }
@@ -512,36 +509,6 @@ fun SearchHubSettingsScreen(
         }
     }
 
-    slotDialog?.let { edge ->
-        DeckDialog(
-            onDismissRequest = { slotDialog = null },
-            title = { Text(lsString(if (edge == SlotEdge.TOP) R.string.search_slot_top else R.string.search_slot_bottom)) },
-            dismissButton = { DeckButton(onClick = { slotDialog = null }) { Text(lsString(R.string.search_cancel)) } }
-        ) {
-            fun apply(slot: OverscrollSlot) {
-                if (edge == SlotEdge.TOP) SearchSlotConfig.setTop(context, slot) else SearchSlotConfig.setBottom(context, slot)
-                slotDialog = null; version++
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                DeckButton(modifier = Modifier.fillMaxWidth(), onClick = { apply(OverscrollSlot.SearchHub) }) { Text(lsString(R.string.search_slot_hub)) }
-                DeckButton(modifier = Modifier.fillMaxWidth(), onClick = { apply(OverscrollSlot.CentralCommand) }) { Text(lsString(R.string.search_slot_cc)) }
-                DeckButton(modifier = Modifier.fillMaxWidth(), onClick = { slotAppPicker = edge; slotDialog = null }) { Text(lsString(R.string.search_slot_app)) }
-            }
-        }
-    }
-    slotAppPicker?.let { edge ->
-        SearchAppPickerDialog(
-            title = lsString(R.string.search_slot_app),
-            mode = AppPickerMode.LAUNCHABLE_APP,
-            leadingOptions = emptyList(),
-            onPick = { pkg ->
-                val slot = OverscrollSlot.ExternalApp(pkg)
-                if (edge == SlotEdge.TOP) SearchSlotConfig.setTop(context, slot) else SearchSlotConfig.setBottom(context, slot)
-                slotAppPicker = null; version++
-            },
-            onDismiss = { slotAppPicker = null }
-        )
-    }
     if (browserPicker) {
         SearchAppPickerDialog(
             title = lsString(R.string.search_target_browser),

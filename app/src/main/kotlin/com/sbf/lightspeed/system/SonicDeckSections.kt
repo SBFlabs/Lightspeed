@@ -54,6 +54,8 @@ internal fun SonicDialogueSection(
     var bgMuffle by remember { mutableFloatStateOf(SonicVoiceIsolationEngine.backgroundMuffleLevel) }
     var customProfiles by remember { mutableStateOf(SonicVoiceIsolationEngine.getCustomProfiles(context)) }
     var profileNameInput by remember { mutableStateOf("") }
+    var showProfileCapNotice by remember { mutableStateOf(false) }
+    val isInfinityUnlocked = remember(showSaveDialog) { LightspeedInfinityManager.isUnlocked(context) }
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     val tint = Color(snapshot.effectiveTintArgb.toInt())
@@ -99,7 +101,7 @@ internal fun SonicDialogueSection(
             )
         }
 
-        // Horizontal Scrollable Acoustic Presets Row (MAX, Custom, + User Saved Profiles)
+        // Horizontal Scrollable Acoustic Presets Row (Film, Voice, Game, MAX, Custom, + User Saved Profiles)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -108,33 +110,40 @@ internal fun SonicDialogueSection(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // 1. MAX Preset
-            val isMaxSelected = activePreset == SonicVoiceIsolationEngine.PRESET_MAX
-            Box(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(if (isMaxSelected) tint.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.06f))
-                    .border(
-                        width = if (isMaxSelected) 1.dp else 0.6.dp,
-                        color = if (isMaxSelected) tint else Color.White.copy(alpha = 0.18f),
-                        shape = RoundedCornerShape(6.dp)
+            val builtinPresets = listOf(
+                SonicVoiceIsolationEngine.PRESET_CINEMA to lsString(R.string.sdeck_preset_cinema),
+                SonicVoiceIsolationEngine.PRESET_PODCAST to lsString(R.string.sdeck_preset_podcast),
+                SonicVoiceIsolationEngine.PRESET_GAMING to lsString(R.string.sdeck_preset_gaming),
+                SonicVoiceIsolationEngine.PRESET_MAX to lsString(R.string.sdeck_preset_max)
+            )
+            for ((presetId, presetLabel) in builtinPresets) {
+                val isPresetSelected = activePreset == presetId
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (isPresetSelected) tint.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.06f))
+                        .border(
+                            width = if (isPresetSelected) 1.dp else 0.6.dp,
+                            color = if (isPresetSelected) tint else Color.White.copy(alpha = 0.18f),
+                            shape = RoundedCornerShape(6.dp)
+                        )
+                        .clickable {
+                            activePreset = presetId
+                            SonicVoiceIsolationEngine.applyPreset(context, presetId)
+                            vocalBoost = SonicVoiceIsolationEngine.vocalBoostLevel
+                            bgMuffle = SonicVoiceIsolationEngine.backgroundMuffleLevel
+                        }
+                        .padding(horizontal = 11.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = presetLabel,
+                        fontSize = 9.sp,
+                        fontWeight = if (isPresetSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isPresetSelected) Color.White else Color.White.copy(alpha = 0.75f)
                     )
-                    .clickable {
-                        activePreset = SonicVoiceIsolationEngine.PRESET_MAX
-                        SonicVoiceIsolationEngine.applyPreset(context, SonicVoiceIsolationEngine.PRESET_MAX)
-                        vocalBoost = SonicVoiceIsolationEngine.vocalBoostLevel
-                        bgMuffle = SonicVoiceIsolationEngine.backgroundMuffleLevel
-                    }
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = lsString(R.string.sdeck_preset_max),
-                    fontSize = 9.sp,
-                    fontWeight = if (isMaxSelected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isMaxSelected) Color.White else Color.White.copy(alpha = 0.75f)
-                )
+                }
             }
 
             // 2. Custom Preset with HOLD ↗ to save
@@ -158,6 +167,8 @@ internal fun SonicDialogueSection(
                         },
                         onLongClick = {
                             profileNameInput = ""
+                            showProfileCapNotice = !isInfinityUnlocked &&
+                                customProfiles.size >= SonicVoiceIsolationEngine.FREE_CUSTOM_PROFILE_CAP
                             onShowSaveDialogChange(true)
                         }
                     )
@@ -269,37 +280,73 @@ internal fun SonicDialogueSection(
                             cursorColor = tint
                         )
                     )
+                    if (showProfileCapNotice) {
+                        Text(
+                            text = lsString(R.string.sdeck_profile_cap_msg),
+                            color = Color.White.copy(alpha = 0.8f),
+                            fontSize = 8.5.sp
+                        )
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         TextButton(
-                            onClick = { onShowSaveDialogChange(false) },
+                            onClick = {
+                                showProfileCapNotice = false
+                                onShowSaveDialogChange(false)
+                            },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                         ) {
                             Text(lsString(R.string.cc_dlg_cancel), color = Color.White.copy(alpha = 0.7f), fontSize = 9.sp)
                         }
                         Spacer(Modifier.width(6.dp))
-                        Button(
-                            onClick = {
-                                val cleanName = profileNameInput.trim()
-                                if (cleanName.isNotBlank() &&
-                                    !cleanName.equals(SonicVoiceIsolationEngine.PRESET_MAX, ignoreCase = true) &&
-                                    !cleanName.equals(SonicVoiceIsolationEngine.PRESET_CUSTOM, ignoreCase = true)
-                                ) {
-                                    SonicVoiceIsolationEngine.saveCustomProfile(context, cleanName, vocalBoost, bgMuffle)
-                                    customProfiles = SonicVoiceIsolationEngine.getCustomProfiles(context)
-                                    activePreset = cleanName
-                                    SonicVoiceIsolationEngine.applyPreset(context, cleanName)
+                        val cleanCandidate = profileNameInput.trim()
+                        val isOverwritingExisting = customProfiles.keys.any { it.equals(cleanCandidate, ignoreCase = true) }
+                        val hitsFreeCap = !isInfinityUnlocked &&
+                            !isOverwritingExisting &&
+                            customProfiles.size >= SonicVoiceIsolationEngine.FREE_CUSTOM_PROFILE_CAP
+                        if (hitsFreeCap) {
+                            Button(
+                                onClick = {
+                                    showProfileCapNotice = false
                                     onShowSaveDialogChange(false)
-                                }
-                            },
-                            enabled = profileNameInput.trim().isNotBlank(),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = tint)
-                        ) {
-                            Text(lsString(R.string.cc_common_save), color = Color.Black, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                    UnifiedSystemDeckHost.dismiss()
+                                    val openFlightIntent = android.content.Intent().apply {
+                                        putExtra(com.sbf.lightspeed.settings.EXTRA_OPEN_FLIGHT_DECK, true)
+                                    }
+                                    com.sbf.lightspeed.settings.CentralCommandActivity.launch(context, openFlightIntent)
+                                },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = tint)
+                            ) {
+                                Text(lsString(R.string.sdeck_unlock_profiles_cta), color = Color.Black, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            }
+                        } else {
+                            Button(
+                                onClick = {
+                                    val cleanName = profileNameInput.trim()
+                                    if (cleanName.isNotBlank() &&
+                                        SonicVoiceIsolationEngine.saveCustomProfile(context, cleanName, vocalBoost, bgMuffle)
+                                    ) {
+                                        customProfiles = SonicVoiceIsolationEngine.getCustomProfiles(context)
+                                        val matchedKey = customProfiles.keys.firstOrNull { it.equals(cleanName, ignoreCase = true) } ?: cleanName
+                                        activePreset = matchedKey
+                                        SonicVoiceIsolationEngine.applyPreset(context, matchedKey)
+                                        showProfileCapNotice = false
+                                        onShowSaveDialogChange(false)
+                                    } else if (!isInfinityUnlocked) {
+                                        showProfileCapNotice = true
+                                    }
+                                },
+                                enabled = cleanCandidate.isNotBlank() &&
+                                    SonicVoiceIsolationEngine.BUILTIN_PRESET_IDS.none { it.equals(cleanCandidate, ignoreCase = true) },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = tint)
+                            ) {
+                                Text(lsString(R.string.cc_common_save), color = Color.Black, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }

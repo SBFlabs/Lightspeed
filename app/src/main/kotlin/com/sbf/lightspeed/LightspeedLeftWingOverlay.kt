@@ -85,13 +85,19 @@ class LightspeedLeftWingOverlay(
     init {
         isClickable = true
         isFocusable = false
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
         prefs.registerOnSharedPreferenceChangeListener(prefListener)
         updateMetricsDimensions()
+        invalidate()
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration?) {
         super.onConfigurationChanged(newConfig)
         post {
+            if (!isAttachedToWindow && parent == null) return@post
             updateMetricsDimensions()
             invalidate()
         }
@@ -99,10 +105,41 @@ class LightspeedLeftWingOverlay(
 
     override fun onDetachedFromWindow() {
         glowDelegate.cancel()
+        if (isCurrentlyTouched || isScrubbing || currentGesture != "NONE") {
+            isCurrentlyTouched = false
+            isScrubbing = false
+            currentGesture = "NONE"
+            LightspeedStatusBarOverlay.clearInwardSwipeProgress()
+        }
         super.onDetachedFromWindow()
         prefs.unregisterOnSharedPreferenceChangeListener(prefListener)
         pendingTapRunnable?.let { uiHandler.removeCallbacks(it) }
         uiHandler.removeCallbacks(holdRunnable)
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (!hasWindowFocus && (isCurrentlyTouched || isScrubbing || currentGesture != "NONE")) {
+            isCurrentlyTouched = false
+            uiHandler.removeCallbacks(holdRunnable)
+            LightspeedStatusBarOverlay.clearInwardSwipeProgress()
+            if (isScrubbing || currentGesture == "SCRUBBING") {
+                LightspeedStatusBarOverlay.dismissActionHud(0L)
+            }
+            isScrubbing = false
+            currentGesture = "NONE"
+        }
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (visibility != View.VISIBLE && (isCurrentlyTouched || isScrubbing || currentGesture != "NONE")) {
+            isCurrentlyTouched = false
+            uiHandler.removeCallbacks(holdRunnable)
+            LightspeedStatusBarOverlay.clearInwardSwipeProgress()
+            isScrubbing = false
+            currentGesture = "NONE"
+        }
     }
 
     fun updateMetricsDimensions() {
@@ -140,21 +177,22 @@ class LightspeedLeftWingOverlay(
         val defaultTopH = 220
         val defaultBottomH = 250
 
+        val linkEdges = prefs.getBoolean(com.sbf.lightspeed.system.LightspeedPreferences.KEY_SIDEBAR_LINK_EDGES, false)
         if (isCustomLandscape) {
             val defCenterH = (prefs.getInt("${centerPrefix}_height", defaultCenterH) * 0.45f).toInt().coerceAtLeast(30)
-            val defCenterY = 0
+            val defCenterY = (prefs.getInt("${centerPrefix}_y_offset", defaultCenterY) * 0.5f).toInt()
             val defTopH = (prefs.getInt("${topPrefix}_height", defaultTopH) * 0.45f).toInt().coerceAtLeast(30)
             val defBottomH = (prefs.getInt("${bottomPrefix}_height", defaultBottomH) * 0.45f).toInt().coerceAtLeast(30)
 
             centerHeightPx = prefs.getInt("${centerPrefix}_height_landscape", defCenterH).toFloat() * density
             centerYOffsetPx = prefs.getInt("${centerPrefix}_y_offset_landscape", defCenterY).toFloat() * density
             topHeightPx = prefs.getInt("${topPrefix}_height_landscape", defTopH).toFloat() * density
-            bottomHeightPx = prefs.getInt("${bottomPrefix}_height_landscape", defBottomH).toFloat() * density
+            bottomHeightPx = if (linkEdges) topHeightPx else prefs.getInt("${bottomPrefix}_height_landscape", defBottomH).toFloat() * density
         } else {
             centerHeightPx = prefs.getInt("${centerPrefix}_height", defaultCenterH).toFloat() * density * landscapeScale
             centerYOffsetPx = prefs.getInt("${centerPrefix}_y_offset", defaultCenterY).toFloat() * density * landscapeYScale
             topHeightPx = prefs.getInt("${topPrefix}_height", defaultTopH).toFloat() * density * landscapeScale
-            bottomHeightPx = prefs.getInt("${bottomPrefix}_height", defaultBottomH).toFloat() * density * landscapeScale
+            bottomHeightPx = if (linkEdges) topHeightPx else prefs.getInt("${bottomPrefix}_height", defaultBottomH).toFloat() * density * landscapeScale
         }
 
         centerTouchWidthPx = prefs.getInt("${centerPrefix}_touch_width", 10).toFloat() * density
@@ -162,7 +200,7 @@ class LightspeedLeftWingOverlay(
         centerVisualWidthPx = prefs.getInt("${centerPrefix}_visual_width", 0).toFloat() * density
 
         topTouchWidthPx = prefs.getInt("${topPrefix}_touch_width", 10).toFloat() * density
-        bottomTouchWidthPx = prefs.getInt("${bottomPrefix}_touch_width", 10).toFloat() * density
+        bottomTouchWidthPx = if (linkEdges) topTouchWidthPx else prefs.getInt("${bottomPrefix}_touch_width", 10).toFloat() * density
 
         val centerY = (screenH / 2f) + centerYOffsetPx
         val centerTop = centerY - (centerHeightPx / 2f)
@@ -184,9 +222,14 @@ class LightspeedLeftWingOverlay(
                 lp.y = winY
                 lp.width = winWidth
                 lp.height = winHeight
-                try {
-                    wm.updateViewLayout(this, lp)
-                } catch (e: Exception) { logSwallowed("LightspeedLeftWingOverlay", "updateMetricsDimensions:188", e) }
+                if (isAttachedToWindow || parent != null) {
+                    try {
+                        wm.updateViewLayout(this, lp)
+                    } catch (e: Exception) { logSwallowed("LightspeedLeftWingOverlay", "updateMetricsDimensions:188", e) }
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                systemGestureExclusionRects = listOf(android.graphics.Rect(0, 0, winWidth, winHeight))
             }
             invalidate()
             return
@@ -206,11 +249,15 @@ class LightspeedLeftWingOverlay(
         val winHeight = (sharedBottomF - sharedTopF).toInt().coerceAtLeast(100)
         val winWidth = sharedWidthPx.toInt().coerceAtLeast(1)
         val winY = sharedTopF.toInt()
-        val topPad = (topLimit - sharedTopF).coerceAtLeast(0f)
+        val winHf = winHeight.toFloat()
+        val topRelTop = (topLimit - sharedTopF).coerceIn(0f, winHf)
+        val centerRelTop = (centerTop - sharedTopF).coerceIn(topRelTop, winHf)
+        val centerRelBot = (centerBottom - sharedTopF).coerceIn(centerRelTop, winHf)
+        val bottomRelBot = (bottomLimit - sharedTopF).coerceIn(centerRelBot, winHf)
 
-        topTouchBounds.set(0f, topPad, topTouchWidthPx, topPad + topHeightPx)
-        centerTouchBounds.set(0f, topPad + topHeightPx, centerTouchWidthPx, topPad + topHeightPx + centerHeightPx)
-        bottomTouchBounds.set(0f, topPad + topHeightPx + centerHeightPx, bottomTouchWidthPx, topPad + topHeightPx + centerHeightPx + bottomHeightPx)
+        topTouchBounds.set(0f, topRelTop, topTouchWidthPx, centerRelTop)
+        centerTouchBounds.set(0f, centerRelTop, centerTouchWidthPx, centerRelBot)
+        bottomTouchBounds.set(0f, centerRelBot, bottomTouchWidthPx, bottomRelBot)
 
         @Suppress("RtlHardcoded")
         if (lp.height != winHeight || lp.width != winWidth || lp.y != winY || lp.x != edgeOffsetPx || lp.gravity != (Gravity.TOP or Gravity.LEFT)) {
@@ -219,9 +266,14 @@ class LightspeedLeftWingOverlay(
             lp.y = winY
             lp.width = winWidth
             lp.height = winHeight
-            try {
-                wm.updateViewLayout(this, lp)
-            } catch (e: Exception) { logSwallowed("LightspeedLeftWingOverlay", "updateMetricsDimensions:214", e) }
+            if (isAttachedToWindow || parent != null) {
+                try {
+                    wm.updateViewLayout(this, lp)
+                } catch (e: Exception) { logSwallowed("LightspeedLeftWingOverlay", "updateMetricsDimensions:214", e) }
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            systemGestureExclusionRects = listOf(android.graphics.Rect(0, 0, winWidth, winHeight))
         }
     }
 
@@ -246,6 +298,9 @@ class LightspeedLeftWingOverlay(
     private var activeScrubVolumePct = -1
     private var activeScrubGravityStop = -1
     private var activeScrubAccumulator = 0f
+    private var scrubVerticalTravelPx = 0f
+    private var holdMotionAnchorX = 0f
+    private var holdMotionAnchorY = 0f
     private var currentRawY = 0f
     private var activeScrubActionKey: String? = null
     private var hudTitle = ""
@@ -258,7 +313,9 @@ class LightspeedLeftWingOverlay(
             if (action != "none") {
                 isHoldFired = true
                 if (action == "system:volume" || action == "system:brightness" || action == "system:screen_timeout" || action == "system:scrub_gravity" || action == "scrub:volume" || action == "scrub:brightness" || action == "scrub:gravity") {
+                    CruiseScrubEngine.resetScrubState()
                     isScrubbing = true
+                    activeScrubAccumulator = 0f
                     scrubStartX = lastTouchRawX
                     scrubType = action
                     activeScrubActionKey = resolvedKey
@@ -266,9 +323,11 @@ class LightspeedLeftWingOverlay(
                     initScrubHud()
                     invalidate()
                 } else if (action == "system:scroll_to_top" || action == "system:scroll_to_bottom") {
+                    LightspeedStatusBarOverlay.clearInwardSwipeProgress()
                     pendingHoldReleaseAction = action
                     LightspeedHapticEngine.deflectorHold(context)
                 } else {
+                    LightspeedStatusBarOverlay.clearInwardSwipeProgress()
                     LightspeedHapticEngine.deflectorHold(context)
                     performActionByName(action)
                 }
@@ -306,6 +365,7 @@ class LightspeedLeftWingOverlay(
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                LightspeedStatusBarOverlay.clearInwardSwipeProgress()
                 activeZoneKey = when {
                     centerTouchBounds.contains(x, y) -> "LEFT_CENTER"
                     !isLockscreenPillOnly && topTouchBounds.contains(x, y) -> "LEFT_TOP"
@@ -321,6 +381,9 @@ class LightspeedLeftWingOverlay(
                 startRawY = rawY
                 lastTouchRawX = rawX
                 lastTouchRawY = rawY
+                holdMotionAnchorX = rawX
+                holdMotionAnchorY = rawY
+                CruiseScrubEngine.resetScrubState()
                 highestXReached = rawX
                 lowestXReached = rawX
                 highestYReached = rawY
@@ -416,6 +479,7 @@ class LightspeedLeftWingOverlay(
                         activeScrubBrightness = -1
                         activeScrubVolumePct = -1
                         activeScrubAccumulator = 0f
+                        LightspeedStatusBarOverlay.clearInwardSwipeProgress()
                         LightspeedStatusBarOverlay.dismissActionHud(0L)
                         LightspeedHapticEngine.deflectorDeepPull(context)
                         invalidate()
@@ -430,7 +494,29 @@ class LightspeedLeftWingOverlay(
                         return true
                     }
 
+                    val returnLeftFromScrub = highestXReached - rawX
+                    if (!isHoldFired && scrubVerticalTravelPx < (10f * density) && returnLeftFromScrub > (18f * density)) {
+                        isScrubbing = false
+                        activeScrubActionKey = null
+                        activeScrubGravityStop = -1
+                        LightspeedStatusBarOverlay.clearInwardSwipeProgress()
+                        LightspeedStatusBarOverlay.dismissActionHud(0L)
+                        currentGesture = "SWIPE_RIGHT_BACK"
+                        LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 2, 1f, "INWARD -> BACK")
+                        LightspeedHapticEngine.deflectorRebound(context)
+                        holdMotionAnchorX = rawX
+                        holdMotionAnchorY = rawY
+                        uiHandler.removeCallbacks(holdRunnable)
+                        val holdDuration = com.sbf.lightspeed.system.LightspeedPreferences.getGestureHoldDurationMs(context)
+                        uiHandler.postDelayed(holdRunnable, holdDuration)
+                        lastTouchRawX = rawX
+                        lastTouchRawY = rawY
+                        invalidate()
+                        return true
+                    }
+
                     val dy = rawY - lastTouchRawY
+                    scrubVerticalTravelPx += abs(dy)
                     val pixelDelta = -dy
                     handleIncrementalScrub(pixelDelta)
                     lastTouchRawX = rawX
@@ -454,43 +540,89 @@ class LightspeedLeftWingOverlay(
                 // 2. Fluid 2-Step Compound & Rebound State Transitions
                 when (currentGesture) {
                     "SWIPE_RIGHT" -> {
-                        val effectiveScrubZone = if (com.sbf.lightspeed.system.LightspeedPreferences.isScrubRegionsLinked(context, isLeft = true)) "LEFT_TOP" else activeZoneKey
-                        val assignedScrub = prefs.getString("pref_macro_action_${effectiveScrubZone}_SCRUBBING", "none") ?: "none"
+                        val swappedToRight = com.sbf.lightspeed.system.DeflectorActionResolver.isDeflectorSwapActive()
+                        val effectiveScrubZone = if (swappedToRight) {
+                            val isRightScrubLinked = com.sbf.lightspeed.system.LightspeedPreferences.isScrubRegionsLinked(context, isLeft = false)
+                            if (isRightScrubLinked) "TOP" else if (activeZoneKey == "LEFT_TOP") "TOP" else "BOTTOM"
+                        } else {
+                            if (com.sbf.lightspeed.system.LightspeedPreferences.isScrubRegionsLinked(context, isLeft = true)) "LEFT_TOP" else activeZoneKey
+                        }
+                        val scrubKey = "pref_macro_action_${effectiveScrubZone}_SCRUBBING"
+                        val assignedScrub = prefs.getString(scrubKey, null)
+                            ?: com.sbf.lightspeed.system.LightspeedPreferencesDefaults.getDefaultActionForGestureKey(scrubKey)
 
-                        if (assignedScrub != "none" && deltaX > thresholdX_Scrub) {
+                        val returnLeftDistance = highestXReached - rawX
+                        val turnThresholdY = 25f * density
+                        val reboundThresholdX = 18f * density
+                        if (deltaY < -turnThresholdY) {
+                            LightspeedStatusBarOverlay.clearInwardSwipeProgress()
+                            currentGesture = "SWIPE_RIGHT_UP"
+                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 2, 1f, "INWARD -> UP")
+                        } else if (deltaY > turnThresholdY) {
+                            LightspeedStatusBarOverlay.clearInwardSwipeProgress()
+                            currentGesture = "SWIPE_RIGHT_DOWN"
+                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 2, 1f, "INWARD -> DOWN")
+                        } else if (returnLeftDistance > reboundThresholdX) {
+                            LightspeedStatusBarOverlay.clearInwardSwipeProgress()
+                            currentGesture = "SWIPE_RIGHT_BACK"
+                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 2, 1f, "INWARD -> BACK")
+                        } else if (assignedScrub != "none" && deltaX > thresholdX_Scrub) {
+                            LightspeedStatusBarOverlay.updateInwardSwipeProgress(stage = 2, progress = 0.25f)
+                            CruiseScrubEngine.resetScrubState()
                             currentGesture = "SCRUBBING"
                             isScrubbing = true
+                            activeScrubAccumulator = 0f
+                            scrubVerticalTravelPx = 0f
                             scrubStartX = rawX
                             scrubType = assignedScrub
-                            activeScrubActionKey = "pref_macro_action_${effectiveScrubZone}_SCRUBBING"
+                            activeScrubActionKey = scrubKey
                             uiHandler.removeCallbacks(holdRunnable)
                             triggerHaptic(65, 255)
                             initScrubHud()
                             invalidate()
                             return true
-                        } else if (deltaY < (-25f * density)) {
-                            currentGesture = "SWIPE_RIGHT_UP"
-                        } else if (deltaY > (25f * density)) {
-                            currentGesture = "SWIPE_RIGHT_DOWN"
-                        } else {
-                            val returnLeftDistance = highestXReached - rawX
-                            if (returnLeftDistance > (18f * density)) {
-                                currentGesture = "SWIPE_RIGHT_BACK"
-                            }
+                        } else if (returnLeftDistance > (4f * density)) {
+                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 1, (returnLeftDistance / reboundThresholdX).coerceIn(0f, 1f), "INWARD -> BACK")
+                        } else if (abs(deltaY) > (6f * density)) {
+                            val cap = if (deltaY < 0f) "INWARD -> UP" else "INWARD -> DOWN"
+                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 1, (abs(deltaY) / turnThresholdY).coerceIn(0f, 1f), cap)
+                        } else if (assignedScrub != "none") {
+                            val stage1Start = 22f * density
+                            val stage1Span = (thresholdX_Scrub - stage1Start).coerceAtLeast(1f)
+                            val stage1Frac = ((deltaX - stage1Start) / stage1Span).coerceIn(0f, 1f)
+                            LightspeedStatusBarOverlay.updateInwardSwipeProgress(stage = 1, progress = stage1Frac)
                         }
                     }
                     "SWIPE_UP" -> {
-                        if ((rawY - lowestYReached) > (22f * density)) {
+                        val downReturn = rawY - lowestYReached
+                        val reboundT = 22f * density
+                        val turnT = 25f * density
+                        if (downReturn > reboundT) {
                             currentGesture = "SWIPE_UP_DOWN"
-                        } else if (deltaX > (25f * density)) {
+                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 2, 1f, "UP -> DOWN")
+                        } else if (deltaX > turnT) {
                             currentGesture = "SWIPE_UP_RIGHT"
+                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 2, 1f, "UP -> INWARD")
+                        } else if (downReturn > (5f * density)) {
+                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 1, (downReturn / reboundT).coerceIn(0f, 1f), "UP -> DOWN")
+                        } else if (deltaX > (6f * density)) {
+                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 1, (deltaX / turnT).coerceIn(0f, 1f), "UP -> INWARD")
                         }
                     }
                     "SWIPE_DOWN" -> {
-                        if ((highestYReached - rawY) > (22f * density)) {
+                        val upReturn = highestYReached - rawY
+                        val reboundT = 22f * density
+                        val turnT = 25f * density
+                        if (upReturn > reboundT) {
                             currentGesture = "SWIPE_DOWN_UP"
-                        } else if (deltaX > (25f * density)) {
+                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 2, 1f, "DOWN -> UP")
+                        } else if (deltaX > turnT) {
                             currentGesture = "SWIPE_DOWN_RIGHT"
+                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 2, 1f, "DOWN -> INWARD")
+                        } else if (upReturn > (5f * density)) {
+                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 1, (upReturn / reboundT).coerceIn(0f, 1f), "DOWN -> UP")
+                        } else if (deltaX > (6f * density)) {
+                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 1, (deltaX / turnT).coerceIn(0f, 1f), "DOWN -> INWARD")
                         }
                     }
                 }
@@ -509,6 +641,16 @@ class LightspeedLeftWingOverlay(
                         }
                     }
                     if (!isHoldFired) {
+                        holdMotionAnchorX = rawX
+                        holdMotionAnchorY = rawY
+                        uiHandler.removeCallbacks(holdRunnable)
+                        val holdDuration = com.sbf.lightspeed.system.LightspeedPreferences.getGestureHoldDurationMs(context)
+                        uiHandler.postDelayed(holdRunnable, holdDuration)
+                    }
+                } else if (currentGesture != "NONE" && !isHoldFired) {
+                    if (kotlin.math.hypot((rawX - holdMotionAnchorX).toDouble(), (rawY - holdMotionAnchorY).toDouble()) >= (6f * density)) {
+                        holdMotionAnchorX = rawX
+                        holdMotionAnchorY = rawY
                         uiHandler.removeCallbacks(holdRunnable)
                         val holdDuration = com.sbf.lightspeed.system.LightspeedPreferences.getGestureHoldDurationMs(context)
                         uiHandler.postDelayed(holdRunnable, holdDuration)
@@ -540,6 +682,7 @@ class LightspeedLeftWingOverlay(
                     (service as? LightspeedAccessibilityService)?.forwardTouchEventToCruise(isLeft = true, event = event)
                     return true
                 }
+                LightspeedStatusBarOverlay.clearInwardSwipeProgress()
                 if (isScrubbing || currentGesture == "SCRUBBING") {
                     LightspeedStatusBarOverlay.dismissActionHud(0L)
                 }
@@ -576,6 +719,7 @@ class LightspeedLeftWingOverlay(
         val maxExcursionDown = highestYReached - startRawY
         val maxExcursion = maxOf(maxExcursionX, maxExcursionUp, maxExcursionDown)
 
+        LightspeedStatusBarOverlay.clearInwardSwipeProgress()
         if (isScrubbing || currentGesture == "SCRUBBING") {
             if (scrubType == "system:scrub_gravity" || scrubType == "scrub:gravity") {
                 CruiseScrubEngine.commitGravityScrub(context, activeScrubGravityStop)
@@ -597,7 +741,9 @@ class LightspeedLeftWingOverlay(
         val deferredHoldAction = pendingHoldReleaseAction
         pendingHoldReleaseAction = null
         if (!isHoldFired) {
-            val isReturning = currentGesture == "SWIPE_RIGHT_BACK" || currentGesture == "SWIPE_UP_DOWN" || currentGesture == "SWIPE_DOWN_UP"
+            val isReturning = currentGesture == "SWIPE_RIGHT_BACK" ||
+                currentGesture == "SWIPE_UP_DOWN" ||
+                currentGesture == "SWIPE_DOWN_UP"
 
             if (isReturning || (currentGesture != "NONE" && maxExcursion >= (18f * density))) {
                 val action = getEffectiveAction(activeZoneKey, currentGesture, false)
@@ -767,7 +913,12 @@ class LightspeedLeftWingOverlay(
     private fun getEffectiveActionWithKey(zoneKey: String, gesture: String, isHold: Boolean): Pair<String, String> {
         val isFlankUnified = prefs.getBoolean("pref_sidebar_left_link_flank_actions", true)
         val gestMode = prefs.getString("pref_symmetry_gesture_mode", "independent") ?: "independent"
-        val isMirroringRight = gestMode == "right"
+        val baseMirrorRight = gestMode == "right"
+        val isMirroringRight = if (com.sbf.lightspeed.system.DeflectorActionResolver.isDeflectorSwapActive()) {
+            !baseMirrorRight
+        } else {
+            baseMirrorRight
+        }
 
         if (isMirroringRight) {
             val isRightUnified = prefs.getBoolean("pref_sidebar_right_link_flank_actions", true)

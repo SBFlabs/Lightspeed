@@ -92,7 +92,13 @@ object LightspeedDeepShortcutHelper {
             }
         }
         if (ElevatedTaskCloser.isShizukuActive) {
-            ElevatedTaskCloser.execShizuku("cmd shortcut start-shortcut --package $packageName --id '$shortcutId'")
+            val launched = ShizukuShortcutLauncher.launchElevatedHomeShortcut(
+                context,
+                ParsedShortcut(type = "pinned", packageName = packageName, id = shortcutId)
+            )
+            if (!launched) {
+                Toast.makeText(context, "Shortcut blocked by OEM/Android launcher permissions", Toast.LENGTH_SHORT).show()
+            }
         } else {
             Toast.makeText(context, "Shortcut requires default launcher or Shizuku permission", Toast.LENGTH_SHORT).show()
         }

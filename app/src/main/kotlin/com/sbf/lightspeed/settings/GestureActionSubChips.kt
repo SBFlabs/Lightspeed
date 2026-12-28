@@ -180,6 +180,7 @@ fun GestureBottomSensorSubChips(
             Triple(lsString(R.string.act_back), "system:back", Icons.AutoMirrored.Filled.ArrowBack),
             Triple(lsString(R.string.act_recents_short), "system:recents", Icons.Default.History),
             Triple(lsString(R.string.act_previous_app_short), "system:previous_app", Icons.Default.SwapHoriz),
+            Triple(lsString(R.string.act_next_app_short), "system:next_app", Icons.Default.SwapHoriz),
             Triple(lsString(R.string.act_close_current_app), "system:close_app", Icons.Default.Close)
         ),
         // Group 3: Search & Assistant

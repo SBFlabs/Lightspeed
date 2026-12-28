@@ -8,7 +8,7 @@
 
 **A meta-launcher, Android control layer, and workstation.**
 
-![100% Offline](https://img.shields.io/badge/100%25_Offline-Zero_Internet_Permission-10B981?style=flat-square)
+![Offline](https://img.shields.io/badge/Offline-Zero_Internet_Permission-10B981?style=flat-square)
 ![Zero Telemetry](https://img.shields.io/badge/Zero_Telemetry-No_Ads_or_Trackers-0EA5E9?style=flat-square)
 ![Android 8.0 to 17](https://img.shields.io/badge/Android-8.0%E2%80%9317-3DDC84?style=flat-square&logo=android&logoColor=white)
 [![Latest Release](https://img.shields.io/github/v/release/SBFlabs/Lightspeed?style=flat-square&label=Release&color=6366F1)](https://github.com/SBFlabs/Lightspeed/releases/latest)
@@ -17,7 +17,7 @@
 </div>
 
 > **Take back control of Android — without replacing your home launcher.**  
-> Lightspeed adds a 100% offline gesture launch pad, categorized app drawer, floating command palette, and hardware/system control layer on top of any Android OEM (phones &amp; tablets, Android 8.0–17).
+> Lightspeed adds an offline gesture launch pad, categorized app drawer, floating command palette, and hardware/system control layer on top of any Android OEM (phones &amp; tablets, Android 8.0–17).
 
 <a id="download"></a>
 
@@ -27,8 +27,6 @@
 [![Add to Obtainium](https://img.shields.io/badge/Obtainium-Add_to_App-4A90E2?style=for-the-badge&logo=android&logoColor=white)](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.sbf.lightspeed%22%2C%22url%22%3A%22https%3A//github.com/SBFlabs/Lightspeed%22%2C%22author%22%3A%22SBF%20Labs%22%2C%22name%22%3A%22Lightspeed%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3A%20false%2C%20%5C%22fallbackToOlderReleases%5C%22%3A%20true%7D%22%7D)
 [![Watch on YouTube](https://img.shields.io/badge/YouTube-Showcases-FF0000?style=for-the-badge&logo=youtube&logoColor=white)](https://www.youtube.com/@SBFlabs)
 [![Buy Me A Coffee](https://img.shields.io/badge/Buy_Me_A_Coffee-Lightspeed_∞-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/sbflabs/e/579114)
-
-[![Changelog — Technical Release Notes](https://raw.githubusercontent.com/SBFlabs/Lightspeed/assets/btn-full-changelog.png)](https://github.com/SBFlabs/Lightspeed/blob/master/CHANGELOG.md)
 
 </div>
 
@@ -109,7 +107,7 @@ Your position within the **Category Cruise**, or the focused item within the cho
 
 To cancel the gesture at any point, swipe your finger back to the **Astrogation Core** or the edge of the screen.
 
-At the top of Category Cruise sits a customizable **HUD Deck** (up to 3 slots in a row or swipeable stack) featuring the **Focused App Inspector**, **Screen Time & 24h Hourly Timeline**, **System Vitals & Task Hunter** (`BATTERY`, `SYSTEM`, `VITALS`, and `CHART` sub-views with a built-in `[HUNT ▸]` CPU/wakelock task manager and `1H`–`30D` history), **Alerts & Toast Firewall**, and an interactive **Android App Widget Slot**. The HUD widgets also include **Screen Time progress gauges** (with an **Ignore Apps** list) and a strictly opt-in, 100% offline **Next Calendar Event** countdown.
+At the top of Category Cruise sits a customizable **HUD Deck** (up to 3 slots in a row or swipeable stack) featuring the **Focused App Inspector**, **Screen Time & 24h Hourly Timeline**, **System Vitals & Task Hunter** (`BATTERY`, `SYSTEM`, `VITALS`, and `CHART` sub-views with a built-in `[HUNT ▸]` CPU/wakelock task manager and `1H`–`30D` history), **Alerts & Toast Firewall**, and an interactive **Android App Widget Slot**. The HUD widgets also include **Screen Time progress gauges** (with an **Ignore Apps** list) and a strictly opt-in, offline **Next Calendar Event** countdown.
 
 <br>
 
@@ -377,10 +375,10 @@ Experimental features are best treated as exactly that: experiments. The **HUD S
 
 <sup><a href="#index">[↑ Return to Index]</a></sup>
 
-- **Multi-Language (`EN`, `PT-BR`, `ES`, `AR`, `RU`) & Decoupled RTL**: Lightspeed ships in English, Brazilian Portuguese, neutral Latin American Spanish, Modern Standard Arabic, and Russian, plus an independent **RTL / Left-Handed Layout** toggle that mirrors UI panels while keeping edge overlays anchored to their physical screen edges. Switching is 100% offline and instant — no restart, no downloads.
+- **Multi-Language (`EN`, `PT-BR`, `ES`, `AR`, `RU`) & Decoupled RTL**: Lightspeed ships in English, Brazilian Portuguese, neutral Latin American Spanish, Modern Standard Arabic, and Russian, plus an independent **RTL / Left-Handed Layout** toggle that mirrors UI panels while keeping edge overlays anchored to their physical screen edges. Switching is offline and instant — no restart, no downloads.
 - **Real-World Bilingual Mode**: Pick a Primary and a Secondary language and Lightspeed shows both on main titles, accordion headers, and section headers (never on compact buttons, chips, or sliders). It pairs with the vocabulary modes, including a distinct **Lore + Plain** vocabulary pairing (Space Lore terms with plain-language clarification).
 - **2-Axis Guidebook Switcher**: Long-press the **Guidebook icon**, then scrub **horizontally** for the vocabulary mode or **vertically** for the real-world language (Bilingual, `EN`, `PT`, `ES`, `AR`, `RU`). Languages are shown as neutral code badges, without flags. A matching language slider and Primary / Secondary pair editor live at the top of the Guidebook.
-- **Category Cruise HUD Widgets**: **Screen Time** progress gauges with an **Ignore Apps** list, **Battery & System**, **Privacy**, and an interactive App Widget slot. The **Next Calendar Event** countdown is strictly opt-in and 100% offline: it reads your on-device calendar only after you grant `READ_CALENDAR`, and you can choose All, Work, Personal, or individual calendars.
+- **Category Cruise HUD Widgets**: **Screen Time** progress gauges with an **Ignore Apps** list, **Battery & System**, **Privacy**, and an interactive App Widget slot. The **Next Calendar Event** countdown is strictly opt-in and offline: it reads your on-device calendar only after you grant `READ_CALENDAR`, and you can choose All, Work, Personal, or individual calendars.
 - **System Vitals / Culprit Hunter Explainers**: Built-in explainers help you read the `BATTERY`, `SYSTEM`, `VITALS`, and `CHART` views and use `[HUNT ▸]` to find the CPU/wakelock culprits draining your battery.
 - **Polished Day-1 Experience**: Material 3 controls, Hybrid blur defaults, **Signature HUDs** as the default style on every scrubber (Volume, Brightness, Screen Timeout, Media, Scroll), and a cleaner two-card **Arm Lightspeed Core** setup with the extra help folded into compact expandable rows. Existing installs are never modified by the new defaults.
 
@@ -389,10 +387,10 @@ Experimental features are best treated as exactly that: experiments. The **HUD S
 
 <sup><a href="#index">[↑ Return to Index]</a></sup>
 
-- **Search Hub**: Unified 100% offline command palette for instant app, shortcut, contact, calculator, and custom search-engine lookup, paired with built-in **Agenda**, **Tasks / Habits / Reminders**, and **Markdown Notes & Scratchpad** tabs.
+- **Search Hub**: Unified offline command palette for instant app, shortcut, contact, calculator, and custom search-engine lookup, paired with built-in **Agenda**, **Tasks / Habits / Reminders**, and **Markdown Notes & Scratchpad** tabs.
 - **Culprit Hunter + Safe Cache Cleaner**: Built-in live CPU/wakelock process inspector (`[HUNT ▸]`) paired with a safe, non-destructive cache cleaner to reclaim storage and tame background battery drain.
 - **Refueling Bay & App Touch Lock**: Ambient OLED charging dashboard with live wattage/thermal telemetry and burn-in drift, plus system-wide **App Touch Lock** (assignable across gestures, Gear Sets, and Vista Deck) reusing Refueling Bay's exact OLED screen dimming and borderless interlocking-gears unlock gesture over games, videos, and readers.
-- **Live Sync & Auto-Backup (SAF)**: 100% offline, zero-`INTERNET` single-device auto-backup and multi-device live sync for Notes, Actions, Screen Time, and granular Config Vault slices via any local, SD, Syncthing, Nextcloud, Koofr, or WebDAV SAF folder — with fleet-synced modular trigger toggles (App & Hub Open, Screen Unlock, Instant Push, and Live Folder Watcher).
+- **Live Sync & Auto-Backup (SAF)**: Offline, zero-`INTERNET` single-device auto-backup and multi-device live sync for Notes, Actions, Screen Time, and granular Config Vault slices via any local, SD, Syncthing, Nextcloud, Koofr, or WebDAV SAF folder — with fleet-synced modular trigger toggles (App & Hub Open, Screen Unlock, Instant Push, and Live Folder Watcher).
 - **Browser / PWA Airlock Rules**: Domain- and PWA-aware **Astrogation Airlock** guarding alongside rolling 24h/daily window tracking, pause countdowns, and synced Screen Time insights.
 
 <a id="10-v162-highlights"></a>

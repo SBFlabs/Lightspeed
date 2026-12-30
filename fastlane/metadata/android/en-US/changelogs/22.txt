@@ -1,0 +1,6 @@
+⚡ v1.6.3 — Telemetry Calibration & Airlock Seal
+
+• New: Telemetry HUD Center X, Drag Thruster FX & Hide Drag Handles toggles, Event Horizon & Monolith Infinity Airlock themes, animated 1-tap Live Sync on the collapsed card & first-swipe edge glow.
+• Polished: Distinct Left/Right Gesture Guidance Animations, compact short-landscape headers, elevated Guidebook & poster-style in-app What's New cards, refined Gear Set 1, distinct Battery & Watchdog shields & clean Lightspeed ∞ branding.
+• Fixed: Astrogation Airlock firing after closing Notification Shade, teardrop-notch Top Sensor reach, Telemetry HUD fullscreen stability & zero width wobble, adaptive-Hz thruster cutouts, edge-to-edge system bar scrim & zero-slop outside tap/long-press dismiss.
+• Under the Hood: Zero-allocation 120Hz Telemetry HUD draw caching, modular refactors below 1,000 lines, ES/PT/RU/AR wrap fixes & AndroidHiddenApiBypass Apache 2.0 attribution.

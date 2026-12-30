@@ -65,6 +65,13 @@ Unless required by applicable law or agreed to in writing, software distributed 
 
 ---
 
+#### LSPosed AndroidHiddenApiBypass
+Copyright (c) 2021-2025 LSPosed  
+Project: `org.lsposed.hiddenapibypass:hiddenapibypass` ([GitHub](https://github.com/LSPosed/AndroidHiddenApiBypass))  
+Licensed under the [Apache License, Version 2.0](https://www.apache.org/licenses/LICENSE-2.0).
+
+---
+
 #### Shizuku API & Provider
 Copyright (c) 2021 RikkaW  
 Licensed under the MIT License:

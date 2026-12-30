@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.3] - 2026-12-30 — ⚡ Telemetry Calibration & Airlock Seal
+
+### ✨ What's New
+- **Telemetry HUD Controls & Centering:** Added **Center X** horizontal centering, **Drag Thruster FX**, and **Hide Drag Handles** toggles, plus symmetric center-preserving expansion when wattage readings appear and automatic re-attach to already-open apps.
+- **Infinity Airlock Themes & 1-Tap Live Sync:** Added **Event Horizon** and **Monolith** unlockable Astrogation Airlock themes, an animated golden **1-tap Live Sync** button directly on the collapsed Live Sync card, and a Day-1 first-swipe edge glow prompt right after arming Accessibility Core.
+
+### 🎨 What's Polished
+- **Distinct Left/Right Gesture Guidance Animations:** Expanded edge gestures with distinct mirrored Gesture Guidance Animations for Left and Right Deflectors.
+- **Short-Landscape UX, Guidebook & Poster-Style What's New:** Compacted Central Command, Welcome Aboard (2-column split), What's New, and Core Setup for short landscape screens; upgraded *Stranded in Space* Guidebook typography & diagrams; redesigned in-app **What's New** with themed poster-style cards and mini-schematics; refined Default Gear Set 1 (with Play Store *My Apps* shortcut & reputable FOSS stores); gave **Battery Exemption** and **Perimeter Watchdog** distinct shield icons; and unified **Lightspeed ∞** branding with golden lock badges and clean 3-point versionless perks.
+- **Architectural & Layout Notes:** Central Command runs as a single floating window that morphs sub-screens in place so system Toasts, long screenshots, and live gesture previews stay unobstructed without stacked-window lag (fullscreen video may drop to PiP on some devices; Category Cruise, Cockpit, Search Hub, Sonic Deck & Vista Deck stay PiP-free). Search Hub Actions also returned to its clean two-half Habits / Reminders layout.
+
+### 🐛 What's Fixed
+- **Astrogation Airlock & Notification Shade:** Permanently fixed Astrogation Airlock firing after closing Quick Settings / Notification Shade (including Infinix/Transsion SystemUI).
+- **Cutout-Aware Top Sensor Area & Standalone Windows:** Extended Top Sensor Area reach below teardrop camera cutouts with `ALWAYS` cutout mode for upside-down portrait, fixed standalone Flight Control Deck floating on non-native-blur / opaque Material 3 devices, fixed Right Deflector immediate resize, fixed Core Setup narrow-screen clipping & Guidebook Z-order, enabled edge-to-edge status/navigation bar dimming, and fixed narrow-margin outside-tap dismissal while preserving long-press outside dismiss.
+- **Telemetry HUD Stability & Adaptive-Hz Thrusters:** Kept Telemetry HUD alive through transient fullscreen video SystemUI events, locked fixed-width tabular slots for zero width wobble, and fixed 1-second drag thruster cutouts caused by adaptive refresh-rate ticks.
+
+### 🛠️ Under the Hood
+- **Zero-Allocation 120Hz HUD & Code Health:** Cached Telemetry HUD preferences and fonts out of every draw frame, hoisted Canvas allocations, trimmed all monolithic source modules below 1,000 lines without micro-file sprawl, fixed Spanish / Portuguese / Russian / Arabic button wraps and RTL back-arrow mirroring, and added `LSPosed AndroidHiddenApiBypass` (Apache License 2.0) attribution.
+
+
 ## [1.6.2] - 2026-12-28 — 📘 4-Chapter Guidebook & Unified Controls
 
 ### ✨ What's New

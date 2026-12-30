@@ -72,7 +72,8 @@ fun CentralCommandDeckDialog(
     onDismiss: () -> Unit,
     onRefreshNeeded: () -> Unit = {},
     initialScrollToWatchdog: Boolean = false,
-    useOwnWindow: Boolean = true
+    useOwnWindow: Boolean = true,
+    fillParentContainer: Boolean = false
 ) {
     val lsColors = LightspeedStyle.colors
     val haptic = LocalHapticFeedback.current
@@ -144,6 +145,7 @@ fun CentralCommandDeckDialog(
     // Use bounded native Dialog window blur on both Activity and Overlay hosts by routing through
     // AdaptiveHostDialog(useNativeBoundedWindow = true), bypassing Compose DialogWrapper's MATCH_PARENT override.
     val useBoundedNativeDialog = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+        activeSnapshotForDialog.panelAlpha < 0.99f &&
         BackdropBlurModeManager.shouldUseNativeBlur(
             context.getSystemService(android.view.WindowManager::class.java),
             blurModeForDialog
@@ -235,8 +237,9 @@ fun CentralCommandDeckDialog(
                 if (!useOwnWindow) {
                     androidx.activity.compose.BackHandler { handleDismiss() }
                 }
+                val fillHostBounds = useBoundedNativeDialog || fillParentContainer
                 DeckGlassCardSurface(
-                    modifier = (if (useBoundedNativeDialog || !useOwnWindow) {
+                    modifier = (if (fillHostBounds) {
                         Modifier
                             .fillMaxSize()
                             .blockScrimPassthrough()
@@ -251,11 +254,11 @@ fun CentralCommandDeckDialog(
                         .graphicsLayer {
                             val t = enterProgress.value.coerceIn(0f, 1f)
                             alpha = t
-                            if (!useOwnWindow) {
+                            if (fillParentContainer) {
                                 translationY = dragOffsetY.value
                             }
-                            val entryScale = if (useBoundedNativeDialog || !useOwnWindow) 1f else (0.95f + 0.05f * t)
-                            if (isJelly && !useBoundedNativeDialog && useOwnWindow) {
+                            val entryScale = if (fillHostBounds) 1f else (0.95f + 0.05f * t)
+                            if (isJelly && !fillHostBounds) {
                                 val stretch = (dragOffsetY.value / 550f).coerceIn(-0.06f, 0.12f)
                                 scaleY = (1.0f + stretch) * entryScale
                                 scaleX = (1.0f - stretch * 0.45f) * entryScale
@@ -529,7 +532,7 @@ fun CentralCommandDeckDialog(
                 }
             }
         }
-        if (useBoundedNativeDialog || !useOwnWindow) {
+        if (useBoundedNativeDialog || fillParentContainer) {
             cardContent()
         } else {
             Box(

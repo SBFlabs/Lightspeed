@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -453,5 +454,174 @@ internal fun GestureFingerProgressToggleRow(
                 safeReloadPreferences()
             }
         )
+    }
+}
+
+private data class CentralCommandSearchEntry(
+    val tabIndex: Int,
+    val sectionKey: String,
+    val labelRes: Int,
+    val tabBadgeRes: Int,
+    val keywords: String
+)
+
+private val CENTRAL_COMMAND_SEARCH_INDEX: List<CentralCommandSearchEntry> = listOf(
+    CentralCommandSearchEntry(1, "flight_deck", R.string.cc_qhop_flight_deck, R.string.cc_qhop_hud_strip, "theme glass lava blur material dark light master arm standby style"),
+    CentralCommandSearchEntry(1, "sensor_deck", R.string.cc_qhop_sensor_area, R.string.cc_qhop_hud_strip, "status bar top bottom sensor edge cutout notch gesture brightness volume"),
+    CentralCommandSearchEntry(1, "telemetry_indicators", R.string.cc_qhop_info_beacons, R.string.cc_qhop_hud_strip, "horizon rail progress download media ticker battery indicator"),
+    CentralCommandSearchEntry(1, "astrogation_airlock", R.string.cc_qhop_airlock, R.string.cc_qhop_hud_strip, "conscious airlock focus pause timer mindful screen time eye rest"),
+    CentralCommandSearchEntry(1, "sonic_deck", R.string.cc_qhop_sonic_deck, R.string.cc_qhop_hud_strip, "audio sound volume mixer eq voice isolation split mic headphones"),
+    CentralCommandSearchEntry(1, "vista_deck", R.string.cc_qhop_vista_deck, R.string.cc_qhop_hud_strip, "display brightness refresh rate hz fps telemetry hud smart pixels eye care touch lock"),
+    CentralCommandSearchEntry(1, "tactical_hardware", R.string.cc_qhop_hull_maneuvers, R.string.cc_qhop_hud_strip, "hardware buttons volume keys back tap hull sensor double triple tap"),
+    CentralCommandSearchEntry(1, "synthetic_gravity", R.string.cc_qhop_gravity, R.string.cc_qhop_hud_strip, "orientation rotation auto rotate landscape portrait 360 lock"),
+    CentralCommandSearchEntry(1, "refueling_bay", R.string.cc_qhop_refueling, R.string.cc_qhop_hud_strip, "charging dock battery dashboard screensaver dream oled clock"),
+    CentralCommandSearchEntry(1, "config_vault", R.string.cc_qhop_config_vault, R.string.cc_qhop_hud_strip, "backup restore export import json saf live sync cloud syncthing"),
+    CentralCommandSearchEntry(1, "system_overrides", R.string.cc_qhop_system_override, R.string.cc_qhop_hud_strip, "developer options usb wifi debugging shizuku lockscreen call haptic space pods"),
+    CentralCommandSearchEntry(1, "experimental_labs", R.string.cc_qhop_labs, R.string.cc_qhop_hud_strip, "trackpad cursor space bot orbital capsule dynamic power button reboot cooling"),
+    CentralCommandSearchEntry(1, "about", R.string.cc_qhop_about, R.string.cc_qhop_hud_strip, "version credits licenses feedback github xda support infinity"),
+    CentralCommandSearchEntry(0, "wings", R.string.cc_qhop_core, R.string.cc_qhop_left_deflector, "left pill astrogation core height width offset transparency"),
+    CentralCommandSearchEntry(0, "deflector_unified_gestures", R.string.cc_qhop_gestures_unified, R.string.cc_qhop_left_deflector, "left swipe gestures hold sliders scrubbers close app back recents"),
+    CentralCommandSearchEntry(2, "wings", R.string.cc_qhop_core, R.string.cc_qhop_right_deflector, "right pill astrogation core height width offset transparency"),
+    CentralCommandSearchEntry(2, "deflector_unified_gestures", R.string.cc_qhop_gestures_unified, R.string.cc_qhop_right_deflector, "right swipe gestures hold sliders scrubbers close app back recents")
+)
+
+/**
+ * Compact inline offline setting & section finder inside Central Command.
+ */
+@Composable
+internal fun CentralCommandQuickSearchStrip(
+    visible: Boolean,
+    onJump: (tabIndex: Int, sectionKey: String) -> Unit,
+    onClose: () -> Unit
+) {
+    AnimatedVisibility(visible = visible) {
+        val lsColors = LightspeedStyle.colors
+        val primary = MaterialTheme.colorScheme.primary
+        var query by remember { mutableStateOf("") }
+        val focusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
+
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            runCatching { focusRequester.requestFocus() }
+        }
+
+        val trimmed = query.trim()
+        val matches = remember(trimmed) {
+            val allEntries = CENTRAL_COMMAND_SEARCH_INDEX.map { entry ->
+                Triple(entry, lsString(entry.labelRes), lsString(entry.tabBadgeRes))
+            }
+            if (trimmed.isEmpty()) {
+                allEntries.take(6)
+            } else {
+                val q = trimmed.lowercase()
+                allEntries.filter { (entry, title, tabName) ->
+                    title.lowercase().contains(q) ||
+                        tabName.lowercase().contains(q) ||
+                        entry.keywords.contains(q)
+                }.take(7)
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(lsColors.textPrimary.copy(alpha = 0.06f))
+                .border(0.8.dp, primary.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                androidx.compose.foundation.text.BasicTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(
+                        color = lsColors.textPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(primary),
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(focusRequester),
+                    decorationBox = { inner ->
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (query.isEmpty()) {
+                                Text(
+                                    text = lsString(R.string.cc_quick_search_hint),
+                                    color = lsColors.textSecondary,
+                                    fontSize = 12.5.sp
+                                )
+                            }
+                            inner()
+                        }
+                    }
+                )
+                Text(
+                    text = "×",
+                    color = lsColors.textSecondary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { onClose() }
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+            }
+
+            if (matches.isEmpty()) {
+                Text(
+                    text = lsString(R.string.cc_quick_search_empty),
+                    color = lsColors.textSecondary,
+                    fontSize = 11.5.sp
+                )
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 176.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    matches.forEach { (entry, title, tabName) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(lsColors.textPrimary.copy(alpha = 0.045f))
+                                .clickable {
+                                    onJump(entry.tabIndex, entry.sectionKey)
+                                    onClose()
+                                }
+                                .padding(horizontal = 9.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = title,
+                                color = lsColors.textPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f).padding(end = 8.dp)
+                            )
+                            Text(
+                                text = tabName,
+                                color = primary,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }

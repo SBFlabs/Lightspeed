@@ -921,4 +921,50 @@ class AirlockSessionEngineTest {
         )
         assertEquals(Decision.SHOW, open2.decision)
     }
+
+    @Test
+    fun infinixQuickSettingsSwipeToNotificationShadeAndCloseNeverRetriggersAirlock() {
+        val brawlStars = "com.supercell.brawlstars"
+        // 1. User opens Brawl Stars and proceeds through Airlock
+        engine.onProceed(brawlStars, 1 * min)
+
+        // 2. 18 minutes later (well past 10m grace), user pulls down Quick Settings,
+        //    swipes right to Notification Shade, Transsion microintelligence emits a
+        //    fullscreen window event, and closing shade briefly glimpses XOSLauncher at +1.2s.
+        val tShade = 19 * min
+        engine.onNotificationShadeEvent(tShade, isRecents = false)
+
+        val microIntel = engine.evaluateAppEvent(
+            packageName = "com.transsion.microintelligence",
+            className = "com.transsion.microintelligence.OverlayActivity",
+            isFullScreen = true,
+            isOverlayEvent = false,
+            isGated = false,
+            isInteractiveAndUnlocked = true,
+            nowMs = tShade + 400L
+        )
+        assertEquals(Decision.SKIP_TRANSIENT_OVERLAY, microIntel.decision)
+
+        // User swipes right to Notification Shade, then closes shade 1.1s later with a brief launcher glimpse
+        engine.onNotificationShadeEvent(tShade + 700L, isRecents = false)
+        engine.onLauncherWindowEvent(
+            isFullScreen = true,
+            fromNonFullscreenResolve = false,
+            originalEventPkg = "com.transsion.XOSLauncher",
+            nowMs = tShade + 1_800L
+        )
+
+        // Focus returns to Brawl Stars -> MUST preserve continuous session, never re-trigger Airlock
+        val returnToGame = engine.evaluateAppEvent(
+            packageName = brawlStars,
+            className = "com.supercell.titan.GameApp",
+            isFullScreen = true,
+            isOverlayEvent = false,
+            isGated = true,
+            isInteractiveAndUnlocked = true,
+            nowMs = tShade + 1_950L
+        )
+        assertEquals(Decision.SKIP_CONTINUOUS_SESSION, returnToGame.decision)
+        assertEquals(brawlStars, engine.activeAuthorizedSessionPkg)
+    }
 }

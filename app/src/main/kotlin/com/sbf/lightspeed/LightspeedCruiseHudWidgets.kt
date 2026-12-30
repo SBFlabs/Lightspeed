@@ -700,7 +700,7 @@ internal fun LightspeedCruiseOverlay.drawCategoryTopHudStrip(
             !isAppWidgetReadyAndVisible(item.widgetId) &&
             com.sbf.lightspeed.system.LightspeedHostedWidgetBackupHelper.getPendingRestore(context, item.widgetId) == null
     }
-    if (LightspeedCruiseHudPods.isDigitFlipActive() || hasPendingAndroidWidget) {
+    if (hasPendingAndroidWidget) {
         postInvalidateOnAnimation()
     }
 

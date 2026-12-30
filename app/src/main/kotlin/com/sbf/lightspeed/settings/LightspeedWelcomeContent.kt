@@ -63,6 +63,7 @@ internal fun WelcomeIntroCardsContent(
     val currentLangMode by LightspeedLanguageEngine.modeFlow.collectAsState()
     val (cockpitTitle, _) = LightspeedLanguageEngine.resolvePair(LightspeedVocabulary.Key.COCKPIT, currentLangMode)
     val (commandTitle, _) = LightspeedLanguageEngine.resolvePair(LightspeedVocabulary.Key.CENTRAL_COMMAND, currentLangMode)
+    val isCompactLandscape = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 420
 
     WelcomeTerminologyStyleSelector(
         context = context,
@@ -71,43 +72,86 @@ internal fun WelcomeIntroCardsContent(
 
     HorizontalDivider(color = lsColors.borderSubtle.copy(alpha = 0.55f), thickness = 0.6.dp)
 
-    // Punchy 1-line "What Lightspeed is" pitch
-    Text(
-        text = lsString(R.string.wel_what_is_short),
-        fontSize = 13.5.sp,
-        lineHeight = 18.5.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = lsColors.textPrimary.copy(alpha = 0.94f),
-        modifier = Modifier.fillMaxWidth()
-    )
-
-    // Interactive, device- & orientation-reactive Astrogation Core animation hero
-    OnboardingDeviceMotionHero(
-        cockpitLabel = cockpitTitle,
-        cruiseLabel = lsString(R.string.saf_sync_group_category_cruise),
-        searchHubLabel = lsString(R.string.search_slot_hub),
-        commandLabel = commandTitle
-    )
-
-    // Crisp 2-tier mental model: Daily Workspace vs. Control Plane
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        WelcomeMentalModelCard(
-            icon = Icons.Default.Bolt,
-            tint = lsColors.accent,
-            title = lsString(R.string.wel_tier_daily_title),
-            stations = lsString(R.string.wel_tier_daily_stations, cockpitTitle),
-            description = lsString(R.string.wel_tier_daily_desc)
+    if (isCompactLandscape) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Box(modifier = Modifier.weight(0.44f)) {
+                OnboardingDeviceMotionHero(
+                    cockpitLabel = cockpitTitle,
+                    cruiseLabel = lsString(R.string.saf_sync_group_category_cruise),
+                    searchHubLabel = lsString(R.string.search_slot_hub),
+                    commandLabel = commandTitle
+                )
+            }
+            Column(
+                modifier = Modifier.weight(0.56f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = lsString(R.string.wel_what_is_short),
+                    fontSize = 12.5.sp,
+                    lineHeight = 16.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = lsColors.textPrimary.copy(alpha = 0.94f)
+                )
+                WelcomeMentalModelCard(
+                    icon = Icons.Default.Bolt,
+                    tint = lsColors.accent,
+                    title = lsString(R.string.wel_tier_daily_title),
+                    stations = lsString(R.string.wel_tier_daily_stations, cockpitTitle),
+                    description = lsString(R.string.wel_tier_daily_desc)
+                )
+                WelcomeMentalModelCard(
+                    icon = Icons.Default.Tune,
+                    tint = lsColors.accentInfo,
+                    title = lsString(R.string.wel_tier_control_title),
+                    stations = commandTitle,
+                    description = lsString(R.string.wel_tier_control_desc)
+                )
+            }
+        }
+    } else {
+        // Punchy 1-line "What Lightspeed is" pitch
+        Text(
+            text = lsString(R.string.wel_what_is_short),
+            fontSize = 13.5.sp,
+            lineHeight = 18.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = lsColors.textPrimary.copy(alpha = 0.94f),
+            modifier = Modifier.fillMaxWidth()
         )
-        WelcomeMentalModelCard(
-            icon = Icons.Default.Tune,
-            tint = lsColors.accentInfo,
-            title = lsString(R.string.wel_tier_control_title),
-            stations = commandTitle,
-            description = lsString(R.string.wel_tier_control_desc)
+
+        // Interactive, device- & orientation-reactive Astrogation Core animation hero
+        OnboardingDeviceMotionHero(
+            cockpitLabel = cockpitTitle,
+            cruiseLabel = lsString(R.string.saf_sync_group_category_cruise),
+            searchHubLabel = lsString(R.string.search_slot_hub),
+            commandLabel = commandTitle
         )
+
+        // Crisp 2-tier mental model: Daily Workspace vs. Control Plane
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            WelcomeMentalModelCard(
+                icon = Icons.Default.Bolt,
+                tint = lsColors.accent,
+                title = lsString(R.string.wel_tier_daily_title),
+                stations = lsString(R.string.wel_tier_daily_stations, cockpitTitle),
+                description = lsString(R.string.wel_tier_daily_desc)
+            )
+            WelcomeMentalModelCard(
+                icon = Icons.Default.Tune,
+                tint = lsColors.accentInfo,
+                title = lsString(R.string.wel_tier_control_title),
+                stations = commandTitle,
+                description = lsString(R.string.wel_tier_control_desc)
+            )
+        }
     }
 
     // Concise Guidebook pointer (deep docs live offline inside The Stranded in Space Guidebook)

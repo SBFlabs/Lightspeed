@@ -46,6 +46,11 @@ internal class AllTipsOverlayState {
 }
 
 private val allTipsCardRect = RectF()
+private val allTipsHeaderPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+private val allTipsCountPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+private val allTipsNumPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+private val allTipsBodyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+private val allTipsFooterPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
 internal fun LightspeedCruiseOverlay.shouldShowCategoryCruiseRotatingTip(): Boolean =
     (currentLayer == CruiseLayer.CATEGORY ||
@@ -241,29 +246,29 @@ internal fun LightspeedCruiseOverlay.drawAllTipsGhostOverlay(canvas: Canvas) {
     val boldType = overlayTypeface(isBold = true)
     val regularType = overlayTypeface(isBold = false)
 
-    val headerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    val headerPaint = allTipsHeaderPaint.apply {
         typeface = boldType
         textAlign = Paint.Align.LEFT
         textSize = (if (isLandscape) 13.0f else 14.0f) * d * textScale
         color = accent
     }
-    val countPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    val countPaint = allTipsCountPaint.apply {
         typeface = boldType
         textAlign = if (isRtl) Paint.Align.LEFT else Paint.Align.RIGHT
         textSize = (if (isLandscape) 10.8f else 11.5f) * d * textScale
         color = Color.argb(205, Color.red(accent), Color.green(accent), Color.blue(accent))
     }
-    val numPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    val numPaint = allTipsNumPaint.apply {
         typeface = boldType
         textAlign = Paint.Align.LEFT
         color = accent
     }
-    val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    val bodyPaint = allTipsBodyPaint.apply {
         typeface = regularType
         textAlign = Paint.Align.LEFT
         color = Color.argb(242, 238, 245, 255)
     }
-    val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    val footerPaint = allTipsFooterPaint.apply {
         typeface = boldType
         textAlign = if (isRtl) Paint.Align.LEFT else Paint.Align.CENTER
         textSize = (if (isLandscape) 10.6f else 11.2f) * d * textScale

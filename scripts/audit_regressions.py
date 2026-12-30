@@ -588,6 +588,133 @@ def check_central_command_window_layering() -> list[str]:
     return violations
 
 
+def check_search_tasks_two_half_layout() -> list[str]:
+    """Ensure Search Hub Tasks tab keeps its clean two-half layout (2-col Morning/Afternoon/Night left + Anytime right; Reminders bottom) with zero Rituals header toggle creep."""
+    violations: list[str] = []
+    rows_txt = strip_kotlin_comments((KT_DIR / "search" / "SearchTasksRows.kt").read_text(encoding="utf-8"))
+    tab_txt = strip_kotlin_comments((KT_DIR / "search" / "SearchTasksTab.kt").read_text(encoding="utf-8"))
+    if "HabitsRitualsHeaderBar" in tab_txt or "HabitsRitualsHeaderBar" in rows_txt:
+        violations.append("[SEARCH_TASKS] HabitsRitualsHeaderBar toggle must stay removed from SearchTasksTab / SearchTasksRows")
+    cols_idx = rows_txt.find("fun HabitsDayPhaseColumns(")
+    if cols_idx == -1:
+        violations.append("[SEARCH_TASKS] Missing HabitsDayPhaseColumns in SearchTasksRows.kt")
+    else:
+        block = rows_txt[cols_idx:cols_idx + 2200]
+        for token in ("Row(", "HabitDayPhase.MORNING", "HabitDayPhase.AFTERNOON", "HabitDayPhase.NIGHT", "HabitDayPhase.ANYTIME"):
+            if token not in block:
+                violations.append(f"[SEARCH_TASKS] HabitsDayPhaseColumns missing 2-column invariant token: {token}")
+    return violations
+
+
+def check_guidebook_and_locale_hygiene() -> list[str]:
+    """Guard Guidebook & MainSettingsScreen against RTL-breaking raw Unicode arrows, muddy Color.Black washes,
+    trademarked 'Circle to Search', and injected parentheticals inside pure Space Lore strings."""
+    violations: list[str] = []
+    arrow_targets = sorted((KT_DIR / "settings").glob("Guidebook*.kt")) + [KT_DIR / "settings" / "MainSettingsScreen.kt"]
+    for path in arrow_targets:
+        if not path.exists():
+            continue
+        cleaned = strip_kotlin_comments(path.read_text(encoding="utf-8"))
+        rel = path.relative_to(ROOT_DIR).as_posix()
+        if "◀" in cleaned or "▶" in cleaned:
+            violations.append(f"[RTL_ARROW] {rel} contains raw Unicode arrow literal; use Icons.AutoMirrored.* instead")
+        if path.name.startswith("Guidebook") and "Color.Black.copy(" in cleaned:
+            violations.append(f"[GUIDEBOOK_THEME] {rel} contains muddy Color.Black.copy(...) wash; use theme tokens instead")
+
+    locale_txt = strip_kotlin_comments((KT_DIR / "system" / "LightspeedLocaleEngine.kt").read_text(encoding="utf-8"))
+    url_idx = locale_txt.find("fun readmeUrl(")
+    if url_idx != -1:
+        url_block = locale_txt[url_idx:url_idx + 500]
+        for lang in ("AppLanguage.PT", "AppLanguage.ES", "AppLanguage.AR", "AppLanguage.RU"):
+            if lang not in url_block:
+                violations.append(f"[LOCALE_README] LightspeedLocaleEngine.readmeUrl() missing mapping for {lang}")
+
+    # Trademark & single-mode Space Lore parenthetical leak check across all 5 locales
+    en_tree = ET.parse(RES_DIR / "values" / "strings.xml").getroot()
+    en_map = {
+        el.attrib.get("name", ""): "".join(el.itertext()).strip()
+        for el in en_tree.findall("string")
+        if el.attrib.get("translatable", "true").lower() != "false"
+    }
+    trademark_re = re.compile(r"Circle to Search|Rodea para Buscar|Circule para Pesquisar", re.IGNORECASE)
+    for loc in LOCALES:
+        xml_path = RES_DIR / loc / "strings.xml"
+        rel = xml_path.relative_to(ROOT_DIR).as_posix()
+        root = ET.parse(xml_path).getroot()
+        for el in root.findall("string"):
+            k = el.attrib.get("name", "")
+            val = "".join(el.itertext()).strip()
+            if trademark_re.search(val):
+                violations.append(f"[TRADEMARK] {rel} ({k}) contains third-party marketing trademark '{val}'")
+            if loc != "values" and (k.startswith("vocab_lore_") or k.startswith("act_")):
+                en_val = en_map.get(k, "")
+                if en_val and "(" not in en_val and "(" in val and len(en_val) <= 18:
+                    violations.append(
+                        f"[LORE_PAREN] {rel} ({k}) injects parenthetical explanation '{val}' into pure single-mode string '{en_val}'"
+                    )
+    return violations
+
+
+def check_overlay_attach_layout_guard() -> list[str]:
+    """Ensure initial post-addView resize works before first attach pass (prevents Right Deflector 48px full-height freeze) and standalone Flight Control Deck stays floating on non-native-blur devices."""
+    violations: list[str] = []
+    cruise_metrics = (KT_DIR / "LightspeedCruiseOverlayMetrics.kt").read_text(encoding="utf-8")
+    if "if (!isAttachedToWindow && parent == null) return" not in cruise_metrics:
+        violations.append(
+            "[OVERLAY_ATTACH] LightspeedCruiseOverlayMetrics.safeUpdateViewLayout must allow parent != null right after addView() so Right Deflector resizes before first attach frame"
+        )
+    dlg_comp = (KT_DIR / "settings" / "SettingsDialogComponents.kt").read_text(encoding="utf-8")
+    if "fillParentContainer: Boolean = false" not in dlg_comp or "if (useBoundedNativeDialog || !useOwnWindow)" in dlg_comp:
+        violations.append(
+            "[STANDALONE_DECK] CentralCommandDeckDialog must use explicit fillParentContainer (not !useOwnWindow) so standalone Flight Control Deck floats cleanly on screenshot-blur & opaque M3 devices"
+        )
+    # Guard Left/Right flank mirroring for 2-step gesture finger-progress motifs
+    sb_overlay = (KT_DIR / "LightspeedStatusBarOverlay.kt").read_text(encoding="utf-8")
+    sb_draw = (KT_DIR / "LightspeedStatusBarOverlayDraw.kt").read_text(encoding="utf-8")
+    left_wing = (KT_DIR / "LightspeedLeftWingOverlay.kt").read_text(encoding="utf-8")
+    right_macro = (KT_DIR / "touch" / "CruiseMacroGestureHandler.kt").read_text(encoding="utf-8")
+    if "isLeftFlank: Boolean" not in sb_overlay or "inwardSwipeFromLeftFlank" not in sb_draw:
+        violations.append(
+            "[GESTURE_MIRROR] LightspeedStatusBarOverlay & Draw must propagate isLeftFlank so 2-step gesture motifs mirror cleanly between Left and Right Deflectors"
+        )
+    if "isLeftFlank = true" not in left_wing or "isLeftFlank = false" not in right_macro:
+        violations.append(
+            "[GESTURE_MIRROR] Left Deflector must pass isLeftFlank = true and Right Deflector must pass isLeftFlank = false to gesture finger-progress bars"
+        )
+    # Guard Central Command edge-to-edge system bar scrim & zero-slop outside tap + long-press dismiss
+    cc_act = (KT_DIR / "settings" / "CentralCommandActivity.kt").read_text(encoding="utf-8")
+    if "WindowCompat.setDecorFitsSystemWindows(window, false)" not in cc_act or "FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS" not in cc_act:
+        violations.append(
+            "[CENTRAL_COMMAND_EDGE_TO_EDGE] CentralCommandActivity must call WindowCompat.setDecorFitsSystemWindows(window, false) and FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS so status & nav bars dim cleanly on tablets"
+        )
+    if "LightspeedOverlayDismissCoordinator.dismissAll" not in cc_act:
+        violations.append(
+            "[OUTSIDE_TOUCH_LONG_PRESS] CentralCommandActivity must preserve long-press outside-window dismissAll alongside short-tap dismiss"
+        )
+    settings_theme = (KT_DIR / "settings" / "SettingsTheme.kt").read_text(encoding="utf-8")
+    if "x < -slop" in settings_theme or "x > viewWidth + slop" in settings_theme:
+        violations.append(
+            "[OUTSIDE_TOUCH_NO_SLOP] SettingsTheme.isOutsideWindowTouch must use exact 0px bounds (never +/- slop dead zone) so narrow side/bottom margins outside Central Command always dismiss"
+        )
+    airlock_sec = (KT_DIR / "settings" / "HudAstrogationAirlockSection.kt").read_text(encoding="utf-8")
+    if '"$label ★"' in airlock_sec or '"$label ∞"' in airlock_sec or "Icons.Filled.Lock" not in airlock_sec:
+        violations.append(
+            "[INFINITY_GOLDEN_LOCK] HudAstrogationAirlockSection must render locked Infinity themes with the canonical golden Icons.Filled.Lock + accentGold outline (matching DeckStylePickerComponents)"
+        )
+    inf_dlg = (KT_DIR / "settings" / "LightspeedInfinityDialog.kt").read_text(encoding="utf-8")
+    if 'icon = "♥"' in inf_dlg or 'Text("∞"' in inf_dlg and "LIGHTSPEED INFINITY" in inf_dlg:
+        violations.append(
+            "[INFINITY_DIALOG_HYGIENE] LightspeedInfinityDialog must use tinted Material vector icons (never raw Unicode ♥) and header 'LIGHTSPEED ∞' (never duplicate '∞ LIGHTSPEED INFINITY')"
+        )
+    en_strings = (RES_DIR / "values" / "strings.xml").read_text(encoding="utf-8")
+    for banned in ("Zero accounts", "Zero INTERNET permission", "Free Google Play code included"):
+        if banned in en_strings:
+            violations.append(
+                f"[INFINITY_COPY_HYGIENE] values/strings.xml contains banned copy {banned!r}; use clean honest wording"
+            )
+    return violations
+
+
 def main() -> int:
     violations: list[str] = []
     violations.extend(check_rtl_padding())
@@ -609,6 +736,9 @@ def main() -> int:
     violations.extend(check_child_window_and_picker_layout())
     violations.extend(check_overlay_bottom_sheet_and_receiver_anr())
     violations.extend(check_central_command_window_layering())
+    violations.extend(check_search_tasks_two_half_layout())
+    violations.extend(check_guidebook_and_locale_hygiene())
+    violations.extend(check_overlay_attach_layout_guard())
 
     print("=== Lightspeed Regression Audit ===")
     if violations:

@@ -502,7 +502,7 @@ class LightspeedLeftWingOverlay(
                         LightspeedStatusBarOverlay.clearInwardSwipeProgress()
                         LightspeedStatusBarOverlay.dismissActionHud(0L)
                         currentGesture = "SWIPE_RIGHT_BACK"
-                        LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 2, 1f, "INWARD -> BACK")
+                        LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 2, 1f, "INWARD -> BACK", isLeftFlank = true)
                         LightspeedHapticEngine.deflectorRebound(context)
                         holdMotionAnchorX = rawX
                         holdMotionAnchorY = rawY
@@ -557,17 +557,17 @@ class LightspeedLeftWingOverlay(
                         if (deltaY < -turnThresholdY) {
                             LightspeedStatusBarOverlay.clearInwardSwipeProgress()
                             currentGesture = "SWIPE_RIGHT_UP"
-                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 2, 1f, "INWARD -> UP")
+                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 2, 1f, "INWARD -> UP", isLeftFlank = true)
                         } else if (deltaY > turnThresholdY) {
                             LightspeedStatusBarOverlay.clearInwardSwipeProgress()
                             currentGesture = "SWIPE_RIGHT_DOWN"
-                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 2, 1f, "INWARD -> DOWN")
+                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 2, 1f, "INWARD -> DOWN", isLeftFlank = true)
                         } else if (returnLeftDistance > reboundThresholdX) {
                             LightspeedStatusBarOverlay.clearInwardSwipeProgress()
                             currentGesture = "SWIPE_RIGHT_BACK"
-                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 2, 1f, "INWARD -> BACK")
+                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 2, 1f, "INWARD -> BACK", isLeftFlank = true)
                         } else if (assignedScrub != "none" && deltaX > thresholdX_Scrub) {
-                            LightspeedStatusBarOverlay.updateInwardSwipeProgress(stage = 2, progress = 0.25f)
+                            LightspeedStatusBarOverlay.updateInwardSwipeProgress(stage = 2, progress = 0.25f, isLeftFlank = true)
                             CruiseScrubEngine.resetScrubState()
                             currentGesture = "SCRUBBING"
                             isScrubbing = true
@@ -582,15 +582,15 @@ class LightspeedLeftWingOverlay(
                             invalidate()
                             return true
                         } else if (returnLeftDistance > (4f * density)) {
-                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 1, (returnLeftDistance / reboundThresholdX).coerceIn(0f, 1f), "INWARD -> BACK")
+                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 1, (returnLeftDistance / reboundThresholdX).coerceIn(0f, 1f), "INWARD -> BACK", isLeftFlank = true)
                         } else if (abs(deltaY) > (6f * density)) {
                             val cap = if (deltaY < 0f) "INWARD -> UP" else "INWARD -> DOWN"
-                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 1, (abs(deltaY) / turnThresholdY).coerceIn(0f, 1f), cap)
+                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 1, (abs(deltaY) / turnThresholdY).coerceIn(0f, 1f), cap, isLeftFlank = true)
                         } else if (assignedScrub != "none") {
                             val stage1Start = 22f * density
                             val stage1Span = (thresholdX_Scrub - stage1Start).coerceAtLeast(1f)
                             val stage1Frac = ((deltaX - stage1Start) / stage1Span).coerceIn(0f, 1f)
-                            LightspeedStatusBarOverlay.updateInwardSwipeProgress(stage = 1, progress = stage1Frac)
+                            LightspeedStatusBarOverlay.updateInwardSwipeProgress(stage = 1, progress = stage1Frac, isLeftFlank = true)
                         }
                     }
                     "SWIPE_UP" -> {
@@ -599,14 +599,14 @@ class LightspeedLeftWingOverlay(
                         val turnT = 25f * density
                         if (downReturn > reboundT) {
                             currentGesture = "SWIPE_UP_DOWN"
-                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 2, 1f, "UP -> DOWN")
+                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 2, 1f, "UP -> DOWN", isLeftFlank = true)
                         } else if (deltaX > turnT) {
                             currentGesture = "SWIPE_UP_RIGHT"
-                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 2, 1f, "UP -> INWARD")
+                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 2, 1f, "UP -> INWARD", isLeftFlank = true)
                         } else if (downReturn > (5f * density)) {
-                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 1, (downReturn / reboundT).coerceIn(0f, 1f), "UP -> DOWN")
+                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 1, (downReturn / reboundT).coerceIn(0f, 1f), "UP -> DOWN", isLeftFlank = true)
                         } else if (deltaX > (6f * density)) {
-                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 1, (deltaX / turnT).coerceIn(0f, 1f), "UP -> INWARD")
+                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 1, (deltaX / turnT).coerceIn(0f, 1f), "UP -> INWARD", isLeftFlank = true)
                         }
                     }
                     "SWIPE_DOWN" -> {
@@ -615,14 +615,14 @@ class LightspeedLeftWingOverlay(
                         val turnT = 25f * density
                         if (upReturn > reboundT) {
                             currentGesture = "SWIPE_DOWN_UP"
-                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 2, 1f, "DOWN -> UP")
+                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 2, 1f, "DOWN -> UP", isLeftFlank = true)
                         } else if (deltaX > turnT) {
                             currentGesture = "SWIPE_DOWN_RIGHT"
-                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 2, 1f, "DOWN -> INWARD")
+                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 2, 1f, "DOWN -> INWARD", isLeftFlank = true)
                         } else if (upReturn > (5f * density)) {
-                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 1, (upReturn / reboundT).coerceIn(0f, 1f), "DOWN -> UP")
+                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 1, (upReturn / reboundT).coerceIn(0f, 1f), "DOWN -> UP", isLeftFlank = true)
                         } else if (deltaX > (6f * density)) {
-                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 1, (deltaX / turnT).coerceIn(0f, 1f), "DOWN -> INWARD")
+                            LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 1, (deltaX / turnT).coerceIn(0f, 1f), "DOWN -> INWARD", isLeftFlank = true)
                         }
                     }
                 }

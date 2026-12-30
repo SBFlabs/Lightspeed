@@ -44,6 +44,8 @@ import com.sbf.lightspeed.system.bot.LightspeedBotTrackpadOverlay.rightFlankView
 internal class TrackpadFlankView(context: Context, val isLeft: Boolean) : View(context) {
     private val prefs = context.defaultPrefs()
     private val density = resources.displayMetrics.density
+    private val idleTriggerPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    private val idleTriggerRect = android.graphics.RectF()
 
     internal var isDeployed = false
         private set
@@ -663,24 +665,26 @@ internal class TrackpadFlankView(context: Context, val isLeft: Boolean) : View(c
             if (alphaFactor <= 0f && !preview) return
 
             val palette = theme.resolveCanvasPalette(context, getColorMode())
-            val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            val p = idleTriggerPaint
             if (preview) {
                 p.style = android.graphics.Paint.Style.FILL
                 p.color = palette.primaryAccentArgb
                 p.alpha = ((140 * alphaFactor.coerceAtLeast(0.25f))).toInt().coerceIn(0, 255)
-                canvas.drawRoundRect(android.graphics.RectF(0f, 0f, wF, height.toFloat()), 4f * density, 4f * density, p)
+                idleTriggerRect.set(0f, 0f, wF, height.toFloat())
+                canvas.drawRoundRect(idleTriggerRect, 4f * density, 4f * density, p)
                 p.style = android.graphics.Paint.Style.STROKE
                 p.strokeWidth = 2f * density
                 p.color = palette.borderArgb
                 p.alpha = ((240 * alphaFactor.coerceAtLeast(0.25f))).toInt().coerceIn(0, 255)
-                canvas.drawRoundRect(android.graphics.RectF(1f * density, 1f * density, wF - (1f * density), height.toFloat() - (1f * density)), 4f * density, 4f * density, p)
+                idleTriggerRect.set(1f * density, 1f * density, wF - (1f * density), height.toFloat() - (1f * density))
+                canvas.drawRoundRect(idleTriggerRect, 4f * density, 4f * density, p)
             } else {
                 p.style = android.graphics.Paint.Style.FILL
                 p.color = palette.borderArgb
                 p.alpha = ((65 * alphaFactor)).toInt().coerceIn(0, 255)
-                val rect = if (isLeft) android.graphics.RectF(0f, 0f, 6f * density, height.toFloat())
-                else android.graphics.RectF(wF - (6f * density), 0f, wF, height.toFloat())
-                canvas.drawRoundRect(rect, 4f * density, 4f * density, p)
+                if (isLeft) idleTriggerRect.set(0f, 0f, 6f * density, height.toFloat())
+                else idleTriggerRect.set(wF - (6f * density), 0f, wF, height.toFloat())
+                canvas.drawRoundRect(idleTriggerRect, 4f * density, 4f * density, p)
             }
             return
         }

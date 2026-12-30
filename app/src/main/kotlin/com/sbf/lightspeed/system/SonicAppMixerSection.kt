@@ -6,10 +6,12 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -21,6 +23,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Speaker
 import androidx.compose.material.icons.filled.Visibility
@@ -41,7 +44,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import com.sbf.lightspeed.R
+import com.sbf.lightspeed.settings.DeckButton
+import com.sbf.lightspeed.settings.DeckDialog
 import com.sbf.lightspeed.settings.DeckSlider
+import com.sbf.lightspeed.settings.DeckSwitch
 import com.sbf.lightspeed.settings.DeckThemeSnapshot
 import com.sbf.lightspeed.system.sonic.SonicAppVolumeEngine
 import com.sbf.lightspeed.ui.theme.LightspeedTokens
@@ -317,6 +323,9 @@ private fun SonicAppRow(
     var volume by remember(pkg) { mutableFloatStateOf(SonicAppVolumeEngine.getAppVolume(context, pkg)) }
     var route by remember(pkg) { mutableStateOf(SonicChannelRouter.getAppRoute(context, pkg)) }
     var isAlwaysOn by remember(pkg) { mutableStateOf(SonicChannelRouter.isAlwaysOnAudioFocus(context, pkg)) }
+    var keepPlayingOnMic by remember(pkg) { mutableStateOf(SonicChannelRouter.isKeepPlayingOnMic(context, pkg)) }
+    var micHeadphonesOnly by remember(pkg) { mutableStateOf(SonicChannelRouter.isMicHeadphonesOnly(context, pkg)) }
+    var showLockOptionsMenu by remember(pkg) { mutableStateOf(false) }
 
     val pm = context.packageManager
     val label = remember(pkg) {
@@ -462,30 +471,192 @@ private fun SonicAppRow(
                 )
             }
 
-            // No-Ducking Audio Sovereignty Lock
-            val lockColor = if (isAlwaysOn) lsColors.accentOk else Color.White.copy(alpha = 0.65f)
-            Box(
-                modifier = Modifier
-                    .size(26.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(if (isAlwaysOn) lsColors.accentOk.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.08f))
-                    .border(
-                        0.8.dp,
-                        if (isAlwaysOn) lsColors.accentOk.copy(alpha = 0.70f) else Color.White.copy(alpha = 0.20f),
-                        RoundedCornerShape(6.dp)
+            // No-Ducking Audio Sovereignty Lock (tap = Degree 1 multi-app; long-press [NIGHTLY] = Degree 2 mic options)
+            val isMicLockActive = NightlyFeatures.isSonicMicLockEnabled && isAlwaysOn && keepPlayingOnMic
+            val lockColor = when {
+                isMicLockActive -> tint
+                isAlwaysOn -> lsColors.accentOk
+                else -> Color.White.copy(alpha = 0.65f)
+            }
+            @OptIn(ExperimentalFoundationApi::class)
+            Box {
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(
+                            when {
+                                isMicLockActive -> tint.copy(alpha = 0.24f)
+                                isAlwaysOn -> lsColors.accentOk.copy(alpha = 0.20f)
+                                else -> Color.White.copy(alpha = 0.08f)
+                            }
+                        )
+                        .border(
+                            0.8.dp,
+                            when {
+                                isMicLockActive -> tint.copy(alpha = 0.85f)
+                                isAlwaysOn -> lsColors.accentOk.copy(alpha = 0.70f)
+                                else -> Color.White.copy(alpha = 0.20f)
+                            },
+                            RoundedCornerShape(6.dp)
+                        )
+                        .combinedClickable(
+                            onClick = {
+                                isAlwaysOn = !isAlwaysOn
+                                SonicChannelRouter.setAlwaysOnAudioFocus(context, pkg, isAlwaysOn)
+                            },
+                            onLongClick = if (NightlyFeatures.isSonicMicLockEnabled) {
+                                {
+                                    LightspeedHapticEngine.tick(context)
+                                    showLockOptionsMenu = true
+                                }
+                            } else {
+                                null
+                            }
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isAlwaysOn) Icons.Default.Lock else Icons.Default.LockOpen,
+                        contentDescription = if (isAlwaysOn) lsString(R.string.sdeck_cd_focus_on) else lsString(R.string.sdeck_cd_focus_off),
+                        tint = lockColor,
+                        modifier = Modifier.size(15.dp)
                     )
-                    .clickable {
-                        isAlwaysOn = !isAlwaysOn
-                        SonicChannelRouter.setAlwaysOnAudioFocus(context, pkg, isAlwaysOn)
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = if (isAlwaysOn) Icons.Default.Lock else Icons.Default.LockOpen,
-                    contentDescription = if (isAlwaysOn) lsString(R.string.sdeck_cd_focus_on) else lsString(R.string.sdeck_cd_focus_off),
-                    tint = lockColor,
-                    modifier = Modifier.size(15.dp)
-                )
+                    if (isMicLockActive) {
+                        Icon(
+                            imageVector = Icons.Default.Mic,
+                            contentDescription = null,
+                            tint = tint,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(1.dp)
+                                .size(9.dp)
+                        )
+                    }
+                }
+
+                if (NightlyFeatures.isSonicMicLockEnabled && showLockOptionsMenu) {
+                    DeckDialog(
+                        onDismissRequest = { showLockOptionsMenu = false },
+                        title = {
+                            Text(
+                                text = "${lsString(R.string.sdeck_lock_menu_title)}${NightlyFeatures.BADGE_SUFFIX}",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = tint
+                            )
+                        },
+                        text = {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                // Degree 1: Multi-App Audio Lock
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                    ) {
+                                        Icon(Icons.Default.Lock, contentDescription = null, tint = lsColors.accentOk, modifier = Modifier.size(15.dp))
+                                        Text(
+                                            text = lsString(R.string.sdeck_lock_multi_app),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = lsColors.textPrimary
+                                        )
+                                    }
+                                    DeckSwitch(
+                                        checked = isAlwaysOn,
+                                        onCheckedChange = { next ->
+                                            isAlwaysOn = next
+                                            SonicChannelRouter.setAlwaysOnAudioFocus(context, pkg, next)
+                                        },
+                                        modifier = Modifier.height(24.dp)
+                                    )
+                                }
+
+                                // Degree 2: Keep Playing While Mic Active
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                    ) {
+                                        Icon(Icons.Default.Mic, contentDescription = null, tint = tint, modifier = Modifier.size(15.dp))
+                                        Text(
+                                            text = lsString(R.string.sdeck_lock_keep_mic),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = lsColors.textPrimary
+                                        )
+                                    }
+                                    DeckSwitch(
+                                        checked = keepPlayingOnMic,
+                                        onCheckedChange = { next ->
+                                            keepPlayingOnMic = next
+                                            if (next && !isAlwaysOn) isAlwaysOn = true
+                                            SonicChannelRouter.setKeepPlayingOnMic(context, pkg, next)
+                                        },
+                                        modifier = Modifier.height(24.dp)
+                                    )
+                                }
+
+                                if (keepPlayingOnMic) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 10.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                        ) {
+                                            Icon(Icons.Default.Headphones, contentDescription = null, tint = lsColors.textSecondary, modifier = Modifier.size(14.dp))
+                                            Text(
+                                                text = lsString(R.string.sdeck_lock_mic_hp_only),
+                                                fontSize = 11.5.sp,
+                                                color = lsColors.textSecondary
+                                            )
+                                        }
+                                        DeckSwitch(
+                                            checked = micHeadphonesOnly,
+                                            onCheckedChange = { next ->
+                                                micHeadphonesOnly = next
+                                                SonicChannelRouter.setMicHeadphonesOnly(context, pkg, next)
+                                            },
+                                            modifier = Modifier.height(24.dp)
+                                        )
+                                    }
+                                }
+
+                                Text(
+                                    text = lsString(R.string.sdeck_lock_mic_hint),
+                                    fontSize = 10.5.sp,
+                                    lineHeight = 14.sp,
+                                    color = lsColors.textSecondary.copy(alpha = 0.85f)
+                                )
+                            }
+                        },
+                        confirmButton = {
+                            DeckButton(
+                                text = lsString(R.string.ls_close),
+                                onClick = { showLockOptionsMenu = false },
+                                isActive = true
+                            )
+                        }
+                    )
+                }
             }
 
             // Pin to top button

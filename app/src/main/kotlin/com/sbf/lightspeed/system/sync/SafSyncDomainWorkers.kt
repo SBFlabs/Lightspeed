@@ -44,6 +44,11 @@ internal object SafSyncDomainWorkers {
     const val FILE_ACTION_TOMBSTONES = "actions_tombstones.json"
     const val FILE_SCREENTIME_CONFIG = "screentime_config.json"
     const val FILE_SCREENTIME_USAGE_PREFIX = "screentime_usage_"
+    private const val SCREENTIME_UPLOAD_MIN_INTERVAL_MS = 3L * 60_000L
+    private const val SCREENTIME_UPLOAD_MIN_DELTA_MS = 30_000L
+    private val lastUploadedUsageSig = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val lastUploadedUsageTotalMs = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val lastUploadedUsageAtMs = java.util.concurrent.ConcurrentHashMap<String, Long>()
     const val FILE_CONFIG_VAULT = "config_vault.json"
     const val FILE_SYNC_TRIGGERS = "sync_triggers.json"
 
@@ -375,6 +380,7 @@ internal object SafSyncDomainWorkers {
                 }
             }
         }
+        val todayKey = java.time.LocalDate.now().toString()
         if (result.changedLocal) {
             val survivingIds = result.items.map { it.id }.toSet()
             for (old in localItems) {
@@ -385,12 +391,17 @@ internal object SafSyncDomainWorkers {
                     }
                 }
             }
-            val todayKey = com.sbf.lightspeed.search.RitualCircadianClock.resolveDateKey(
-                instantMs = System.currentTimeMillis(),
-                ritualsMode = com.sbf.lightspeed.search.RitualCircadianClock.isRitualsMode(context),
-                wakeMinutesFromMidnight = com.sbf.lightspeed.search.RitualCircadianClock.getWakeMinutes(context)
-            )
-            for (completed in SafSyncMergeLogic.actionsNeedingNotificationDismissal(localItems, result.items, todayKey)) {
+            ActionItemStore.saveWithoutTombstoneDiff(context, result.items)
+            SafSyncIoHelpers.writeLocalActionTombstones(context, result.tombstones)
+            try {
+                SearchReminderReceiver.rearmAll(context)
+            } catch (_: Exception) {
+            }
+        }
+        // Always sweep active notifications for any item already completed today (idempotent no-op if none active)
+        // so cross-device "Mark Done" reliably clears peer device notifications on unlock/pull.
+        for (completed in result.items) {
+            if (completed.isDoneToday(todayKey)) {
                 try {
                     SearchReminderReceiver.dismissNotification(
                         context = context,
@@ -400,12 +411,6 @@ internal object SafSyncDomainWorkers {
                     )
                 } catch (_: Exception) {
                 }
-            }
-            ActionItemStore.saveWithoutTombstoneDiff(context, result.items)
-            SafSyncIoHelpers.writeLocalActionTombstones(context, result.tombstones)
-            try {
-                SearchReminderReceiver.rearmAll(context)
-            } catch (_: Exception) {
             }
         }
         if (result.changedRemote || remoteActionsChild == null || (result.tombstones.isNotEmpty() && remoteTombChild == null)) {
@@ -667,19 +672,31 @@ internal object SafSyncDomainWorkers {
                     if (localOnlyIgnored.isNotEmpty()) put("localIgnoredPackages", JSONArray(localOnlyIgnored.toList()))
                     put("updatedAtMs", now)
                 }
-                try {
-                    SafSyncIoHelpers.writeDocText(
-                        resolver,
-                        treeUri,
-                        syncRootId,
-                        "$FILE_SCREENTIME_USAGE_PREFIX$deviceId.json",
-                        "application/json",
-                        out.toString()
-                    )
-                } catch (e: SecurityException) {
-                    throw e
-                } catch (e: IOException) {
-                    Log.w(TAG, "Skipping transient Screen Time snapshot upload failure", e)
+                val usageSig = "$dateKey|${dayBucket.totalForegroundMs}|${topJson.length()}|${opens1dJson}|${opens24hJson}|${localOnlyIgnored.sorted()}"
+                val prevSig = lastUploadedUsageSig[deviceId]
+                val prevTotal = lastUploadedUsageTotalMs[deviceId] ?: -1L
+                val prevAt = lastUploadedUsageAtMs[deviceId] ?: 0L
+                val deltaTotal = kotlin.math.abs(dayBucket.totalForegroundMs - prevTotal)
+                val shouldUploadUsage = prevSig == null ||
+                    (usageSig != prevSig && ((now - prevAt) >= SCREENTIME_UPLOAD_MIN_INTERVAL_MS || deltaTotal >= SCREENTIME_UPLOAD_MIN_DELTA_MS || prevTotal < 0L))
+                if (shouldUploadUsage) {
+                    try {
+                        SafSyncIoHelpers.writeDocText(
+                            resolver,
+                            treeUri,
+                            syncRootId,
+                            "$FILE_SCREENTIME_USAGE_PREFIX$deviceId.json",
+                            "application/json",
+                            out.toString()
+                        )
+                        lastUploadedUsageSig[deviceId] = usageSig
+                        lastUploadedUsageTotalMs[deviceId] = dayBucket.totalForegroundMs
+                        lastUploadedUsageAtMs[deviceId] = now
+                    } catch (e: SecurityException) {
+                        throw e
+                    } catch (e: IOException) {
+                        Log.w(TAG, "Skipping transient Screen Time snapshot upload failure", e)
+                    }
                 }
             }
         }

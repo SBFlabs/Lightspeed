@@ -189,9 +189,16 @@ private fun GuidebookIntegratedFlyoutButton(
                     LightspeedHapticEngine.tick(context)
                     menuExpanded = true
                 }
-                .padding(start = 9.dp, end = 3.dp),
+                .padding(start = 8.dp, end = 3.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            Icon(
+                imageVector = iconForChapter(selectedCategory),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.size(13.dp)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
             Text(
                 text = lsString(selectedCategory.labelRes),
                 fontSize = 11.sp,
@@ -200,7 +207,7 @@ private fun GuidebookIntegratedFlyoutButton(
                 maxLines = 1,
                 softWrap = false
             )
-            Spacer(modifier = Modifier.width(3.dp))
+            Spacer(modifier = Modifier.width(4.dp))
             Text(
                 text = count.toString(),
                 fontSize = 9.5.sp,
@@ -212,7 +219,7 @@ private fun GuidebookIntegratedFlyoutButton(
                 imageVector = Icons.Default.ArrowDropDown,
                 contentDescription = lsString(R.string.gb_chapters_menu),
                 tint = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(17.dp)
             )
         }
 

@@ -14,6 +14,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.outlined.UnfoldLess
 import androidx.compose.material.icons.outlined.UnfoldMore
@@ -81,6 +82,7 @@ fun MainSettingsScreen(
         }
     }
     var showTypographyDialog by remember { mutableStateOf(false) }
+    val isCompactLandscape = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 420
     var typographyRootTopLeft by remember { mutableStateOf(Offset.Zero) }
     var typographyIconWindowCenter by remember { mutableStateOf(Offset.Zero) }
     var typographyIconSizePx by remember { mutableFloatStateOf(0f) }
@@ -318,7 +320,10 @@ fun MainSettingsScreen(
             } else {
                 Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 20.dp)
+                    .padding(
+                        horizontal = if (isCompactLandscape) 10.dp else 16.dp,
+                        vertical = if (isCompactLandscape) 4.dp else 20.dp
+                    )
                     .statusBarsPadding()
                     .navigationBarsPadding()
             },
@@ -329,8 +334,8 @@ fun MainSettingsScreen(
                     Modifier.fillMaxSize()
                 } else {
                     Modifier
-                        .fillMaxWidth(0.96f)
-                        .fillMaxHeight(0.94f)
+                        .fillMaxWidth(if (isCompactLandscape) 0.98f else 0.96f)
+                        .fillMaxHeight(if (isCompactLandscape) 0.98f else 0.94f)
                 })
                     .graphicsLayer {
                         val enterT = (1f - entrySlideFraction.value).coerceIn(0f, 1f)
@@ -462,7 +467,7 @@ fun MainSettingsScreen(
                         },
                         headerControl = {
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Box(
@@ -537,10 +542,16 @@ fun MainSettingsScreen(
                                             }
                                             .padding(horizontal = 12.dp, vertical = 6.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                            contentDescription = null,
+                                            tint = colorScheme.primary,
+                                            modifier = Modifier.size(14.dp)
+                                        )
                                         Text(
-                                            text = "◀ ${lsString(R.string.gb_back_to_guidebook)}",
+                                            text = lsString(R.string.gb_back_to_guidebook),
                                             fontSize = 11.5.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = colorScheme.primary
@@ -617,7 +628,8 @@ fun MainSettingsScreen(
                             prefs = prefs,
                             onDismiss = { showCentralCommandDeck = false },
                             onRefreshNeeded = { /* Local state reacts immediately */ },
-                            useOwnWindow = false
+                            useOwnWindow = false,
+                            fillParentContainer = true
                         )
                     }
 
@@ -726,7 +738,7 @@ fun MainSettingsScreen(
                     }
 
                     AnimatedVisibility(
-                        visible = launchGatePhase == "CORE_SETUP" && !showWhatsNewMorph,
+                        visible = launchGatePhase == "CORE_SETUP" && !showWhatsNewMorph && !showGuidebook,
                         enter = fadeIn(animationSpec = tween(durationMillis = 220)) +
                             scaleIn(
                                 initialScale = 0.94f,
@@ -750,6 +762,17 @@ fun MainSettingsScreen(
                                 launchGatePhase = "READY"
                             },
                             onCoreArmed = {
+                                if (!coreSetupPreviewMode) {
+                                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                                        com.sbf.lightspeed.LightspeedAccessibilityService.instance
+                                            ?.triggerDeflectorsGlow(3600L)
+                                    }, 240L)
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        lsString(R.string.core_first_swipe_toast),
+                                        android.widget.Toast.LENGTH_LONG
+                                    ).show()
+                                }
                                 launchGatePhase = if (CentralCommandWarmupCoordinator.isUiWarmed) {
                                     mountMatrixDeck = true
                                     "READY"

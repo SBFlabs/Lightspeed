@@ -401,10 +401,6 @@ object LightspeedCruiseHudPods {
         }
     }
 
-    fun isDigitFlipActive(): Boolean = false
-
-    fun flipDigitsIfActive(text: String, seedOffset: Int = 0): String = text
-
     fun scrambleDigits(text: String, seedOffset: Int = 0): String {
         val tick = (android.os.SystemClock.uptimeMillis() / 16L).toInt()
         if (text == "--" || text.startsWith("0m")) {
@@ -585,21 +581,15 @@ object LightspeedCruiseHudPods {
         )
 
     fun setTimeSpan(context: Context, categoryId: String?, span: String, slotIndex: Int = 1) {
-        val editor = context.defaultPrefs().edit()
-        if (!categoryId.isNullOrBlank()) {
-            editor.putString(
-                resolveSlotPrefKey(
-                    LightspeedPreferences.KEY_CATEGORY_HUD_TIME_SPAN_PREFIX,
-                    LightspeedPreferences.KEY_CATEGORY_HUD_SLOT2_TIME_SPAN_PREFIX,
-                    categoryId,
-                    slotIndex
-                ),
-                span
-            )
-        } else {
-            editor.putString(LightspeedPreferences.KEY_CATEGORY_HUD_TIME_SPAN, span)
-        }
-        editor.apply()
+        writeSlotStringPref(
+            context = context,
+            categoryId = categoryId,
+            slotIndex = slotIndex,
+            slot1Prefix = LightspeedPreferences.KEY_CATEGORY_HUD_TIME_SPAN_PREFIX,
+            slot2Prefix = LightspeedPreferences.KEY_CATEGORY_HUD_SLOT2_TIME_SPAN_PREFIX,
+            globalKey = LightspeedPreferences.KEY_CATEGORY_HUD_TIME_SPAN,
+            value = span
+        )
         refreshTelemetryAsync(
             context = context,
             force = true,
@@ -649,21 +639,15 @@ object LightspeedCruiseHudPods {
         )
 
     fun setBatteryMode(context: Context, categoryId: String?, mode: String, slotIndex: Int = 1) {
-        val editor = context.defaultPrefs().edit()
-        if (!categoryId.isNullOrBlank()) {
-            editor.putString(
-                resolveSlotPrefKey(
-                    LightspeedPreferences.KEY_CATEGORY_HUD_BATTERY_MODE_PREFIX,
-                    LightspeedPreferences.KEY_CATEGORY_HUD_SLOT2_BATTERY_MODE_PREFIX,
-                    categoryId,
-                    slotIndex
-                ),
-                mode
-            )
-        } else {
-            editor.putString(LightspeedPreferences.KEY_CATEGORY_HUD_BATTERY_MODE, mode)
-        }
-        editor.apply()
+        writeSlotStringPref(
+            context = context,
+            categoryId = categoryId,
+            slotIndex = slotIndex,
+            slot1Prefix = LightspeedPreferences.KEY_CATEGORY_HUD_BATTERY_MODE_PREFIX,
+            slot2Prefix = LightspeedPreferences.KEY_CATEGORY_HUD_SLOT2_BATTERY_MODE_PREFIX,
+            globalKey = LightspeedPreferences.KEY_CATEGORY_HUD_BATTERY_MODE,
+            value = mode
+        )
     }
 
     fun cycleBatteryMode(context: Context, categoryId: String? = null, slotIndex: Int = 1): String {
@@ -693,21 +677,15 @@ object LightspeedCruiseHudPods {
         )
 
     fun setBatterySpan(context: Context, categoryId: String?, span: String, slotIndex: Int = 1) {
-        val editor = context.defaultPrefs().edit()
-        if (!categoryId.isNullOrBlank()) {
-            editor.putString(
-                resolveSlotPrefKey(
-                    LightspeedPreferences.KEY_CATEGORY_HUD_BATTERY_SPAN_PREFIX,
-                    LightspeedPreferences.KEY_CATEGORY_HUD_SLOT2_BATTERY_SPAN_PREFIX,
-                    categoryId,
-                    slotIndex
-                ),
-                span
-            )
-        } else {
-            editor.putString(LightspeedPreferences.KEY_CATEGORY_HUD_BATTERY_SPAN, span)
-        }
-        editor.apply()
+        writeSlotStringPref(
+            context = context,
+            categoryId = categoryId,
+            slotIndex = slotIndex,
+            slot1Prefix = LightspeedPreferences.KEY_CATEGORY_HUD_BATTERY_SPAN_PREFIX,
+            slot2Prefix = LightspeedPreferences.KEY_CATEGORY_HUD_SLOT2_BATTERY_SPAN_PREFIX,
+            globalKey = LightspeedPreferences.KEY_CATEGORY_HUD_BATTERY_SPAN,
+            value = span
+        )
         refreshTelemetryAsync(
             context = context,
             force = true,
@@ -744,21 +722,15 @@ object LightspeedCruiseHudPods {
         )
 
     fun setPrivacyView(context: Context, categoryId: String?, view: String, slotIndex: Int = 1) {
-        val editor = context.defaultPrefs().edit()
-        if (!categoryId.isNullOrBlank()) {
-            editor.putString(
-                resolveSlotPrefKey(
-                    LightspeedPreferences.KEY_CATEGORY_HUD_PRIVACY_VIEW_PREFIX,
-                    LightspeedPreferences.KEY_CATEGORY_HUD_SLOT2_PRIVACY_VIEW_PREFIX,
-                    categoryId,
-                    slotIndex
-                ),
-                view
-            )
-        } else {
-            editor.putString(LightspeedPreferences.KEY_CATEGORY_HUD_PRIVACY_VIEW, view)
-        }
-        editor.apply()
+        writeSlotStringPref(
+            context = context,
+            categoryId = categoryId,
+            slotIndex = slotIndex,
+            slot1Prefix = LightspeedPreferences.KEY_CATEGORY_HUD_PRIVACY_VIEW_PREFIX,
+            slot2Prefix = LightspeedPreferences.KEY_CATEGORY_HUD_SLOT2_PRIVACY_VIEW_PREFIX,
+            globalKey = LightspeedPreferences.KEY_CATEGORY_HUD_PRIVACY_VIEW,
+            value = view
+        )
     }
 
     fun cyclePrivacyView(context: Context, categoryId: String? = null, slotIndex: Int = 1): String {
@@ -778,69 +750,26 @@ object LightspeedCruiseHudPods {
         return prefs.getBoolean(LightspeedPreferences.KEY_HUD_INSIDE_CATEGORY_ONLY, false)
     }
 
-    fun isNetFirewallSupported(sdkInt: Int = android.os.Build.VERSION.SDK_INT): Boolean =
-        LightspeedFirewallEngine.isNetFirewallSupported(sdkInt)
-
-    fun isLanFirewallSupported(sdkInt: Int = android.os.Build.VERSION.SDK_INT): Boolean =
-        LightspeedFirewallEngine.isLanFirewallSupported(sdkInt)
-
-    fun isAppFirewallBlocked(context: Context, packageName: String): Boolean =
-        LightspeedFirewallEngine.isAppFirewallBlocked(context, packageName)
-
-    fun isAppLanBlocked(context: Context, packageName: String): Boolean =
-        LightspeedFirewallEngine.isAppLanBlocked(context, packageName)
-
-    fun hasAnyFirewallRestrictions(context: Context): Boolean =
-        LightspeedFirewallEngine.hasAnyFirewallRestrictions(context)
-
-    fun toggleAppLanFirewall(
-        context: Context,
-        packageName: String,
-        appLabel: String,
-        onComplete: (() -> Unit)? = null
-    ) = LightspeedFirewallEngine.toggleAppLanFirewall(context, packageName, appLabel, onComplete)
-
-    fun toggleAppFirewall(
-        context: Context,
-        packageName: String,
-        appLabel: String,
-        onComplete: (() -> Unit)? = null
-    ) = LightspeedFirewallEngine.toggleAppFirewall(context, packageName, appLabel, onComplete)
-
-    fun isBgDataFirewallSupported(context: Context): Boolean =
-        LightspeedFirewallEngine.isBgDataFirewallSupported(context)
-
-    fun isAppBgDataBlocked(context: Context, packageName: String): Boolean =
-        LightspeedFirewallEngine.isAppBgDataBlocked(context, packageName)
-
-    fun toggleAppBgDataFirewall(
-        context: Context,
-        packageName: String,
-        appLabel: String,
-        onComplete: (() -> Unit)? = null
-    ) = LightspeedFirewallEngine.toggleAppBgDataFirewall(context, packageName, appLabel, onComplete)
-
-    fun isAppAllBgBlocked(context: Context, packageName: String): Boolean =
-        LightspeedFirewallEngine.isAppAllBgBlocked(context, packageName)
-
-    fun toggleAppAllBgFirewall(
-        context: Context,
-        packageName: String,
-        appLabel: String,
-        onComplete: (() -> Unit)? = null
-    ) = LightspeedFirewallEngine.toggleAppAllBgFirewall(context, packageName, appLabel, onComplete)
-
-    internal fun buildFirewallRestorePlan(
-        netBlocked: Set<String>,
-        lanBlocked: Set<String>,
-        netSupported: Boolean = isNetFirewallSupported(),
-        lanSupported: Boolean = isLanFirewallSupported()
-    ) = LightspeedFirewallEngine.buildFirewallRestorePlan(netBlocked, lanBlocked, netSupported, lanSupported)
-
-    fun restoreAllFirewallRules(
-        context: Context,
-        onComplete: (() -> Unit)? = null
-    ) = LightspeedFirewallEngine.restoreAllFirewallRules(context, onComplete)
+    fun isNetFirewallSupported(sdkInt: Int = android.os.Build.VERSION.SDK_INT): Boolean = LightspeedFirewallEngine.isNetFirewallSupported(sdkInt)
+    fun isLanFirewallSupported(sdkInt: Int = android.os.Build.VERSION.SDK_INT): Boolean = LightspeedFirewallEngine.isLanFirewallSupported(sdkInt)
+    fun isAppFirewallBlocked(context: Context, packageName: String): Boolean = LightspeedFirewallEngine.isAppFirewallBlocked(context, packageName)
+    fun isAppLanBlocked(context: Context, packageName: String): Boolean = LightspeedFirewallEngine.isAppLanBlocked(context, packageName)
+    fun hasAnyFirewallRestrictions(context: Context): Boolean = LightspeedFirewallEngine.hasAnyFirewallRestrictions(context)
+    fun toggleAppLanFirewall(context: Context, packageName: String, appLabel: String, onComplete: (() -> Unit)? = null) =
+        LightspeedFirewallEngine.toggleAppLanFirewall(context, packageName, appLabel, onComplete)
+    fun toggleAppFirewall(context: Context, packageName: String, appLabel: String, onComplete: (() -> Unit)? = null) =
+        LightspeedFirewallEngine.toggleAppFirewall(context, packageName, appLabel, onComplete)
+    fun isBgDataFirewallSupported(context: Context): Boolean = LightspeedFirewallEngine.isBgDataFirewallSupported(context)
+    fun isAppBgDataBlocked(context: Context, packageName: String): Boolean = LightspeedFirewallEngine.isAppBgDataBlocked(context, packageName)
+    fun toggleAppBgDataFirewall(context: Context, packageName: String, appLabel: String, onComplete: (() -> Unit)? = null) =
+        LightspeedFirewallEngine.toggleAppBgDataFirewall(context, packageName, appLabel, onComplete)
+    fun isAppAllBgBlocked(context: Context, packageName: String): Boolean = LightspeedFirewallEngine.isAppAllBgBlocked(context, packageName)
+    fun toggleAppAllBgFirewall(context: Context, packageName: String, appLabel: String, onComplete: (() -> Unit)? = null) =
+        LightspeedFirewallEngine.toggleAppAllBgFirewall(context, packageName, appLabel, onComplete)
+    internal fun buildFirewallRestorePlan(netBlocked: Set<String>, lanBlocked: Set<String>, netSupported: Boolean = isNetFirewallSupported(), lanSupported: Boolean = isLanFirewallSupported()) =
+        LightspeedFirewallEngine.buildFirewallRestorePlan(netBlocked, lanBlocked, netSupported, lanSupported)
+    fun restoreAllFirewallRules(context: Context, onComplete: (() -> Unit)? = null) =
+        LightspeedFirewallEngine.restoreAllFirewallRules(context, onComplete)
 
     fun refreshTelemetryAsync(
         context: Context,

@@ -52,33 +52,76 @@ internal fun LightspeedAccessibilityService.setupNotchOverlay() {
     } catch (e: Exception) { logSwallowed("LightspeedAccessibilityOverlays", "setupNotchOverlay:47", e) }
 }
 
-internal fun LightspeedAccessibilityService.setupStatusBarVisualOverlayOnly(prefs: SharedPreferences) {
+private data class SensorBarBoundsPx(
+    val leftPx: Float,
+    val topOrBottomOffsetPx: Float,
+    val widthPx: Float,
+    val heightPx: Float,
+    val thicknessDp: Int,
+    val offsetYDp: Int
+)
+
+private fun LightspeedAccessibilityService.resolveTopSensorBoundsPx(prefs: SharedPreferences): SensorBarBoundsPx {
+    val density = resources.displayMetrics.density
+    val screenW = resources.displayMetrics.widthPixels.toFloat()
+    val isLandscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val spanPref = if (isLandscape) prefs.getInt(LightspeedPreferences.KEY_STATUSBAR_SPAN_LANDSCAPE, 150) else prefs.getInt(LightspeedPreferences.KEY_STATUSBAR_SPAN, 200)
+    val spanPx = if (spanPref >= 1000) screenW else (spanPref * density).coerceIn(50f * density, screenW)
+    val offsetXPx = (if (isLandscape) prefs.getInt(LightspeedPreferences.KEY_STATUSBAR_OFFSET_X_LANDSCAPE, 300) else prefs.getInt(LightspeedPreferences.KEY_STATUSBAR_OFFSET_X, 105)) * density
+    val thicknessDp = (if (isLandscape) prefs.getInt(LightspeedPreferences.KEY_STATUSBAR_THICKNESS_LANDSCAPE, 35) else prefs.getInt(LightspeedPreferences.KEY_STATUSBAR_THICKNESS, 35)).coerceIn(10, 52)
+    val offsetYDp = prefs.getInt(LightspeedPreferences.KEY_STATUSBAR_OFFSET_Y, 0).coerceAtLeast(0)
+    val topPx = offsetYDp * density
+    val leftPx = (((screenW - spanPx) / 2f) + offsetXPx).coerceIn(0f, screenW - spanPx)
+    val effectiveHeightPx = computeEffectiveTopSensorHeightPx(
+        sensorLeft = leftPx,
+        spanPx = spanPx,
+        sensorTop = topPx,
+        requestedHeightPx = thicknessDp * density,
+        density = density,
+        topCutout = resolveActiveTopCutoutRect(this)
+    )
+    return SensorBarBoundsPx(leftPx, topPx, spanPx, effectiveHeightPx, thicknessDp, offsetYDp)
+}
+
+private fun LightspeedAccessibilityService.resolveBottomSensorBoundsPx(prefs: SharedPreferences): SensorBarBoundsPx {
+    val density = resources.displayMetrics.density
+    val screenW = resources.displayMetrics.widthPixels.toFloat()
+    val isLandscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val spanPref = if (isLandscape) prefs.getInt(LightspeedPreferences.KEY_BOTTOM_STATUSBAR_SPAN_LANDSCAPE, 320) else prefs.getInt(LightspeedPreferences.KEY_BOTTOM_STATUSBAR_SPAN, 200)
+    val spanPx = if (spanPref >= 1000) screenW else (spanPref * density).coerceIn(50f * density, screenW)
+    val offsetXPx = (if (isLandscape) prefs.getInt(LightspeedPreferences.KEY_BOTTOM_STATUSBAR_OFFSET_X_LANDSCAPE, 0) else prefs.getInt(LightspeedPreferences.KEY_BOTTOM_STATUSBAR_OFFSET_X, 0)) * density
+    val thicknessDp = (if (isLandscape) prefs.getInt(LightspeedPreferences.KEY_BOTTOM_STATUSBAR_THICKNESS_LANDSCAPE, 35) else prefs.getInt(LightspeedPreferences.KEY_BOTTOM_STATUSBAR_THICKNESS, 35)).coerceIn(10, 52)
+    val offsetYDp = prefs.getInt(LightspeedPreferences.KEY_BOTTOM_STATUSBAR_OFFSET_Y, 0).coerceAtLeast(0)
+    val leftPx = (((screenW - spanPx) / 2f) + offsetXPx).coerceIn(0f, screenW - spanPx)
+    return SensorBarBoundsPx(leftPx, offsetYDp * density, spanPx, thicknessDp * density, thicknessDp, offsetYDp)
+}
+
+private fun LightspeedAccessibilityService.computeStatusBarVisualHeightPx(
+    prefs: SharedPreferences,
+    topSensor: SensorBarBoundsPx
+): Int {
+    val density = resources.displayMetrics.density
     val enabled = prefs.getBoolean(LightspeedPreferences.KEY_STATUSBAR_ENABLED, false)
     val isStatusBarPreview = prefs.getBoolean(LightspeedPreferences.KEY_STATUSBAR_PREVIEW, false)
-    val mediaRouting = prefs.getString(LightspeedPreferences.KEY_RAIL_MEDIA_ROUTING, "none") ?: "none"
-
-    val density = resources.displayMetrics.density
-    val isLandscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-    val sensorThicknessDp = (if (isLandscape) prefs.getInt(LightspeedPreferences.KEY_STATUSBAR_THICKNESS_LANDSCAPE, 35) else prefs.getInt(LightspeedPreferences.KEY_STATUSBAR_THICKNESS, 35)).coerceIn(10, 52)
-    val sensorOffsetYDp = prefs.getInt(LightspeedPreferences.KEY_STATUSBAR_OFFSET_Y, 0).coerceAtLeast(0)
     val railThicknessDp = prefs.getInt(LightspeedPreferences.KEY_HORIZON_RAIL_THICKNESS, 2).coerceIn(1, 6)
     val maxRails = prefs.getInt(LightspeedPreferences.KEY_HORIZON_RAIL_MAX_COUNT, 2).coerceIn(1, 3)
     val isRailText = prefs.getBoolean(LightspeedPreferences.KEY_HORIZON_RAIL_TEXT_ENABLED, true)
     val railOffsetY = prefs.getInt(LightspeedPreferences.KEY_HORIZON_RAIL_OFFSET_Y, 0)
     val textOffsetY = prefs.getInt(LightspeedPreferences.KEY_HORIZON_RAIL_TEXT_OFFSET_Y, 0)
     val textPos = prefs.getString(LightspeedPreferences.KEY_HORIZON_RAIL_TEXT_POSITION, "below") ?: "below"
-
     val baseRailHeightDp = railOffsetY + (railThicknessDp * maxRails) + 8
     val textHeightDp = if (isRailText) {
-        if (textPos == "below_statusbar") {
-            sensorThicknessDp + textOffsetY + 24
-        } else {
-            baseRailHeightDp + textOffsetY + 24
-        }
+        if (textPos == "below_statusbar") topSensor.thicknessDp + textOffsetY + 24 else baseRailHeightDp + textOffsetY + 24
     } else baseRailHeightDp
+    val effectiveSensorHeightDp = (topSensor.heightPx / density).toInt()
+    val effectiveHeightDp = if (enabled || isStatusBarPreview) maxOf(effectiveSensorHeightDp + topSensor.offsetYDp, textHeightDp) else textHeightDp
+    return (effectiveHeightDp * density).toInt()
+}
 
-    val effectiveHeightDp = if (enabled || isStatusBarPreview) maxOf(sensorThicknessDp + sensorOffsetYDp, textHeightDp) else textHeightDp
-    val heightPx = (effectiveHeightDp * density).toInt()
+internal fun LightspeedAccessibilityService.setupStatusBarVisualOverlayOnly(prefs: SharedPreferences) {
+    val mediaRouting = prefs.getString(LightspeedPreferences.KEY_RAIL_MEDIA_ROUTING, "none") ?: "none"
+    val topSensor = resolveTopSensorBoundsPx(prefs)
+    val heightPx = computeStatusBarVisualHeightPx(prefs, topSensor)
 
     @Suppress("DEPRECATION")
     val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -100,7 +143,10 @@ internal fun LightspeedAccessibilityService.setupStatusBarVisualOverlayOnly(pref
         gravity = Gravity.TOP or Gravity.LEFT
         x = 0
         y = 0
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            fitInsetsTypes = 0
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
     }
@@ -129,21 +175,8 @@ internal fun LightspeedAccessibilityService.setupStatusBarOverlay(prefs: SharedP
 }
 
 internal fun LightspeedAccessibilityService.setupSensorTouchOverlay(prefs: SharedPreferences) {
-    val enabled = prefs.getBoolean(LightspeedPreferences.KEY_STATUSBAR_ENABLED, false)
-    if (!enabled) return
-
-    val screenW = resources.displayMetrics.widthPixels.toFloat()
-    val density = resources.displayMetrics.density
-    val isLandscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-    val spanPref = if (isLandscape) prefs.getInt(LightspeedPreferences.KEY_STATUSBAR_SPAN_LANDSCAPE, 150) else prefs.getInt(LightspeedPreferences.KEY_STATUSBAR_SPAN, 200)
-    val spanPx = if (spanPref >= 1000) screenW else (spanPref * density).coerceIn(50f * density, screenW)
-    val sensorOffsetX = (if (isLandscape) prefs.getInt(LightspeedPreferences.KEY_STATUSBAR_OFFSET_X_LANDSCAPE, 300) else prefs.getInt(LightspeedPreferences.KEY_STATUSBAR_OFFSET_X, 105)) * density
-    val thicknessDp = (if (isLandscape) prefs.getInt(LightspeedPreferences.KEY_STATUSBAR_THICKNESS_LANDSCAPE, 35) else prefs.getInt(LightspeedPreferences.KEY_STATUSBAR_THICKNESS, 35)).coerceIn(10, 52)
-    val sensorHeight = thicknessDp * density
-    val sensorOffsetY = (prefs.getInt(LightspeedPreferences.KEY_STATUSBAR_OFFSET_Y, 0) * density).coerceAtLeast(0f)
-
-    val sensorLeft = (((screenW - spanPx) / 2f) + sensorOffsetX).coerceIn(0f, screenW - spanPx)
-    val sensorTop = sensorOffsetY
+    if (!prefs.getBoolean(LightspeedPreferences.KEY_STATUSBAR_ENABLED, false)) return
+    val top = resolveTopSensorBoundsPx(prefs)
 
     @Suppress("DEPRECATION")
     val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -153,17 +186,20 @@ internal fun LightspeedAccessibilityService.setupSensorTouchOverlay(prefs: Share
             WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
 
     sensorTouchWindowParams = WindowManager.LayoutParams(
-        spanPx.toInt().coerceAtLeast(1),
-        sensorHeight.toInt().coerceAtLeast(1),
+        top.widthPx.toInt().coerceAtLeast(1),
+        top.heightPx.toInt().coerceAtLeast(1),
         WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
         flags,
         PixelFormat.TRANSLUCENT
     ).apply {
         @Suppress("RtlHardcoded")
         gravity = Gravity.TOP or Gravity.LEFT
-        x = sensorLeft.toInt()
-        y = sensorTop.toInt()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        x = top.leftPx.toInt()
+        y = top.topOrBottomOffsetPx.toInt()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            fitInsetsTypes = 0
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
     }
@@ -178,35 +214,21 @@ internal fun LightspeedAccessibilityService.setupSensorTouchOverlay(prefs: Share
 }
 
 internal fun LightspeedAccessibilityService.updateSensorTouchOverlayFromPrefs(prefs: SharedPreferences) {
-    val enabled = prefs.getBoolean(LightspeedPreferences.KEY_STATUSBAR_ENABLED, false)
-    if (!enabled) {
+    if (!prefs.getBoolean(LightspeedPreferences.KEY_STATUSBAR_ENABLED, false)) {
         sensorTouchOverlayView?.let {
             try { windowManager?.removeView(it) } catch (e: Exception) { logSwallowed("LightspeedAccessibilityOverlays", "updateSensorTouchOverlayFromPrefs:163", e) }
             sensorTouchOverlayView = null
         }
         return
     }
-
-    val screenW = resources.displayMetrics.widthPixels.toFloat()
-    val density = resources.displayMetrics.density
-    val isLandscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-    val spanPref = if (isLandscape) prefs.getInt(LightspeedPreferences.KEY_STATUSBAR_SPAN_LANDSCAPE, 150) else prefs.getInt(LightspeedPreferences.KEY_STATUSBAR_SPAN, 200)
-    val spanPx = if (spanPref >= 1000) screenW else (spanPref * density).coerceIn(50f * density, screenW)
-    val sensorOffsetX = (if (isLandscape) prefs.getInt(LightspeedPreferences.KEY_STATUSBAR_OFFSET_X_LANDSCAPE, 300) else prefs.getInt(LightspeedPreferences.KEY_STATUSBAR_OFFSET_X, 105)) * density
-    val thicknessDp = (if (isLandscape) prefs.getInt(LightspeedPreferences.KEY_STATUSBAR_THICKNESS_LANDSCAPE, 35) else prefs.getInt(LightspeedPreferences.KEY_STATUSBAR_THICKNESS, 35)).coerceIn(10, 52)
-    val sensorHeight = thicknessDp * density
-    val sensorOffsetY = (prefs.getInt(LightspeedPreferences.KEY_STATUSBAR_OFFSET_Y, 0) * density).coerceAtLeast(0f)
-
-    val sensorLeft = (((screenW - spanPx) / 2f) + sensorOffsetX).coerceIn(0f, screenW - spanPx)
-    val sensorTop = sensorOffsetY
-
+    val top = resolveTopSensorBoundsPx(prefs)
     if (sensorTouchOverlayView == null) {
         setupSensorTouchOverlay(prefs)
     } else {
-        sensorTouchWindowParams.width = spanPx.toInt().coerceAtLeast(1)
-        sensorTouchWindowParams.height = sensorHeight.toInt().coerceAtLeast(1)
-        sensorTouchWindowParams.x = sensorLeft.toInt()
-        sensorTouchWindowParams.y = sensorTop.toInt()
+        sensorTouchWindowParams.width = top.widthPx.toInt().coerceAtLeast(1)
+        sensorTouchWindowParams.height = top.heightPx.toInt().coerceAtLeast(1)
+        sensorTouchWindowParams.x = top.leftPx.toInt()
+        sensorTouchWindowParams.y = top.topOrBottomOffsetPx.toInt()
         sensorTouchOverlayView?.let { v ->
             if (v.isAttachedToWindow || v.parent != null) {
                 try {
@@ -221,18 +243,7 @@ internal fun LightspeedAccessibilityService.setupBottomSensorTouchOverlay(prefs:
     val enabled = prefs.getBoolean(LightspeedPreferences.KEY_BOTTOM_STATUSBAR_ENABLED, false)
     val isPreview = prefs.getBoolean(LightspeedPreferences.KEY_BOTTOM_STATUSBAR_PREVIEW, false)
     if (!enabled && !isPreview) return
-
-    val screenW = resources.displayMetrics.widthPixels.toFloat()
-    val density = resources.displayMetrics.density
-    val isLandscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-    val spanPref = if (isLandscape) prefs.getInt(LightspeedPreferences.KEY_BOTTOM_STATUSBAR_SPAN_LANDSCAPE, 320) else prefs.getInt(LightspeedPreferences.KEY_BOTTOM_STATUSBAR_SPAN, 200)
-    val spanPx = if (spanPref >= 1000) screenW else (spanPref * density).coerceIn(50f * density, screenW)
-    val sensorOffsetX = (if (isLandscape) prefs.getInt(LightspeedPreferences.KEY_BOTTOM_STATUSBAR_OFFSET_X_LANDSCAPE, 0) else prefs.getInt(LightspeedPreferences.KEY_BOTTOM_STATUSBAR_OFFSET_X, 0)) * density
-    val thicknessDp = (if (isLandscape) prefs.getInt(LightspeedPreferences.KEY_BOTTOM_STATUSBAR_THICKNESS_LANDSCAPE, 35) else prefs.getInt(LightspeedPreferences.KEY_BOTTOM_STATUSBAR_THICKNESS, 35)).coerceIn(10, 52)
-    val sensorHeight = thicknessDp * density
-    val sensorOffsetY = (prefs.getInt(LightspeedPreferences.KEY_BOTTOM_STATUSBAR_OFFSET_Y, 0) * density).coerceAtLeast(0f)
-
-    val sensorLeft = (((screenW - spanPx) / 2f) + sensorOffsetX).coerceIn(0f, screenW - spanPx)
+    val bot = resolveBottomSensorBoundsPx(prefs)
 
     @Suppress("DEPRECATION")
     val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -242,17 +253,20 @@ internal fun LightspeedAccessibilityService.setupBottomSensorTouchOverlay(prefs:
             WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
 
     bottomSensorTouchWindowParams = WindowManager.LayoutParams(
-        spanPx.toInt().coerceAtLeast(1),
-        sensorHeight.toInt().coerceAtLeast(1),
+        bot.widthPx.toInt().coerceAtLeast(1),
+        bot.heightPx.toInt().coerceAtLeast(1),
         WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
         flags,
         PixelFormat.TRANSLUCENT
     ).apply {
         @Suppress("RtlHardcoded")
         gravity = Gravity.BOTTOM or Gravity.LEFT
-        x = sensorLeft.toInt()
-        y = sensorOffsetY.toInt()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        x = bot.leftPx.toInt()
+        y = bot.topOrBottomOffsetPx.toInt()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            fitInsetsTypes = 0
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
     }
@@ -276,26 +290,14 @@ internal fun LightspeedAccessibilityService.updateBottomSensorTouchOverlayFromPr
         }
         return
     }
-
-    val screenW = resources.displayMetrics.widthPixels.toFloat()
-    val density = resources.displayMetrics.density
-    val isLandscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-    val spanPref = if (isLandscape) prefs.getInt(LightspeedPreferences.KEY_BOTTOM_STATUSBAR_SPAN_LANDSCAPE, 320) else prefs.getInt(LightspeedPreferences.KEY_BOTTOM_STATUSBAR_SPAN, 200)
-    val spanPx = if (spanPref >= 1000) screenW else (spanPref * density).coerceIn(50f * density, screenW)
-    val sensorOffsetX = (if (isLandscape) prefs.getInt(LightspeedPreferences.KEY_BOTTOM_STATUSBAR_OFFSET_X_LANDSCAPE, 0) else prefs.getInt(LightspeedPreferences.KEY_BOTTOM_STATUSBAR_OFFSET_X, 0)) * density
-    val thicknessDp = (if (isLandscape) prefs.getInt(LightspeedPreferences.KEY_BOTTOM_STATUSBAR_THICKNESS_LANDSCAPE, 35) else prefs.getInt(LightspeedPreferences.KEY_BOTTOM_STATUSBAR_THICKNESS, 35)).coerceIn(10, 52)
-    val sensorHeight = thicknessDp * density
-    val sensorOffsetY = (prefs.getInt(LightspeedPreferences.KEY_BOTTOM_STATUSBAR_OFFSET_Y, 0) * density).coerceAtLeast(0f)
-
-    val sensorLeft = (((screenW - spanPx) / 2f) + sensorOffsetX).coerceIn(0f, screenW - spanPx)
-
+    val bot = resolveBottomSensorBoundsPx(prefs)
     if (bottomSensorTouchOverlayView == null) {
         setupBottomSensorTouchOverlay(prefs)
     } else {
-        bottomSensorTouchWindowParams.width = spanPx.toInt().coerceAtLeast(1)
-        bottomSensorTouchWindowParams.height = sensorHeight.toInt().coerceAtLeast(1)
-        bottomSensorTouchWindowParams.x = sensorLeft.toInt()
-        bottomSensorTouchWindowParams.y = sensorOffsetY.toInt()
+        bottomSensorTouchWindowParams.width = bot.widthPx.toInt().coerceAtLeast(1)
+        bottomSensorTouchWindowParams.height = bot.heightPx.toInt().coerceAtLeast(1)
+        bottomSensorTouchWindowParams.x = bot.leftPx.toInt()
+        bottomSensorTouchWindowParams.y = bot.topOrBottomOffsetPx.toInt()
         bottomSensorTouchOverlayView?.let { v ->
             if (v.isAttachedToWindow || v.parent != null) {
                 try {
@@ -307,41 +309,14 @@ internal fun LightspeedAccessibilityService.updateBottomSensorTouchOverlayFromPr
 }
 
 internal fun LightspeedAccessibilityService.updateStatusBarOverlayFromPrefs(prefs: SharedPreferences) {
-    val enabled = prefs.getBoolean(LightspeedPreferences.KEY_STATUSBAR_ENABLED, false)
-    val isStatusBarPreview = prefs.getBoolean(LightspeedPreferences.KEY_STATUSBAR_PREVIEW, false)
-    val dlRouting = prefs.getString(LightspeedPreferences.KEY_RAIL_DOWNLOADS_ROUTING, "top_line") ?: "top_line"
     val mediaRouting = prefs.getString(LightspeedPreferences.KEY_RAIL_MEDIA_ROUTING, "none") ?: "none"
-    val isRailRoutingActive = dlRouting == "top_line" || dlRouting == "both" || mediaRouting == "top_line" || mediaRouting == "both"
-    val isRailPreview = prefs.getBoolean(LightspeedPreferences.KEY_HORIZON_RAIL_PREVIEW, false)
-
     if (!shouldAttachStatusBarVisualOverlay(prefs, suppressed = false)) {
         detachStatusBarVisualOverlayIfIdle()
         return
     }
-
     val density = resources.displayMetrics.density
-    val screenWidthPx = resources.displayMetrics.widthPixels
-    val isLandscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-    val sensorThicknessDp = (if (isLandscape) prefs.getInt(LightspeedPreferences.KEY_STATUSBAR_THICKNESS_LANDSCAPE, 35) else prefs.getInt(LightspeedPreferences.KEY_STATUSBAR_THICKNESS, 35)).coerceIn(10, 52)
-    val sensorOffsetYDp = prefs.getInt(LightspeedPreferences.KEY_STATUSBAR_OFFSET_Y, 0).coerceAtLeast(0)
-    val railThicknessDp = prefs.getInt(LightspeedPreferences.KEY_HORIZON_RAIL_THICKNESS, 2).coerceIn(1, 6)
-    val maxRails = prefs.getInt(LightspeedPreferences.KEY_HORIZON_RAIL_MAX_COUNT, 2).coerceIn(1, 3)
-    val isRailText = prefs.getBoolean(LightspeedPreferences.KEY_HORIZON_RAIL_TEXT_ENABLED, true)
-    val railOffsetY = prefs.getInt(LightspeedPreferences.KEY_HORIZON_RAIL_OFFSET_Y, 0)
-    val textOffsetY = prefs.getInt(LightspeedPreferences.KEY_HORIZON_RAIL_TEXT_OFFSET_Y, 0)
-    val textPos = prefs.getString(LightspeedPreferences.KEY_HORIZON_RAIL_TEXT_POSITION, "below") ?: "below"
-
-    val baseRailHeightDp = railOffsetY + (railThicknessDp * maxRails) + 8
-    val textHeightDp = if (isRailText) {
-        if (textPos == "below_statusbar") {
-            sensorThicknessDp + textOffsetY + 24
-        } else {
-            baseRailHeightDp + textOffsetY + 24
-        }
-    } else baseRailHeightDp
-
-    val effectiveHeightDp = if (enabled || isStatusBarPreview) maxOf(sensorThicknessDp + sensorOffsetYDp, textHeightDp) else textHeightDp
-    val heightPx = (effectiveHeightDp * density).toInt()
+    val topSensor = resolveTopSensorBoundsPx(prefs)
+    val heightPx = computeStatusBarVisualHeightPx(prefs, topSensor)
 
     if (statusBarOverlayView == null) {
         setupStatusBarVisualOverlayOnly(prefs)

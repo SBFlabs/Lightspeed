@@ -104,6 +104,7 @@ fun CentralCommandCoreSetupPanel(
     val colorScheme = MaterialTheme.colorScheme
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
+    val isCompactLandscape = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 420
 
     var isShizukuAlive by remember { mutableStateOf(isShizukuBinderAlive()) }
     var hasShizukuPerm by remember { mutableStateOf(isShizukuPermGranted()) }
@@ -200,7 +201,7 @@ fun CentralCommandCoreSetupPanel(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .padding(horizontal = 16.dp, vertical = if (isCompactLandscape) 6.dp else 14.dp)
         ) {
             // Header
             Row(
@@ -210,7 +211,7 @@ fun CentralCommandCoreSetupPanel(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(if (isCompactLandscape) 30.dp else 38.dp)
                         .clip(CircleShape)
                         .background(colorScheme.primary.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center
@@ -219,26 +220,29 @@ fun CentralCommandCoreSetupPanel(
                         imageVector = Icons.Rounded.Security,
                         contentDescription = null,
                         tint = colorScheme.primary,
-                        modifier = Modifier.size(21.dp)
+                        modifier = Modifier.size(if (isCompactLandscape) 17.dp else 21.dp)
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     BilingualTitleText(
                         title = lsString(R.string.core_title),
-                        fontSize = 18.sp,
+                        fontSize = if (isCompactLandscape) 15.5.sp else 18.sp,
+                        preferStacked = !isCompactLandscape,
                         fontWeight = FontWeight.ExtraBold,
                         color = lsColors.textPrimary
                     )
-                    Text(
-                        text = lsString(R.string.core_subtitle),
-                        fontSize = 11.5.sp,
-                        color = lsColors.textSecondary,
-                        lineHeight = 15.sp
-                    )
+                    if (!isCompactLandscape) {
+                        Text(
+                            text = lsString(R.string.core_subtitle),
+                            fontSize = 11.5.sp,
+                            color = lsColors.textSecondary,
+                            lineHeight = 15.sp
+                        )
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(if (isCompactLandscape) 6.dp else 12.dp))
 
             Column(
                 modifier = Modifier
@@ -254,7 +258,9 @@ fun CentralCommandCoreSetupPanel(
                     )
                 }
 
-                CoreSetupShieldIllustration()
+                if (!isCompactLandscape) {
+                    CoreSetupShieldIllustration()
+                }
 
                 // Card 1: Recommended 1-Click Setup with Shizuku
                 Surface(
@@ -543,39 +549,47 @@ fun CentralCommandCoreSetupPanel(
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(if (isCompactLandscape) 5.dp else 10.dp))
 
-            // Bottom Escape Hatches: Restore Config Vault Backup & Guidebook
-            Row(
+            // Status line cleanly separated above balanced 2-button escape hatch row (prevents narrow-screen truncation)
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                DeckSubChip(
-                    text = lsString(R.string.core_chip_restore),
-                    icon = Icons.Rounded.Restore,
-                    onClick = {
-                        LightspeedHapticEngine.tick(context)
-                        if (previewMode) {
-                            statusNote = "PREVIEW: Restore Backup is disabled so a test cannot overwrite your settings."
-                        } else {
-                            showRestoreWarning = true
-                        }
-                    }
-                )
                 Text(
                     text = if (previewMode) lsString(R.string.core_status_preview) else lsString(R.string.core_status_waiting),
                     fontSize = 11.sp,
-                    color = lsColors.textSecondary
+                    color = lsColors.textSecondary,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                 )
-                DeckSubChip(
-                    text = lsString(R.string.core_chip_guidebook),
-                    icon = Icons.AutoMirrored.Rounded.MenuBook,
-                    onClick = {
-                        LightspeedHapticEngine.tick(context)
-                        onOpenGuidebook()
-                    }
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    DeckSubChip(
+                        text = lsString(R.string.core_chip_restore),
+                        icon = Icons.Rounded.Restore,
+                        onClick = {
+                            LightspeedHapticEngine.tick(context)
+                            if (previewMode) {
+                                statusNote = "PREVIEW: Restore Backup is disabled so a test cannot overwrite your settings."
+                            } else {
+                                showRestoreWarning = true
+                            }
+                        }
+                    )
+                    DeckSubChip(
+                        text = lsString(R.string.core_chip_guidebook),
+                        icon = Icons.AutoMirrored.Rounded.MenuBook,
+                        onClick = {
+                            LightspeedHapticEngine.tick(context)
+                            onOpenGuidebook()
+                        }
+                    )
+                }
             }
         }
     }

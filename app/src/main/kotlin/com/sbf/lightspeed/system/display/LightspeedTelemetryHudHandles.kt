@@ -19,7 +19,8 @@ data class ThrusterRenderState(
     val leftThrust: Float = 0f,
     val rightThrust: Float = 0f,
     val verticalGimbal: Float = 0f,
-    val flamePhase: Float = 0f
+    val flamePhase: Float = 0f,
+    val hideIdleHandles: Boolean = false
 )
 
 /**
@@ -79,26 +80,27 @@ internal object LightspeedTelemetryHudHandles {
         scale: Float
     ) {
         val hCx = if (isLeft) (coreLeft + handleW * 0.52f) else (coreRight - handleW * 0.52f)
-        drawShadeCloud(canvas, hCx, cy, handleW * 0.72f + 5f * d, 14f * d * scale.coerceAtMost(1.25f))
-
         val m = thruster.morph.coerceIn(0f, 1f)
-        if (m < 0.85f) {
-            val pillW = (if (active) 4.2f * d else 3.2f * d) * (1f - m * 0.5f)
-            val pillH = 12.5f * d * scale.coerceIn(0.85f, 1.3f) * (1f - m * 0.25f)
-            val aFactor = (1f - m).coerceIn(0f, 1f)
-            fillPaint.color = Color.argb((235 * aFactor).toInt(), 0, 0, 0)
-            gripRect.set(
-                hCx - pillW * 0.5f - 1.2f * d,
-                cy - pillH * 0.5f - 1.2f * d,
-                hCx + pillW * 0.5f + 1.2f * d,
-                cy + pillH * 0.5f + 1.2f * d
-            )
-            canvas.drawRoundRect(gripRect, pillW, pillW, fillPaint)
+        if (!thruster.hideIdleHandles) {
+            drawShadeCloud(canvas, hCx, cy, handleW * 0.72f + 5f * d, 14f * d * scale.coerceAtMost(1.25f))
+            if (m < 0.85f) {
+                val pillW = (if (active) 4.2f * d else 3.2f * d) * (1f - m * 0.5f)
+                val pillH = 12.5f * d * scale.coerceIn(0.85f, 1.3f) * (1f - m * 0.25f)
+                val aFactor = (1f - m).coerceIn(0f, 1f)
+                fillPaint.color = Color.argb((235 * aFactor).toInt(), 0, 0, 0)
+                gripRect.set(
+                    hCx - pillW * 0.5f - 1.2f * d,
+                    cy - pillH * 0.5f - 1.2f * d,
+                    hCx + pillW * 0.5f + 1.2f * d,
+                    cy + pillH * 0.5f + 1.2f * d
+                )
+                canvas.drawRoundRect(gripRect, pillW, pillW, fillPaint)
 
-            val tint = if (active) Color.WHITE else accent
-            fillPaint.color = Color.argb((255 * aFactor).toInt(), Color.red(tint), Color.green(tint), Color.blue(tint))
-            gripRect.set(hCx - pillW * 0.5f, cy - pillH * 0.5f, hCx + pillW * 0.5f, cy + pillH * 0.5f)
-            canvas.drawRoundRect(gripRect, pillW, pillW, fillPaint)
+                val tint = if (active) Color.WHITE else accent
+                fillPaint.color = Color.argb((255 * aFactor).toInt(), Color.red(tint), Color.green(tint), Color.blue(tint))
+                gripRect.set(hCx - pillW * 0.5f, cy - pillH * 0.5f, hCx + pillW * 0.5f, cy + pillH * 0.5f)
+                canvas.drawRoundRect(gripRect, pillW, pillW, fillPaint)
+            }
         }
 
         if (m > 0.04f) {
@@ -142,26 +144,28 @@ internal object LightspeedTelemetryHudHandles {
         val cx = if (isLeft) (coreLeft + handleW * 0.54f) else (coreRight - handleW * 0.54f)
         val cy = (coreTop + coreBottom) * 0.5f
         val capR = (h - 6f * d) * 0.5f
-        fillPaint.color = if (active) {
-            (accent and 0x00FFFFFF) or (0x55 shl 24)
-        } else if (isLightSurface) {
-            Color.argb(26, 0, 0, 0)
-        } else {
-            Color.argb(38, 255, 255, 255)
-        }
-        canvas.drawCircle(cx, cy, capR, fillPaint)
-
         val m = thruster.morph.coerceIn(0f, 1f)
-        if (m < 0.85f) {
-            val aInt = ((1f - m) * 255f).toInt().coerceIn(0, 255)
-            val tint = if (active) Color.WHITE else accent
-            fillPaint.color = Color.argb(aInt, Color.red(tint), Color.green(tint), Color.blue(tint))
-            val barH = 8.5f * d * scale.coerceIn(0.85f, 1.3f)
-            val barW = 1.6f * d
-            gripRect.set(cx - 2.3f * d, cy - barH * 0.5f, cx - 2.3f * d + barW, cy + barH * 0.5f)
-            canvas.drawRoundRect(gripRect, barW, barW, fillPaint)
-            gripRect.set(cx + 0.7f * d, cy - barH * 0.5f, cx + 0.7f * d + barW, cy + barH * 0.5f)
-            canvas.drawRoundRect(gripRect, barW, barW, fillPaint)
+        if (!thruster.hideIdleHandles) {
+            fillPaint.color = if (active) {
+                (accent and 0x00FFFFFF) or (0x55 shl 24)
+            } else if (isLightSurface) {
+                Color.argb(26, 0, 0, 0)
+            } else {
+                Color.argb(38, 255, 255, 255)
+            }
+            canvas.drawCircle(cx, cy, capR, fillPaint)
+
+            if (m < 0.85f) {
+                val aInt = ((1f - m) * 255f).toInt().coerceIn(0, 255)
+                val tint = if (active) Color.WHITE else accent
+                fillPaint.color = Color.argb(aInt, Color.red(tint), Color.green(tint), Color.blue(tint))
+                val barH = 8.5f * d * scale.coerceIn(0.85f, 1.3f)
+                val barW = 1.6f * d
+                gripRect.set(cx - 2.3f * d, cy - barH * 0.5f, cx - 2.3f * d + barW, cy + barH * 0.5f)
+                canvas.drawRoundRect(gripRect, barW, barW, fillPaint)
+                gripRect.set(cx + 0.7f * d, cy - barH * 0.5f, cx + 0.7f * d + barW, cy + barH * 0.5f)
+                canvas.drawRoundRect(gripRect, barW, barW, fillPaint)
+            }
         }
 
         if (m > 0.04f) {
@@ -192,23 +196,25 @@ internal object LightspeedTelemetryHudHandles {
     ) {
         val left = if (isLeft) coreLeft + 1f * d else (coreRight - handleW + 1f * d)
         val right = if (isLeft) (coreLeft + handleW - 1f * d) else (coreRight - 1f * d)
-        tempRect.set(left, coreTop + vInset, right, coreBottom - vInset)
-        fillPaint.color = if (active) (accent and 0x00FFFFFF) or (0xCC shl 24) else palette.panelInnerArgb
-        canvas.drawRoundRect(tempRect, podR, podR, fillPaint)
-        strokePaint.strokeWidth = 0.9f * d
-        strokePaint.color = (accent and 0x00FFFFFF) or (0x99 shl 24)
-        canvas.drawRoundRect(tempRect, podR, podR, strokePaint)
-
         val cx = (left + right) * 0.5f
         val cy = (coreTop + coreBottom) * 0.5f
         val m = thruster.morph.coerceIn(0f, 1f)
-        if (m < 0.85f) {
-            val tint = if (active) Color.WHITE else accent
-            fillPaint.color = Color.argb(((1f - m) * 255f).toInt(), Color.red(tint), Color.green(tint), Color.blue(tint))
-            val pillW = 2.6f * d
-            val pillH = 10f * d * scale.coerceIn(0.85f, 1.3f)
-            gripRect.set(cx - pillW * 0.5f, cy - pillH * 0.5f, cx + pillW * 0.5f, cy + pillH * 0.5f)
-            canvas.drawRoundRect(gripRect, pillW, pillW, fillPaint)
+        if (!thruster.hideIdleHandles) {
+            tempRect.set(left, coreTop + vInset, right, coreBottom - vInset)
+            fillPaint.color = if (active) (accent and 0x00FFFFFF) or (0xCC shl 24) else palette.panelInnerArgb
+            canvas.drawRoundRect(tempRect, podR, podR, fillPaint)
+            strokePaint.strokeWidth = 0.9f * d
+            strokePaint.color = (accent and 0x00FFFFFF) or (0x99 shl 24)
+            canvas.drawRoundRect(tempRect, podR, podR, strokePaint)
+
+            if (m < 0.85f) {
+                val tint = if (active) Color.WHITE else accent
+                fillPaint.color = Color.argb(((1f - m) * 255f).toInt(), Color.red(tint), Color.green(tint), Color.blue(tint))
+                val pillW = 2.6f * d
+                val pillH = 10f * d * scale.coerceIn(0.85f, 1.3f)
+                gripRect.set(cx - pillW * 0.5f, cy - pillH * 0.5f, cx + pillW * 0.5f, cy + pillH * 0.5f)
+                canvas.drawRoundRect(gripRect, pillW, pillW, fillPaint)
+            }
         }
 
         if (m > 0.04f) {
@@ -235,7 +241,7 @@ internal object LightspeedTelemetryHudHandles {
     ) {
         val cx = if (isLeft) (coreLeft + handleW * 0.5f) else (coreRight - handleW * 0.5f)
         val m = thruster.morph.coerceIn(0f, 1f)
-        if (m < 0.85f) {
+        if (!thruster.hideIdleHandles && m < 0.85f) {
             strokePaint.strokeWidth = if (active) 2.2f * d else 1.7f * d
             val tint = if (active) Color.WHITE else accent
             strokePaint.color = Color.argb(((1f - m) * 255f).toInt(), Color.red(tint), Color.green(tint), Color.blue(tint))
@@ -337,88 +343,50 @@ internal object LightspeedTelemetryHudHandles {
         d: Float,
         scale: Float
     ) {
-        val flicker = 0.84f + 0.16f * sin(phase * 19f) + 0.08f * sin(phase * 31f + dir)
-        val maxLen = (8f * d + 19f * d * thrust) * scale * flicker
-        val tiltY = gimbal.coerceIn(-0.45f, 0.45f) * maxLen * 0.55f
+        // Lightweight 2-cone vector jet (single sin flicker, straight triangles — zero Bezier tessellation)
+        val flicker = 0.88f + 0.12f * sin(phase * 18f)
+        val maxLen = (7.5f * d + 17.5f * d * thrust) * scale * flicker
+        val tiltY = gimbal.coerceIn(-0.45f, 0.45f) * maxLen * 0.52f
 
-        val warnArgb = LightspeedTokens.StatusWarning.toArgb()
         val dangerArgb = LightspeedTokens.StatusDanger.toArgb()
         val goldArgb = LightspeedTokens.StatusGold.toArgb()
 
-        // Thermal glow halo at nozzle exit
-        fillPaint.color = Color.argb((82f * thrust).roundToInt().coerceIn(0, 110), Color.red(warnArgb), Color.green(warnArgb), Color.blue(warnArgb))
-        tempRect.set(
-            originX + dir * (maxLen * 0.35f) - maxLen * 0.45f,
-            cy + tiltY * 0.25f - throatHalfH * 1.45f,
-            originX + dir * (maxLen * 0.35f) + maxLen * 0.45f,
-            cy + tiltY * 0.25f + throatHalfH * 1.45f
-        )
-        canvas.drawOval(tempRect, fillPaint)
-
-        // Outer crimson-orange afterburner cone
+        // Outer amber-crimson jet cone
         drawFlameCone(
             canvas = canvas,
             originX = originX,
             cy = cy,
-            dir = dir,
-            halfBaseH = throatHalfH * (1.02f + 0.25f * thrust),
+            halfBaseH = throatHalfH * (0.98f + 0.22f * thrust),
             tipX = originX + dir * maxLen,
             tipY = cy + tiltY,
-            color = Color.argb((232f * thrust.coerceAtLeast(0.45f)).roundToInt().coerceIn(0, 240), Color.red(dangerArgb), Color.green(dangerArgb), Color.blue(dangerArgb))
+            color = Color.argb((225f * thrust.coerceAtLeast(0.45f)).roundToInt().coerceIn(0, 238), Color.red(dangerArgb), Color.green(dangerArgb), Color.blue(dangerArgb))
         )
 
-        // Mid golden-amber supersonic jet
+        // Inner bright golden-white plasma core
         drawFlameCone(
             canvas = canvas,
             originX = originX,
             cy = cy,
-            dir = dir,
-            halfBaseH = throatHalfH * 0.72f,
-            tipX = originX + dir * (maxLen * 0.68f),
-            tipY = cy + tiltY * 0.65f,
-            color = Color.argb((240f * thrust.coerceAtLeast(0.55f)).roundToInt().coerceIn(0, 245), Color.red(goldArgb), Color.green(goldArgb), Color.blue(goldArgb))
+            halfBaseH = throatHalfH * 0.50f,
+            tipX = originX + dir * (maxLen * 0.56f),
+            tipY = cy + tiltY * 0.55f,
+            color = Color.argb((240f * thrust.coerceAtLeast(0.55f)).roundToInt().coerceIn(0, 248), Color.red(goldArgb), Color.green(goldArgb), Color.blue(goldArgb))
         )
-
-        // Inner white-hot plasma spike
-        drawFlameCone(
-            canvas = canvas,
-            originX = originX,
-            cy = cy,
-            dir = dir,
-            halfBaseH = throatHalfH * 0.38f,
-            tipX = originX + dir * (maxLen * 0.38f),
-            tipY = cy + tiltY * 0.32f,
-            color = Color.argb((245f * thrust.coerceAtLeast(0.6f)).roundToInt().coerceIn(0, 250), 255, 255, 255)
-        )
-
-        // Two trailing ember sparks during strong thrust
-        if (thrust > 0.38f) {
-            fillPaint.color = Color.argb((210f * thrust).roundToInt().coerceIn(0, 230), Color.red(goldArgb), Color.green(goldArgb), Color.blue(goldArgb))
-            val s1X = originX + dir * (maxLen * (1.05f + 0.12f * sin(phase * 23f)))
-            val s1Y = cy + tiltY + (1.8f * d * sin(phase * 17f))
-            canvas.drawCircle(s1X, s1Y, 1.3f * d, fillPaint)
-            val s2X = originX + dir * (maxLen * (0.88f + 0.14f * sin(phase * 29f + 1.2f)))
-            val s2Y = cy + tiltY * 0.85f - (2.1f * d * sin(phase * 21f))
-            canvas.drawCircle(s2X, s2Y, 1.0f * d, fillPaint)
-        }
     }
 
     private fun drawFlameCone(
         canvas: Canvas,
         originX: Float,
         cy: Float,
-        dir: Float,
         halfBaseH: Float,
         tipX: Float,
         tipY: Float,
         color: Int
     ) {
-        val midX = originX + (tipX - originX) * 0.48f
-        val ctrlSpread = halfBaseH * 0.58f
         plumePath.reset()
         plumePath.moveTo(originX, cy - halfBaseH)
-        plumePath.quadTo(midX, cy + (tipY - cy) * 0.3f - ctrlSpread, tipX, tipY)
-        plumePath.quadTo(midX, cy + (tipY - cy) * 0.3f + ctrlSpread, originX, cy + halfBaseH)
+        plumePath.lineTo(tipX, tipY)
+        plumePath.lineTo(originX, cy + halfBaseH)
         plumePath.close()
         fillPaint.color = color
         canvas.drawPath(plumePath, fillPaint)

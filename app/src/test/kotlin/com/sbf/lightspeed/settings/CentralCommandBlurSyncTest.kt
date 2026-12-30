@@ -53,6 +53,18 @@ class CentralCommandBlurSyncTest {
                 MotionEvent.ACTION_DOWN, -25f, 400f, 800, 1400, 16
             )
         )
+        // Regression guard: narrow 8px side margin outside the floating card must still dismiss
+        // instead of getting swallowed by scaledWindowTouchSlop.
+        assertTrue(
+            BackdropBlurModeManager.isOutsideWindowTouch(
+                MotionEvent.ACTION_DOWN, -8f, 400f, 800, 1400, 16
+            )
+        )
+        assertTrue(
+            BackdropBlurModeManager.isOutsideWindowTouch(
+                MotionEvent.ACTION_DOWN, 808f, 400f, 800, 1400, 16
+            )
+        )
         assertTrue(
             BackdropBlurModeManager.isOutsideWindowTouch(
                 MotionEvent.ACTION_DOWN, 400f, 1450f, 800, 1400, 16

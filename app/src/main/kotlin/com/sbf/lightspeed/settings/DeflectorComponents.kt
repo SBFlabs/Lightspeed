@@ -58,13 +58,13 @@ fun UnifyFlankActionsCard(
             Spacer(modifier = Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    "Unify Upper & Lower Actions",
+                    lsString(R.string.def_unify_actions_title),
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.5.sp,
                     color = lsColors.textPrimary
                 )
                 Text(
-                    if (isUnified) "Single unified gesture set • Dual scrubbers active" else "Independent upper & lower gesture sets",
+                    if (isUnified) lsString(R.string.def_unify_actions_sub_on) else lsString(R.string.def_unify_actions_sub_off),
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
                 )
@@ -81,10 +81,9 @@ fun UnifyFlankActionsCard(
                 )
             }
             Spacer(modifier = Modifier.width(4.dp))
-            Switch(
+            DeckSwitch(
                 checked = isUnified,
-                onCheckedChange = { onToggle(it) },
-                colors = deckSwitchColors()
+                onCheckedChange = { onToggle(it) }
             )
         }
     }
@@ -171,11 +170,10 @@ fun DeflectorMasterCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
                     )
                 }
-                Switch(
+                DeckSwitch(
                     checked = isEnabled,
                     onCheckedChange = { onToggle(it) },
-                    modifier = Modifier.height(24.dp),
-                    colors = deckSwitchColors()
+                    modifier = Modifier.height(24.dp)
                 )
             }
 
@@ -222,7 +220,7 @@ fun DeflectorMasterCard(
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                         )
                     }
-                    Switch(
+                    DeckSwitch(
                         checked = restoreNativeBack,
                         onCheckedChange = { checked ->
                             restoreNativeBack = checked
@@ -230,8 +228,7 @@ fun DeflectorMasterCard(
                             LightspeedAccessibilityService.instance?.updateOverlaysVisibility()
                             onRefreshNeeded?.invoke()
                         },
-                        modifier = Modifier.height(22.dp),
-                        colors = deckSwitchColors()
+                        modifier = Modifier.height(22.dp)
                     )
                 }
             }

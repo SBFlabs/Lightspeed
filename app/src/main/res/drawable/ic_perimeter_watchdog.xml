@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Perimeter Watchtower (left/center) + Guard Shield (bottom-right) -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M9.5,2L4,5.5V7h11V5.5L9.5,2zM5.5,8v3h8V8H5.5zM8,9h3v1.2H8V9zM6.5,12L5,21h6.3c-0.2,-0.7 -0.3,-1.4 -0.3,-2.2V13.5l1.8,-0.7L12.5,12H6.5z"/>
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M17.5,11.5L13,13.4v3.4c0,2.8 1.9,5.3 4.5,6.1c2.6,-0.8 4.5,-3.3 4.5,-6.1v-3.4L17.5,11.5zM17.5,14.2l2.1,0.9v1.7c0,1.6 -0.9,3.0 -2.1,3.6c-1.2,-0.6 -2.1,-2.0 -2.1,-3.6v-1.7L17.5,14.2z"/>
+</vector>

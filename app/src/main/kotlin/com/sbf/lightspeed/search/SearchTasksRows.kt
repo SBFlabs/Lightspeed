@@ -148,27 +148,22 @@ internal fun ActionRowMorphBar(item: ActionItem, cb: ActionRowCallbacks, compact
 internal fun HabitsDayPhaseSection(
     habits: List<ActionItem>,
     todayKey: String,
-    ritualsMode: Boolean,
-    ritualWakeMinutes: Int,
-    onToggleRitualsMode: (Boolean) -> Unit,
-    onWakeMinutesChanged: (Int) -> Unit,
     cb: ActionRowCallbacks
 ) {
     val lsColors = LightspeedStyle.colors
-    HabitsRitualsHeaderBar(
-        ritualsMode = ritualsMode,
-        wakeMinutes = ritualWakeMinutes,
-        completedCount = habits.count { it.isDoneToday(todayKey) },
-        totalCount = habits.size,
-        onToggleMode = onToggleRitualsMode,
-        onWakeMinutesChanged = onWakeMinutesChanged
+    Text(
+        lsString(R.string.search_habits_section_title),
+        color = lsColors.textSecondary,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(bottom = 4.dp)
     )
     if (habits.isEmpty()) {
         Text(lsString(R.string.search_habits_empty), color = lsColors.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
     } else {
         LazyColumn(Modifier.fillMaxSize()) {
             item(key = "habits_cols") {
-                HabitsDayPhaseColumns(habits, todayKey, ritualsMode, cb)
+                HabitsDayPhaseColumns(habits, todayKey, cb)
             }
         }
     }
@@ -200,55 +195,69 @@ internal fun TasksHairlineSection(
 }
 
 /**
- * Clean, breathable full-width habits / rituals list.
- * Groups only populated phases without forcing cramped 2-column splits or empty placeholder columns.
+ * Compact 2-column day-phase layout:
+ * - Start column: Morning · Afternoon · Night (in chronological time-of-day order)
+ * - End column: non-rigid Anytime
+ * Zero streaks, zero guilt counters.
  */
 @Composable
 internal fun HabitsDayPhaseColumns(
     habits: List<ActionItem>,
     todayKey: String,
-    ritualsMode: Boolean,
     cb: ActionRowCallbacks
 ) {
     val lsColors = LightspeedStyle.colors
-    val orderedPhases = if (ritualsMode) {
-        listOf(
-            HabitDayPhase.MORNING to R.string.search_ritual_phase_morning,
-            HabitDayPhase.AFTERNOON to R.string.search_ritual_phase_afternoon,
-            HabitDayPhase.NIGHT to R.string.search_ritual_phase_night,
-            HabitDayPhase.ANYTIME to R.string.search_ritual_phase_anytime
-        )
-    } else {
-        listOf(
-            HabitDayPhase.MORNING to R.string.search_habit_phase_morning,
-            HabitDayPhase.AFTERNOON to R.string.search_habit_phase_afternoon,
-            HabitDayPhase.NIGHT to R.string.search_habit_phase_night,
-            HabitDayPhase.ANYTIME to R.string.search_habit_phase_anytime
-        )
-    }
-    val populatedGroups = orderedPhases.mapNotNull { (phase, labelRes) ->
-        val groupItems = habits.filter { it.dayPhase == phase }
-        if (groupItems.isEmpty()) null else Triple(phase, labelRes, groupItems)
-    }
-    val showPhaseHeaders = populatedGroups.size > 1 ||
-        (populatedGroups.size == 1 && populatedGroups.first().first != HabitDayPhase.ANYTIME)
+    val scheduledPhases = listOf(
+        HabitDayPhase.MORNING to R.string.search_habit_phase_morning,
+        HabitDayPhase.AFTERNOON to R.string.search_habit_phase_afternoon,
+        HabitDayPhase.NIGHT to R.string.search_habit_phase_night
+    )
+    val anytimeHabits = habits.filter { it.dayPhase == HabitDayPhase.ANYTIME }
 
-    Column(
+    Row(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.Top
     ) {
-        populatedGroups.forEachIndexed { idx, (_, labelRes, groupItems) ->
-            if (showPhaseHeaders) {
-                Text(
-                    text = lsString(labelRes),
-                    color = lsColors.textSecondary,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(top = if (idx == 0) 2.dp else 6.dp, bottom = 1.dp)
-                )
+        // Start column: Morning · Afternoon · Night
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            scheduledPhases.forEach { (phase, labelRes) ->
+                val phaseHabits = habits.filter { it.dayPhase == phase }
+                if (phaseHabits.isNotEmpty()) {
+                    Text(
+                        lsString(labelRes),
+                        color = lsColors.textSecondary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                    phaseHabits.forEach { h ->
+                        CompactHabitRow(item = h, checked = h.isDoneToday(todayKey), cb = cb)
+                    }
+                }
             }
-            groupItems.forEach { h ->
-                CompactHabitRow(item = h, checked = h.isDoneToday(todayKey), cb = cb)
+        }
+
+        // End column: non-rigid Anytime
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                lsString(R.string.search_habit_phase_anytime),
+                color = lsColors.textSecondary,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+            if (anytimeHabits.isEmpty()) {
+                Text(
+                    "—",
+                    color = lsColors.textSecondary.copy(alpha = 0.5f),
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(vertical = 2.dp)
+                )
+            } else {
+                anytimeHabits.forEach { h ->
+                    CompactHabitRow(item = h, checked = h.isDoneToday(todayKey), cb = cb)
+                }
             }
         }
     }

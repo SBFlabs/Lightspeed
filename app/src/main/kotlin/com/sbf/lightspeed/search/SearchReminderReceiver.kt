@@ -66,12 +66,10 @@ class SearchReminderReceiver : BroadcastReceiver() {
             notificationIdFor(itemId, recurrence == ActionRecurrenceMode.DAILY, dayPhase)
         )
 
-        val ritualsMode = RitualCircadianClock.isRitualsMode(context)
-        val wakeMinutes = RitualCircadianClock.getWakeMinutes(context)
         val targetDateKey = resolveTargetDateKey(
             triggerAtMs = triggerAtMs,
-            ritualsMode = ritualsMode,
-            wakeMinutesFromMidnight = wakeMinutes
+            ritualsMode = false,
+            wakeMinutesFromMidnight = 0
         )
         val storedItem = if (itemId.isNotBlank()) {
             ActionItemStore.load(context).firstOrNull { it.id == itemId }
@@ -137,16 +135,9 @@ class SearchReminderReceiver : BroadcastReceiver() {
         val dayPhase = HabitDayPhase.fromWire(intent.getStringExtra(EXTRA_DAY_PHASE))
         if (itemId.isBlank()) return
         val nowMs = System.currentTimeMillis()
-        val circadianFallback = java.time.LocalDate.parse(
-            RitualCircadianClock.resolveDateKey(
-                instantMs = nowMs,
-                ritualsMode = RitualCircadianClock.isRitualsMode(context),
-                wakeMinutesFromMidnight = RitualCircadianClock.getWakeMinutes(context)
-            )
-        )
         val targetDateKey = resolveMarkDoneDateKey(
             intentDateKey = intent.getStringExtra(EXTRA_TARGET_DATE),
-            fallbackDate = circadianFallback
+            fallbackDate = java.time.LocalDate.now()
         )
         val items = ActionItemStore.load(context)
         val (updated, changed) = markActionItemDone(items, itemId, targetDateKey, nowMs)
@@ -159,7 +150,7 @@ class SearchReminderReceiver : BroadcastReceiver() {
             // Persist dirty flag synchronously before BroadcastReceiver exits so Screen Unlock
             // guarantees cross-device sync even if Android Doze defers background execution.
             com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.markPendingDirtySync(appCtx)
-            com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(appCtx)
+            com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(appCtx, delayMs = 250L)
         }
     }
 

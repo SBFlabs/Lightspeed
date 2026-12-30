@@ -86,7 +86,7 @@
     <string name="wn_welcome_title">Bienvenido a Bordo</string>
     <string name="wn_whats_new_version">Novedades en Lightspeed · v%1$s</string>
     <string name="wn_welcome_subtitle">Meta-lanzador y capa de control para Android</string>
-    <string name="wn_release_tagline">🛠️ Pulido de Precisión, Sincronización Granular y Correcciones</string>
+    <string name="wn_release_tagline">Calibración de Telemetría y Sello de Airlock</string>
     <string name="wn_cd_close_welcome">Cerrar Bienvenida</string>
     <string name="wn_cd_close_whats_new">Cerrar Novedades</string>
     <string name="wn_milestone_30d">30 DÍAS EN LIGHTSPEED</string>
@@ -97,14 +97,23 @@
     <string name="wn_dont_show_again">No volver a mostrar esto</string>
     <string name="wn_mission_unlocked">Gracias por desbloquear Lightspeed ∞: ayudas a mantener Lightspeed gratuito, sin conexión y con código disponible en GitHub.</string>
     <string name="wn_mission_locked">Lightspeed ∞ (US$ 5 pago único en Buy Me a Coffee · Google Pay) desbloquea todos los temas exclusivos, Sincronización en Vivo y conjuntos ilimitados de Cockpit. Toca aquí para ver beneficios o ingresar una clave.</string>
-    <string name="wn_hl_b1">Sincronización Multidispositivo granular en 7 categorías plegables (diseños separados de teléfono y tablet), junto a Airlock con período de gracia configurable (2m–30m) y conteo de marcas.</string>
-    <string name="wn_hl_b2">Matriz de Teclas de Volumen reconstruida para acordes, toques múltiples y autorrepetición precisos, más Back-Tap Fase 2 con calibración interactiva del casco.</string>
-    <string name="wn_hl_b3">Central Command y ajustes de Search Hub ahora abren en el lugar sin activar vídeo PiP y con desenfoque nativo acotado y fluido.</string>
-    <string name="wn_hl_b4">Historial expandible de Alertas y Toasts con enlaces clicables, interruptores rápidos Dev/Debug con Shizuku, exclusiones rápidas en Tiempo de Pantalla e incorporación Co-Pilot en 2 pasos.</string>
+    <string name="wn_badge_new">NUEVO</string>
+    <string name="wn_badge_polished">PULIDO</string>
+    <string name="wn_badge_fixed">CORREGIDO</string>
+    <string name="wn_badge_hood">INTERNO</string>
+    <string name="wn_hl_t1">Controles HUD, Airlock y Sincronía en 1 Toque</string>
+    <string name="wn_hl_b1">Añadimos Centrar X, efectos de propulsión y ocultar asas en Telemetry HUD, temas Infinity Event Horizon y Monolith para Airlock, botón animado de sincronía rápida en la tarjeta plegada y brillo guía tras activar el núcleo.</string>
+    <string name="wn_hl_t2">Guías de Gestos, Paisaje y Diseño</string>
+    <string name="wn_hl_b2">Ampliamos los gestos de borde con Animaciones Guía espejadas izquierda/derecha, compactamos Central Command en pantallas horizontales cortas, renovamos la Guía y Novedades, ajustamos Gear Set 1 y diferenciamos iconos de Batería y Watchdog.</string>
+    <string name="wn_hl_t3">Airlock, Notch, HUD y Propulsores</string>
+    <string name="wn_hl_b3">Corregimos el disparo de Astrogation Airlock al cerrar notificaciones, el alcance del Sensor Superior bajo notches de gota, la estabilidad y ancho fijo del Telemetry HUD en vídeo y los propulsores en pantallas de Hz adaptativos.</string>
+    <string name="wn_hl_t4">Caché 120Hz, Refactor e Idiomas</string>
+    <string name="wn_hl_b4">Eliminamos lecturas por fotograma en Telemetry HUD, mantuvimos todos los módulos bajo 1.000 líneas, corregimos saltos de botones en ES/PT/RU/AR y añadimos atribución Apache 2.0 de AndroidHiddenApiBypass.</string>
+    <string name="wn_hl_footnote">Nota: Central Command funciona como una única ventana flotante que transforma subpantallas en su lugar para mantener visibles toasts, capturas largas y vistas previas sin ventanas apiladas (el vídeo puede pasar a PiP en algunos equipos; Category Cruise, Cockpit, Search Hub y Decks siguen sin PiP). Acciones de Search Hub volvió a su vista dividida de Hábitos y Recordatorios.</string>
     <string name="wn_supporter_title_unlocked">💙 Gracias, Fundador de Lightspeed ∞</string>
     <string name="wn_supporter_title_locked">💙 Apoya el Desarrollo Independiente</string>
-    <string name="wn_supporter_body_unlocked" formatted="false">Gracias por respaldar el desarrollo independiente y sin conexión para Android. Tu apoyo mantiene el núcleo de Lightspeed gratis, sin anuncios y con código disponible en GitHub.\n\nDar una estrella en GitHub o unirte en XDA Forums (así como en Reddit y YouTube) también ayuda a que otros descubran Lightspeed.</string>
-    <string name="wn_supporter_body_locked" formatted="false">Lightspeed es creado por un desarrollador independiente: su núcleo sigue siendo gratis, sin conexión, sin anuncios y con código disponible en GitHub.\n\nSi te ahorra tiempo cada día, dar una estrella en GitHub o unirte en XDA Forums, Reddit y YouTube ayuda muchísimo —o apoya el desarrollo independiente abajo cuando quieras.</string>
+    <string name="wn_supporter_body_unlocked" formatted="false">Gracias por respaldar el desarrollo independiente y sin conexión para Android. Tu apoyo mantiene el núcleo de Lightspeed gratis, sin anuncios y con código disponible en GitHub.\n\nDar una estrella al repositorio en GitHub ayuda igual a que otros descubran Lightspeed.</string>
+    <string name="wn_supporter_body_locked" formatted="false">Lightspeed es creado por un desarrollador independiente: su núcleo sigue siendo gratis, sin conexión, sin anuncios y con código disponible en GitHub.\n\nSi te ahorra tiempo cada día, dar una estrella al repositorio en GitHub ayuda muchísimo — o apoya el desarrollo independiente abajo cuando quieras.</string>
     <string name="core_toast_restricted">Toca ⋮ (arriba a la derecha) -&gt; Permitir ajustes restringidos</string>
     <string name="core_toast_app_info_err">No se pudo abrir la pantalla de Información de la app</string>
     <string name="core_restore_success_note">Se restauraron %1$d ajustes y atajos desde la copia de seguridad.</string>
@@ -145,14 +154,16 @@
     <string name="inf_subtitle_unlocked">Deck de Vuelo Desbloqueado • Fundador de por Vida</string>
     <string name="inf_subtitle_locked">Licencia Fundador única (US$ 5) · Toca cualquier ventaja abajo</string>
     <string name="inf_context_pill">Desbloquea %1$s + todas las ventajas para siempre</string>
-    <string name="inf_perk_themes_title">10 Temas de Cristal Óptico</string>
-    <string name="inf_perk_themes_sub">Neón, Esmerilado, Desenfoque Progresivo, Glassmorphism y más (3 gratis)</string>
+    <string name="inf_perk_themes_title">Todos los Temas Infinity y Conjuntos Ilimitados</string>
+    <string name="inf_perk_themes_sub">Central Command, Cockpit Hangar, Trackpad y Cursores, y Astrogation Airlock</string>
     <string name="inf_perk_gears_title">Conjuntos, Formas y Retículas Ilimitados</string>
     <string name="inf_perk_gears_sub">Más de 2 conjuntos por lado · 4 formas y 2 retículas</string>
     <string name="inf_perk_trackpad_title">12 Cursores y Estilos del Trackpad</string>
     <string name="inf_perk_trackpad_sub">7 cursores tácticos + 5 chasis esculpidos</string>
     <string name="inf_perk_craft_title">Apoya el Desarrollo Offline Independiente</string>
-    <string name="inf_perk_craft_sub" formatted="false">Mantén Lightspeed offline, sin anuncios y en evolución. Licencia de Fundador de US$ 5 pago único — incluye clave gratis de Google Play si/cuando se lance.</string>
+    <string name="inf_perk_craft_sub" formatted="false">Mantén Lightspeed offline, sin anuncios y en evolución con una Licencia de Fundador de US$ 5 pago único.</string>
+    <string name="inf_btn_rocket_fuel">Invítame una Lata de Combustible</string>
+    <string name="inf_founder_extra_support">¿Quieres impulsar aún más el desarrollo? Un café extra o apoyo mensual ayuda a seguir lanzando mejoras.</string>
     <string name="inf_key_active">✓ CLAVE ACTIVA: %1$s</string>
     <string name="inf_cd_hide_key">Ocultar clave</string>
     <string name="inf_cd_reveal_key">Mostrar clave</string>
@@ -170,9 +181,9 @@
     <string name="inf_err_invalid">Clave Infinity inválida. Verifica el código.</string>
     <string name="inf_authorize_key">Autorizar Clave</string>
     <string name="inf_preview_title">★ Vista previa: %1$s</string>
-    <string name="inf_preview_sub">La Licencia Fundador (US$ 5 pago único) desbloquea los 10 temas ópticos, paneles ∞ y formas.</string>
+    <string name="inf_preview_sub">La Licencia Fundador (US$ 5 pago único) desbloquea todos los temas Infinity, conjuntos ∞ y estilos.</string>
     <string name="inf_preview_revert">Revertir</string>
-    <string name="inf_btn_get_key_short">Obtener Clave (US$ 5)</string>
+    <string name="inf_btn_get_key_short">Clave ($5)</string>
     <string name="inf_btn_enter_key_short">Ingresar Clave</string>
     <string name="wn_btn_enter_key">Ingresar Clave</string>
     <string name="gb_readme_title">Guía Principal (GitHub README)</string>
@@ -413,8 +424,8 @@
     <string name="act_back">Atrás</string>
     <string name="act_split_screen">Pantalla Dividida</string>
     <string name="act_popup_window">Ventana Emergente</string>
-    <string name="act_circle_to_search">Rodea para Buscar / Asistente de Pantalla</string>
-    <string name="act_circle_to_search_short">Rodea para Buscar</string>
+    <string name="act_circle_to_search">Búsqueda en Pantalla / Asistente</string>
+    <string name="act_circle_to_search_short">Búsqueda en Pantalla</string>
     <string name="act_assistant">Asistente (Comando de Voz / Pantalla)</string>
     <string name="act_assistant_short">Asistente</string>
     <string name="act_flashlight">Linterna Externa</string>
@@ -437,13 +448,13 @@
     <string name="act_portrait_btn">Vertical 0° Temporal (Botón Directo)</string>
     <string name="act_sensor_portrait">Vertical por Sensor Temporal</string>
     <string name="act_sensor_portrait_btn">Vertical por Sensor (Botón Directo)</string>
-    <string name="act_screen_timeout">Apagado de Nave (Tiempo de Pantalla)</string>
+    <string name="act_screen_timeout">Apagado de Nave</string>
     <string name="act_screen_timeout_menu">Tiempo de Pantalla (Apagado de Nave)</string>
     <string name="act_volume">Volumen Multimedia</string>
     <string name="act_volume_menu">Volumen (Flujo Multimedia)</string>
     <string name="act_brightness">Control Deslizante de Brillo</string>
     <string name="act_brightness_menu">Brillo de Pantalla</string>
-    <string name="act_scroll_scrub">Desplazamiento Continuo (Scrub)</string>
+    <string name="act_scroll_scrub">Desplazamiento Continuo</string>
     <string name="act_media_play_pause">Multimedia: Reproducir / Pausar</string>
     <string name="act_media_next">Multimedia: Siguiente Pista</string>
     <string name="act_media_prev">Multimedia: Pista Anterior</string>
@@ -878,7 +889,7 @@
     <string name="hr_ts_title">Incluir Marca de Tiempo de Reproducción</string>
     <string name="hr_ts_sub">Agrega posición y duración de la pista (ej.: 02:45 / 05:10) al ticker.</string>
     <string name="hr_case_orig">Original / Natural (Título y Artista)</string>
-    <string name="hr_case_caps">MAYÚSCULAS (Aviónica HUD)</string>
+    <string name="hr_case_caps">MAYÚSCULAS (HUD Táctico)</string>
     <string name="hr_case_title">Tipo Título (Cada Palabra en Mayúscula)</string>
     <string name="hr_case_header">FORMATO DE MAYÚSCULAS</string>
     <string name="hr_font_header">FUENTE DEL MICRO-TEXTO</string>
@@ -1343,7 +1354,7 @@
     <string name="about_gpay_note">Buy Me a Coffee (Lightspeed ∞) admite Google Pay.</string>
     <string name="about_founder_title_locked">Licencia Fundador Lightspeed ∞ (US$ 5)</string>
     <string name="about_founder_sub_locked">Desbloqueo único sin conexión para 10 temas de cristal, conjuntos ∞, formas esculpidas y estilos de trackpad. Tarjetas y Google Pay · Clave al instante.</string>
-    <string name="inf_pricing_note" formatted="false">Licencia vitalicia única de US$ 5 (sin suscripciones). Todos los primeros Fundadores conservan acceso de por vida para siempre.</string>
+    <string name="inf_pricing_note" formatted="false">Incluye código gratis de Google Play si se lanza allí. Propinas o apoyo mensual en Buy Me a Coffee mantienen vivas las actualizaciones.</string>
     <string name="about_founder_pricing_note" formatted="false">US$ 5 pago único vitalicio · Sin suscripciones. Los primeros Fundadores conservan acceso de por vida.</string>
     <string name="wn_supporter_pricing_note" formatted="false">Licencia vitalicia única de US$ 5 sin suscripciones — y todos los primeros Fundadores conservan acceso de por vida para siempre.</string>
     <string name="about_founder_title_unlocked">★ Fundador Lightspeed ∞ Activo</string>
@@ -1389,7 +1400,7 @@
     <string name="fc_inf_footer_locked">Lightspeed ∞</string>
     <string name="fc_inf_footer_unlocked">★ Fundador</string>
     <string name="fc_inf_upgrade_gold">DESBLOQUEAR LIGHTSPEED ∞ · US$ 5</string>
-    <string name="fc_inf_perks_short">10 Temas + ∞ Paneles ▸</string>
+    <string name="fc_inf_perks_short">Todos los Temas + ∞ ▸</string>
     <string name="wd_sec_hdr">INMUNIDAD DEL SISTEMA Y VIGILANTES</string>
     <string name="wd_fortified">FORTIFICADO</string>
     <string name="wd_n_active">%1$d ACTIVOS</string>
@@ -1520,7 +1531,7 @@
     <string name="vocab_clear_screen_orientation">Orientación de Pantalla</string>
     <string name="vocab_clear_system_actions">Acciones del Sistema</string>
     <string name="vocab_clear_hardware_controls">Controles de Hardware y Sistema</string>
-    <string name="vocab_clear_gesture_scrubbers">Controles Deslizantes</string>
+    <string name="vocab_clear_gesture_scrubbers">Deslizadores</string>
     <string name="vocab_clear_navigation">Navegación</string>
     <string name="vocab_clear_media_controls">Controles Multimedia</string>
     <string name="vocab_clear_ship_maintenance">Mantenimiento del Sistema</string>
@@ -1642,7 +1653,7 @@
     <string name="warmup_stage_4_detail">Preparando Deflectores y Franja HUD para un cambio fluido</string>
     <string name="warmup_note_both">Centinela Núcleo y Shizuku conectados</string>
     <string name="warmup_note_a11y">Centinela Núcleo activo · Shizuku opcional</string>
-    <string name="warmup_note_dormant">Aviónica lista · activa Accesibilidad en el panel</string>
+    <string name="warmup_note_dormant">Sistemas listos · activa Accesibilidad en el panel</string>
     <string name="warmup_status_ready">LISTO</string>
     <string name="warmup_status_queued">EN COLA</string>
     <string name="warmup_toast_bypass">Abriendo panel mientras termina el calentamiento</string>
@@ -1654,7 +1665,7 @@
     <string name="cc_core_dormant_perimeter">◈ PERÍMETRO</string>
     <string name="cc_core_dormant_restricted">⋮ Permitir ajustes restringidos (Info de la app)</string>
     <string name="cc_toast_authorize_shizuku">Autoriza Lightspeed en tu app de Shizuku o fork</string>
-    <string name="cc_toast_core_armed">:: ¡Aviónica Principal Activada!</string>
+    <string name="cc_toast_core_armed">Núcleo Lightspeed activado</string>
     <string name="cc_toast_enable_a11y">Activa %1$s en Ajustes de Accesibilidad</string>
     <string name="cc_media_notif_title">Los gestos multimedia necesitan Acceso a Notificaciones</string>
     <string name="cc_media_notif_body">Hay un gesto configurado para controlar multimedia, pero el Acceso a Notificaciones está desactivado. Toca aquí para corregirlo.</string>
@@ -1889,7 +1900,7 @@
     <string name="ref_tune_hint">Toca el valor p/ calibrar · Mantén p/ restablecer · Arrastra p/ precisión</string>
     <string name="ref_tune_width">ANCHO</string>
     <string name="ref_tune_height">ALTO</string>
-    <string name="ref_tune_grid_gap">ESPACIO DE CUADRÍCULA</string>
+    <string name="ref_tune_grid_gap">ESPACIADO</string>
     <string name="ref_tune_opacity">OPACIDAD</string>
     <string name="ref_tune_corner_radius">RADIO DE ESQUINAS</string>
     <string name="ref_tune_auto">AUTO</string>
@@ -2181,6 +2192,11 @@
     <string name="thud_btn_apps_fmt">Apps (%1$d)</string>
     <string name="thud_btn_preview">Vista previa</string>
     <string name="thud_btn_reset">Restablecer</string>
+    <string name="thud_btn_center_h">Centrar X</string>
+    <string name="thud_thrusters_title">Propulsores al arrastrar</string>
+    <string name="thud_thrusters_sub">Animación de llamas al mover el HUD</string>
+    <string name="thud_hide_handles_title">Ocultar asas de arrastre</string>
+    <string name="thud_hide_handles_sub">Hace invisibles las asas laterales manteniendo el arrastre activo</string>
     <string name="thud_style_hdr">Estilo de HUD</string>
     <string name="thud_style_alpha_shade">Alpha Shade</string>
     <string name="thud_style_glass_capsule">Cápsula Glass</string>
@@ -2518,6 +2534,7 @@ Escribe tu nota…</string>
     <string name="saf_sync_remote_notes_count">Notas (%1$d)</string>
     <string name="saf_sync_remote_present">Carpeta sincronizada: %1$s</string>
     <string name="saf_sync_btn_clear_remote">Borrar datos sincronizados</string>
+    <string name="saf_sync_auto_backup_tip">La sincronización en vivo también funciona como respaldo automático, aunque siempre es buena idea exportar una copia manual antes de cambios grandes.</string>
     <string name="saf_sync_gate_title">Confirmar alcance de sincronización</string>
     <string name="saf_sync_gate_folder_label">Carpeta: %1$s</string>
     <string name="saf_sync_gate_existing_detected">Se encontraron datos en LightspeedSync/: %1$s</string>
@@ -2846,6 +2863,13 @@ Escribe tu nota…</string>
     <string name="airlock_style_title">Estilo de Esclusa</string>
     <string name="airlock_style_standard">Estándar</string>
     <string name="airlock_style_meditative">Meditativo</string>
+    <string name="airlock_style_event_horizon">Horizonte</string>
+    <string name="airlock_style_monolith">Monolito</string>
+    <string name="sdeck_lock_menu_title">Opciones de bloqueo de audio</string>
+    <string name="sdeck_lock_multi_app">Bloqueo multi-app</string>
+    <string name="sdeck_lock_keep_mic">Seguir reproduciendo con micrófono</string>
+    <string name="sdeck_lock_mic_hp_only">Solo con auriculares conectados</string>
+    <string name="sdeck_lock_mic_hint">Reanuda automáticamente si el dictado o la grabación pausan el audio</string>
     <string name="airlock_duration_title">Duración de la pausa</string>
     <string name="airlock_meditative_wait_btn">Respira…</string>
     <string name="airlock_meditative_opens_tally">Abierto %1$d×</string>
@@ -3023,6 +3047,13 @@ Escribe tu nota…</string>
     <string name="gb_strip_welcome_short">Inicio</string>
     <string name="gb_refuel_note">Se prefiere activación manual por ahora: los disparadores automáticos y DreamService en Android 12–15+ varían mucho según la ROM.</string>
     <string name="gb_gravity_note">Se prefiere activación manual por ahora: algunas capas OEM anulan el bloqueo automático de orientación.</string>
-    <string name="inf_trust_stack">Sin cuentas · Clave RSA offline · Sin permiso INTERNET · Código Google Play incluido</string>
+    <string name="inf_trust_stack">Sin cuenta requerida · Clave RSA offline · Tarjetas y Google Pay</string>
     <string name="gb_menu_links_hdr">Enlaces rápidos</string>
+    <string name="def_unify_actions_title">Unificar Acciones Superiores e Inferiores</string>
+    <string name="def_unify_actions_sub_on">Gestos unificados · Dos deslizadores activos</string>
+    <string name="def_unify_actions_sub_off">Gestos superiores e inferiores independientes</string>
+    <string name="cc_quick_search_hint">Buscar ajuste o sección…</string>
+    <string name="cc_quick_search_empty">Sin resultados</string>
+    <string name="cc_cd_search">Buscar ajuste</string>
+    <string name="core_first_swipe_toast">Núcleo activo — desliza hacia arriba o adentro desde la píldora lateral</string>
 </resources>

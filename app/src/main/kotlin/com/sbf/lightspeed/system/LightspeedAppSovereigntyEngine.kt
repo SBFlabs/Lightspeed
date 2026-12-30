@@ -2,12 +2,16 @@ package com.sbf.lightspeed.system
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.AudioPlaybackConfiguration
+import android.media.AudioRecordingConfiguration
+import android.media.session.PlaybackState
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.widget.Toast
 import rikka.shizuku.Shizuku
@@ -41,6 +45,11 @@ object LightspeedAppSovereigntyEngine {
     private var modeListenerRegistered = false
     @Volatile
     private var isCallDuckingActive = false
+    @Volatile
+    private var micRecordingCallback: AudioManager.AudioRecordingCallback? = null
+    @Volatile
+    private var lastMicSessionCount = 0
+    private val lastPlayingAtMs = ConcurrentHashMap<String, Long>()
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -116,9 +125,128 @@ object LightspeedAppSovereigntyEngine {
             if (!modeListenerRegistered) {
                 registerModeListener(ctx)
             }
+            syncMicLockMonitor(ctx)
         } catch (e: Throwable) {
             Log.e(TAG, "initAudioEngine error", e)
         }
+    }
+
+    fun isHeadphonesConnected(context: Context): Boolean {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+        return try {
+            am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { dev ->
+                when (dev.type) {
+                    AudioDeviceInfo.TYPE_WIRED_HEADSET,
+                    AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                    AudioDeviceInfo.TYPE_USB_HEADSET,
+                    AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+                    AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> true
+                    else -> Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                        dev.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+                }
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun shouldKeepPlayingThroughMic(pkg: String, context: Context): Boolean {
+        if (!NightlyFeatures.isSonicMicLockEnabled) return false
+        if (!isAppStealthLocked(pkg, context)) return false
+        if (!com.sbf.lightspeed.system.sonic.SonicChannelRouter.isKeepPlayingOnMic(context, pkg)) return false
+        if (com.sbf.lightspeed.system.sonic.SonicChannelRouter.isMicHeadphonesOnly(context, pkg)) {
+            return isHeadphonesConnected(context)
+        }
+        return true
+    }
+
+    /**
+     * Lazily registers an [AudioManager.AudioRecordingCallback] only while at least one locked app
+     * has Degree-2 Mic-Through enabled ([NightlyFeatures.isSonicMicLockEnabled]). Unregisters
+     * immediately when none remain so idle battery impact is zero.
+     */
+    fun syncMicLockMonitor(context: Context) {
+        val appCtx = context.applicationContext ?: context
+        val am = appCtx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        val hasAnyMicLock = NightlyFeatures.isSonicMicLockEnabled &&
+            getStealthLockedApps(appCtx).any { pkg ->
+                com.sbf.lightspeed.system.sonic.SonicChannelRouter.isKeepPlayingOnMic(appCtx, pkg)
+            }
+
+        if (!hasAnyMicLock) {
+            micRecordingCallback?.let { cb ->
+                try { am.unregisterAudioRecordingCallback(cb) } catch (_: Exception) {}
+                micRecordingCallback = null
+                lastMicSessionCount = 0
+            }
+            return
+        }
+
+        if (micRecordingCallback != null) return
+        val cb = object : AudioManager.AudioRecordingCallback() {
+            override fun onRecordingConfigChanged(configs: MutableList<AudioRecordingConfiguration>?) {
+                val activeCount = configs?.size ?: 0
+                val prevCount = lastMicSessionCount
+                lastMicSessionCount = activeCount
+                if (activeCount > prevCount && activeCount > 0) {
+                    handleMicSessionStarted(appCtx)
+                }
+            }
+        }
+        try {
+            am.registerAudioRecordingCallback(cb, mainHandler)
+            micRecordingCallback = cb
+            lastMicSessionCount = am.activeRecordingConfigurations.size
+            Log.i(TAG, "Registered Degree-2 AudioRecordingCallback monitor")
+        } catch (e: Throwable) {
+            Log.w(TAG, "Failed registering AudioRecordingCallback", e)
+        }
+    }
+
+    private fun handleMicSessionStarted(context: Context) {
+        val now = SystemClock.uptimeMillis()
+        val eligiblePkgs = getStealthLockedApps(context)
+            .filter { shouldKeepPlayingThroughMic(it, context) }
+            .toSet()
+        if (eligiblePkgs.isEmpty()) return
+
+        val controllers = LightspeedMediaManager.getActiveControllers(context)
+        val targetsToProtect = controllers.mapNotNull { ctrl ->
+            val pkg = ctrl.packageName
+            if (pkg !in eligiblePkgs) return@mapNotNull null
+            val state = ctrl.playbackState?.state
+            val wasRecentlyPlaying = (now - (lastPlayingAtMs[pkg] ?: 0L)) <= 2500L
+            if (state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING || wasRecentlyPlaying) {
+                pkg
+            } else {
+                null
+            }
+        }.toSet()
+
+        if (targetsToProtect.isEmpty()) return
+        val resumePass = {
+            val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            if ((am?.activeRecordingConfigurations?.size ?: 0) > 0) {
+                val liveControllers = LightspeedMediaManager.getActiveControllers(context)
+                for (ctrl in liveControllers) {
+                    val pkg = ctrl.packageName
+                    if (pkg in targetsToProtect && shouldKeepPlayingThroughMic(pkg, context)) {
+                        val st = ctrl.playbackState?.state
+                        if (st == PlaybackState.STATE_PAUSED || st == PlaybackState.STATE_STOPPED) {
+                            try {
+                                ctrl.transportControls.play()
+                                Log.i(TAG, "Degree-2 Mic Lock auto-resumed $pkg")
+                            } catch (e: Exception) {
+                                logSwallowed(TAG, "handleMicSessionStarted:play:$pkg", e)
+                            }
+                        }
+                    }
+                }
+                am?.let { reapplyVolumes(context, it.activePlaybackConfigurations) }
+            }
+        }
+        mainHandler.postDelayed(resumePass, 180L)
+        mainHandler.postDelayed(resumePass, 480L)
     }
 
     /**
@@ -176,6 +304,7 @@ object LightspeedAppSovereigntyEngine {
             for (pkg in touched + locked) {
                 if (pkg in locked) armAppSovereignty(pkg, context) else disarmAppSovereignty(pkg, context)
             }
+            syncMicLockMonitor(context)
         } catch (e: Throwable) {
             Log.w(TAG, "reconcileFocusAppOps error", e)
         }
@@ -261,9 +390,12 @@ object LightspeedAppSovereigntyEngine {
                 } catch (_: Exception) { null } ?: continue
 
                 val packages = pm.getPackagesForUid(uid) ?: continue
+                val nowUptime = SystemClock.uptimeMillis()
                 for (pkg in packages) {
+                    lastPlayingAtMs[pkg] = nowUptime
                     val baseVol = appVolumeMap[pkg] ?: 1.0f
-                    val effectiveVol = if (isCallDuckingActive && isAppStealthLocked(pkg, context)) {
+                    val keepThroughMic = shouldKeepPlayingThroughMic(pkg, context)
+                    val effectiveVol = if (isCallDuckingActive && isAppStealthLocked(pkg, context) && !keepThroughMic) {
                         (baseVol * 0.20f).coerceIn(0f, 1f)
                     } else {
                         baseVol

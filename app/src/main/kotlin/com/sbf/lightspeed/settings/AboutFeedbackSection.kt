@@ -58,7 +58,7 @@ private const val TEXT_UNKNOWN = "unknown"
 private const val TEXT_BUTTON_SHARE = "Share Lightspeed"
 private const val TEXT_SHARE_CHOOSER = "Share Lightspeed"
 private const val TEXT_SHARE_BODY =
-    "Lightspeed: a free, ad-free, offline meta-launcher & Android control layer. https://github.com/SBFlabs/Lightspeed"
+    "Lightspeed — Keep your launcher, upgrade everything else. Free, ad-free, offline Android gesture & control layer: https://github.com/SBFlabs/Lightspeed"
 private const val COFFEE_SHOP_URL = INFINITY_SHOP_URL
 private const val GITHUB_ISSUES_URL = "https://github.com/SBFlabs/Lightspeed/issues"
 private const val GITHUB_SECURITY_ADVISORY_URL = "https://github.com/SBFlabs/Lightspeed/security/advisories/new"
@@ -580,6 +580,37 @@ fun AboutFeedbackSection(context: Context) {
                         contentDescription = "Preview Default Gear Sets & Gestures",
                         tint = lsColors.accent,
                         modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+            if (NightlyFeatures.isFreeTierSimulatorEnabled) {
+                val simEpoch by com.sbf.lightspeed.system.LightspeedInfinityManager.unlockEpoch.collectAsState()
+                val simActive = remember(simEpoch) {
+                    com.sbf.lightspeed.system.LightspeedInfinityManager.debugSimulateFreeTier
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(lsColors.accent.copy(alpha = if (simActive) 0.22f else 0.12f))
+                        .clickable {
+                            com.sbf.lightspeed.system.LightspeedInfinityManager.toggleDebugSimulateFreeTier()
+                        }
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Simulate Non-Infinity View${NightlyFeatures.BADGE_SUFFIX}",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = lsColors.accent
+                    )
+                    Text(
+                        text = if (simActive) "ON" else "OFF",
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (simActive) lsColors.accentGold else lsColors.textSecondary
                     )
                 }
             }

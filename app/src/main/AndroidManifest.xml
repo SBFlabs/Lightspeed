@@ -297,11 +297,11 @@
             </intent-filter>
         </activity>
 
-        <!-- Master QS Tile Cloak Matrix Configuration -->
+        <!-- Master QS Tile Cloak Configuration -->
         <activity
             android:name=".settings.LightspeedTileCloakActivity"
             android:exported="false"
-            android:label="${appName} Cloak Matrix"
+            android:label="${appName} Quick Tile Cloak"
             android:theme="@style/Theme.Lightspeed.Floating"
             android:excludeFromRecents="true"
             android:taskAffinity="">

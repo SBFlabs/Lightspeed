@@ -10,6 +10,7 @@ import android.provider.DocumentsContract
 import android.util.Log
 import com.sbf.lightspeed.search.ActionItem
 import com.sbf.lightspeed.search.ActionItemStore
+import com.sbf.lightspeed.system.defaultPrefs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
@@ -668,6 +669,76 @@ internal object SafSyncIoHelpers {
             list
         } catch (_: Exception) {
             emptyList()
+        }
+    }
+
+    fun slicePrefKey(sliceId: String): String {
+        val gearSetId = SafSyncGranularVaultLogic.parseGearSetIdFromSliceId(sliceId)
+        return if (gearSetId != null) {
+            com.sbf.lightspeed.system.LightspeedPreferences.KEY_SAF_SYNC_GEAR_SET_PREFIX + gearSetId
+        } else {
+            com.sbf.lightspeed.system.LightspeedPreferences.KEY_SAF_SYNC_SLICE_PREFIX + sliceId
+        }
+    }
+
+    fun discoverGearSetIds(context: Context, remoteGearSetIds: Set<String>): List<String> {
+        val prefs = context.defaultPrefs()
+        val ids = linkedSetOf<String>()
+        for (isLeft in listOf(false, true)) {
+            ids.addAll(com.sbf.lightspeed.system.CockpitGearRepository.getGearSetsOrder(context, isLeft))
+        }
+        for (key in prefs.all.keys) {
+            if (key.startsWith("gear_set_")) {
+                val id = key.removePrefix("gear_set_").substringBefore("_")
+                if (id.isNotBlank() && id.all { it.isLetterOrDigit() || it == '-' }) ids.add(id)
+            }
+        }
+        ids.addAll(remoteGearSetIds)
+        if (ids.isEmpty()) { ids.add("0"); ids.add("1") }
+        return ids.sortedWith(compareBy<String>({ it.toIntOrNull() ?: Int.MAX_VALUE }, { it }))
+    }
+
+    fun recordLocalActionDeletions(context: Context, deletedIds: Collection<String>, nowMs: Long) {
+        if (deletedIds.isEmpty()) return
+        try {
+            val map = readLocalActionTombstones(context).toMutableMap()
+            for (id in deletedIds) map[id] = maxOf(map[id] ?: 0L, nowMs)
+            writeLocalActionTombstones(context, map)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed recording action tombstones", e)
+        }
+    }
+
+    fun recordLocalNoteDeletions(context: Context, fileNames: Collection<String>, nowMs: Long) {
+        if (fileNames.isEmpty()) return
+        try {
+            val map = readLocalNotesTombstones(context).toMutableMap()
+            for (name in fileNames) map[name] = maxOf(map[name] ?: 0L, nowMs)
+            writeLocalNotesTombstones(context, map)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed recording note tombstones", e)
+        }
+    }
+
+    fun clearLocalNoteDeletion(context: Context, fileName: String) {
+        try {
+            val map = readLocalNotesTombstones(context).toMutableMap()
+            if (map.remove(fileName) != null) writeLocalNotesTombstones(context, map)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed clearing note tombstone", e)
+        }
+    }
+
+    fun recordScratchpadFlush(context: Context, content: String, cleared: Boolean, nowMs: Long) {
+        try {
+            val (prevUpdated, prevCleared) = readLocalScratchpadMeta(context)
+            if (cleared || content.trim().isEmpty()) {
+                writeLocalScratchpadMeta(context, prevUpdated, maxOf(prevCleared, nowMs))
+            } else {
+                writeLocalScratchpadMeta(context, maxOf(prevUpdated, nowMs), prevCleared)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed recording scratchpad metadata", e)
         }
     }
 }

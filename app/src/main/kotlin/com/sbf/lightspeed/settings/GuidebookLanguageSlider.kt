@@ -44,8 +44,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -174,16 +172,16 @@ private fun HorizontalLanguageWheel(
         }
     }
 
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(11.dp)
     val detentPx = with(density) { 42.dp.toPx() }
     val longPressDetentPx = with(density) { 28.dp.toPx() }
 
     Box(
         modifier = modifier
-            .height(44.dp)
+            .height(40.dp)
             .clip(shape)
             .background(lsColors.textPrimary.copy(alpha = 0.06f))
-            .border(0.9.dp, lsColors.textPrimary.copy(alpha = 0.14f), shape)
+            .border(0.8.dp, lsColors.textPrimary.copy(alpha = 0.14f), shape)
             .pointerInput(Unit) {
                 var accum = 0f
                 detectHorizontalDragGestures(
@@ -299,27 +297,11 @@ private fun HorizontalLanguageWheel(
                     text = nextLang.badge,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    color = lsColors.textPrimary.copy(alpha = 0.32f),
+                    color = lsColors.textPrimary.copy(alpha = 0.34f),
                     maxLines = 1
                 )
             }
         }
-
-        // Subtle left & right horizontal drum shading
-        Box(
-            modifier = Modifier
-                .width(16.dp)
-                .fillMaxHeight()
-                .align(Alignment.CenterStart)
-                .background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.24f), Color.Transparent)))
-        )
-        Box(
-            modifier = Modifier
-                .width(16.dp)
-                .fillMaxHeight()
-                .align(Alignment.CenterEnd)
-                .background(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.24f))))
-        )
     }
 }
 
@@ -349,11 +331,11 @@ private fun BilingualMorphToggleButton(
         }
     }
 
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(11.dp)
     Box(
         modifier = Modifier
-            .height(44.dp)
-            .width(68.dp)
+            .height(40.dp)
+            .width(66.dp)
             .clip(shape)
             .background(
                 if (active) colorScheme.primary.copy(alpha = 0.20f)
@@ -432,11 +414,11 @@ private fun RtlLayoutPillButton(
 ) {
     val lsColors = LightspeedStyle.colors
     val colorScheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(11.dp)
     Box(
         modifier = Modifier
-            .height(44.dp)
-            .width(48.dp)
+            .height(40.dp)
+            .width(46.dp)
             .clip(shape)
             .background(
                 if (rtlActive) colorScheme.primary.copy(alpha = 0.20f)

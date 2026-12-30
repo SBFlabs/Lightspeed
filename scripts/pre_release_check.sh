@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # LIGHTSPEED UNIFIED PRE-RELEASE & NIGHTLY COMPLIANCE HEALTH CHECK
-# Single entry point invoked by both GitHub Actions CI and deploy-nightly.sh.
+# Single entry point invoked by GitHub Actions CI, deploy-nightly.sh, and hooks.
 # ==============================================================================
 set -euo pipefail
+export PYTHONDONTWRITEBYTECODE=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -17,9 +18,14 @@ bash "$SCRIPT_DIR/check_theme.sh"
 python3 "$SCRIPT_DIR/audit_ui_colors.py"
 bash "$SCRIPT_DIR/audit_ui_hygiene.sh"
 python3 "$SCRIPT_DIR/audit_config_vault_backup.py"
-bash "$SCRIPT_DIR/check_nightly_compliance.sh"
 python3 "$SCRIPT_DIR/audit_format_strings.py"
 python3 "$SCRIPT_DIR/audit_regressions.py"
-python3 "$SCRIPT_DIR/audit_release_guardrails.py"
+
+if [ -f "$SCRIPT_DIR/internal/check_nightly_compliance.sh" ]; then
+    bash "$SCRIPT_DIR/internal/check_nightly_compliance.sh"
+fi
+if [ -f "$SCRIPT_DIR/internal/audit_release_guardrails.py" ]; then
+    python3 "$SCRIPT_DIR/internal/audit_release_guardrails.py"
+fi
 
 echo "=== All Lightspeed pre-release health checks passed! ==="

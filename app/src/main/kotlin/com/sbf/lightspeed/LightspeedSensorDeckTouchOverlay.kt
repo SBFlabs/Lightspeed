@@ -547,23 +547,25 @@ class LightspeedSensorDeckTouchOverlay(
                         SensorGesture.SWIPE_LEFT -> (event.x - furthestX).coerceAtLeast(0f)
                         else -> 0f
                     }
+                    val startedRightward = currentGesture == SensorGesture.SWIPE_RIGHT || currentGesture == SensorGesture.SWIPE_RIGHT_BACK
                     if (currentGesture == SensorGesture.SWIPE_RIGHT && returnDist > reboundThreshold) {
                         currentGesture = SensorGesture.SWIPE_RIGHT_BACK
-                        LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 2, 1f, "SENSOR · REBOUND")
+                        LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 2, 1f, "SENSOR · REBOUND", isLeftFlank = true)
                     } else if (currentGesture == SensorGesture.SWIPE_LEFT && returnDist > reboundThreshold) {
                         currentGesture = SensorGesture.SWIPE_LEFT_BACK
-                        LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 2, 1f, "SENSOR · REBOUND")
+                        LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 2, 1f, "SENSOR · REBOUND", isLeftFlank = false)
                     } else if (returnDist > (4f * density)) {
                         LightspeedStatusBarOverlay.updateGestureFingerProgress(
                             context,
                             1,
                             (returnDist / reboundThreshold).coerceIn(0f, 1f),
-                            "SENSOR · REBOUND"
+                            "SENSOR · REBOUND",
+                            isLeftFlank = startedRightward
                         )
                     } else if (currentGesture == SensorGesture.SWIPE_LEFT || currentGesture == SensorGesture.SWIPE_RIGHT) {
                         val cap = if (currentGesture == SensorGesture.SWIPE_RIGHT) "SENSOR · RIGHT" else "SENSOR · LEFT"
                         val frac = (abs(rawDx) / (threshold * 2.5f).coerceAtLeast(1f)).coerceIn(0.15f, 1f)
-                        LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 1, frac, cap)
+                        LightspeedStatusBarOverlay.updateGestureFingerProgress(context, 1, frac, cap, isLeftFlank = startedRightward)
                     }
                 }
                 return true

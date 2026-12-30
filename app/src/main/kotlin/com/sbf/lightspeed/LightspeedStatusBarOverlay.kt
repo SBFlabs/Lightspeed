@@ -290,6 +290,7 @@ class LightspeedStatusBarOverlay(
     internal var inwardSwipeStage: Int = 0
     internal var inwardSwipeProgress: Float = 0f
     internal var inwardSwipeCustomCaption: String? = null
+    internal var inwardSwipeFromLeftFlank: Boolean = false
 
     private val inwardSwipeWatchdogRunnable: Runnable = object : Runnable {
         override fun run() {
@@ -547,13 +548,15 @@ class LightspeedStatusBarOverlay(
         stage: Int,
         progress: Float,
         expectedGen: Long = -1L,
-        customCaption: String? = null
+        customCaption: String? = null,
+        fromLeftFlank: Boolean = false
     ) {
         val applyBlock = {
             if (expectedGen >= 0L && expectedGen != inwardSwipeGeneration.get()) {
                 // Stale update posted before a clearInwardSwipeProgress() — drop it.
             } else if (stage > 0 && stage == inwardSwipeStage &&
                 customCaption == inwardSwipeCustomCaption &&
+                fromLeftFlank == inwardSwipeFromLeftFlank &&
                 kotlin.math.abs(inwardSwipeProgress - progress) < 0.015f
             ) {
                 // Tiny Stage-1/2 jitter delta — keep existing frame & watchdog.
@@ -562,6 +565,9 @@ class LightspeedStatusBarOverlay(
                 inwardSwipeStage = stage
                 inwardSwipeProgress = if (stage > 0) progress else 0f
                 inwardSwipeCustomCaption = if (stage > 0) customCaption else null
+                if (stage > 0) {
+                    inwardSwipeFromLeftFlank = fromLeftFlank
+                }
                 if (stage > 0) {
                     if (visibility != View.VISIBLE) visibility = View.VISIBLE
                     expandForHud()
@@ -699,7 +705,19 @@ class LightspeedStatusBarOverlay(
         } else baseRailHeightDp
 
         val isSensorEnabled = renderCache.isSensorEnabled
-        val effectiveHeightDp = if (isSensorEnabled) maxOf(sensorThicknessDp, textHeightDp) else textHeightDp
+        val screenW = screenWidthPx.toFloat()
+        val spanPx = if (renderCache.spanPref >= 1000) screenW else (renderCache.spanPref * d).coerceIn(50f * d, screenW)
+        val sensorLeft = (((screenW - spanPx) / 2f) + (renderCache.sensorOffsetX * d)).coerceIn(0f, screenW - spanPx)
+        val sensorOffsetY = (renderCache.sensorOffsetY * d).coerceAtLeast(0f)
+        val effectiveSensorHeightDp = (computeEffectiveTopSensorHeightPx(
+            sensorLeft = sensorLeft,
+            spanPx = spanPx,
+            sensorTop = sensorOffsetY,
+            requestedHeightPx = sensorThicknessDp * d,
+            density = d,
+            topCutout = resolveActiveTopCutoutRect(context)
+        ) / d).toInt() + renderCache.sensorOffsetY
+        val effectiveHeightDp = if (isSensorEnabled || renderCache.isPreview) maxOf(effectiveSensorHeightDp, textHeightDp) else textHeightDp
 
         lp.width = screenWidthPx
         lp.height = (effectiveHeightDp * d).toInt()
@@ -775,7 +793,11 @@ class LightspeedStatusBarOverlay(
             return true
         }
 
-        fun updateInwardSwipeProgress(stage: Int, progress: Float) {
+        fun updateInwardSwipeProgress(
+            stage: Int,
+            progress: Float,
+            isLeftFlank: Boolean = false
+        ) {
             val clampedStage = stage.coerceIn(0, 2)
             if (clampedStage == 0) {
                 clearInwardSwipeProgress()
@@ -798,12 +820,12 @@ class LightspeedStatusBarOverlay(
                     svc.handler.post {
                         if (inwardSwipeGeneration.get() != gen) return@post
                         val attached = svc.ensureStatusBarOverlayForHud() ?: return@post
-                        attached.applyInwardSwipeProgress(clampedStage, clamped, expectedGen = gen)
+                        attached.applyInwardSwipeProgress(clampedStage, clamped, expectedGen = gen, fromLeftFlank = isLeftFlank)
                     }
                     return
                 }
             }
-            inst?.applyInwardSwipeProgress(clampedStage, clamped, expectedGen = gen)
+            inst?.applyInwardSwipeProgress(clampedStage, clamped, expectedGen = gen, fromLeftFlank = isLeftFlank)
         }
 
         fun clearInwardSwipeProgress() {
@@ -814,12 +836,15 @@ class LightspeedStatusBarOverlay(
         /**
          * Unified M3 finger-progress bar for Deflector & Sensor Area gestures.
          * Controlled by the single global toggle (`KEY_GESTURE_GUIDE_GLOBAL_ENABLED`, ON by default).
+         * [isLeftFlank] mirrors directional motifs so Left Deflector (inward = right) and
+         * Right Deflector (inward = left) always match the physical finger trajectory.
          */
         fun updateGestureFingerProgress(
             context: Context,
             stage: Int,
             progress: Float,
-            caption: String
+            caption: String,
+            isLeftFlank: Boolean = false
         ) {
             if (!context.defaultPrefs().getBoolean(
                     com.sbf.lightspeed.system.LightspeedPreferences.KEY_GESTURE_GUIDE_GLOBAL_ENABLED,
@@ -840,12 +865,19 @@ class LightspeedStatusBarOverlay(
                         clampedStage,
                         clamped,
                         expectedGen = gen,
-                        customCaption = caption
+                        customCaption = caption,
+                        fromLeftFlank = isLeftFlank
                     )
                 }
                 return
             }
-            inst.applyInwardSwipeProgress(clampedStage, clamped, expectedGen = gen, customCaption = caption)
+            inst.applyInwardSwipeProgress(
+                clampedStage,
+                clamped,
+                expectedGen = gen,
+                customCaption = caption,
+                fromLeftFlank = isLeftFlank
+            )
         }
 
         fun updateScrubContinuum(progress: Float, targetDeck: String?) {

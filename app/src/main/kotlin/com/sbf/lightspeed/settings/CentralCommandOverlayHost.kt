@@ -303,7 +303,7 @@ object CentralCommandOverlayHost {
                 contentView = view,
                 touchable = true,
                 onTouchOutside = {
-                    backOwner.onBackPressedDispatcher.onBackPressed()
+                    dismiss()
                     true
                 }
             )

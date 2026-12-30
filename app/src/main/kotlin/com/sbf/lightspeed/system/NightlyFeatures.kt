@@ -76,6 +76,13 @@ object NightlyFeatures {
         get() = BuildConfig.DEBUG
 
     /**
+     * Debug-only toggle inside About allowing Founders to preview the exact Non-Infinity user
+     * experience without deleting or touching their stored activation key.
+     */
+    val isFreeTierSimulatorEnabled: Boolean
+        get() = BuildConfig.DEBUG
+
+    /**
      * 20-20-20 Eye Rest Timer inside Astrogation Airlock (Central Command -> HUD Strip).
      * Tagged as Nightly-Only while active screen-time reminder behavior is unfinished;
      * carries a visible [NIGHTLY] badge in debug builds and is completely hidden/disabled in Stable.
@@ -120,6 +127,16 @@ object NightlyFeatures {
 
     val isHullTapDiagnosticsEnabled: Boolean
         get() = !IS_HULL_TAP_DIAGNOSTICS_TAGGED_NIGHTLY || BuildConfig.DEBUG
+
+    /**
+     * Sonic Deck Long-Press Audio Lock Options (Degree 2: Keep Playing While Mic Active +
+     * Only While Headphones Connected). Tagged Nightly-Only while validating mic-resume
+     * behavior across OEM audio stacks and Bluetooth HFP/A2DP headsets.
+     */
+    const val IS_SONIC_MIC_LOCK_TAGGED_NIGHTLY = true
+
+    val isSonicMicLockEnabled: Boolean
+        get() = !IS_SONIC_MIC_LOCK_TAGGED_NIGHTLY || BuildConfig.DEBUG
 
     /**
      * Returns an inventory of all experimental features and their active gating status.
@@ -177,6 +194,13 @@ object NightlyFeatures {
                 badge = if (BuildConfig.DEBUG) BADGE_SUFFIX.trim() else "HIDDEN_IN_STABLE"
             ),
             NightlyFeatureItem(
+                name = "Non-Infinity View Simulator",
+                description = "In-memory debug toggle inside About to preview the Non-Infinity UI without modifying stored keys",
+                isNightlyOnly = true,
+                isEnabledInCurrentBuild = isFreeTierSimulatorEnabled,
+                badge = if (BuildConfig.DEBUG) BADGE_SUFFIX.trim() else "HIDDEN_IN_STABLE"
+            ),
+            NightlyFeatureItem(
                 name = "20-20-20 Eye Rest Timer",
                 description = "Periodic 20s eye rest reminder toggle inside Astrogation Airlock (HudAstrogationAirlockSection)",
                 isNightlyOnly = IS_EYE_REST_TIMER_TAGGED_NIGHTLY,
@@ -196,6 +220,13 @@ object NightlyFeatures {
                 isNightlyOnly = IS_WIFI_BAND_LOCK_TAGGED_NIGHTLY,
                 isEnabledInCurrentBuild = isWifiBandLockEnabled,
                 badge = if (IS_WIFI_BAND_LOCK_TAGGED_NIGHTLY) (if (BuildConfig.DEBUG) BADGE_SUFFIX.trim() else "HIDDEN_IN_STABLE") else "STABLE"
+            ),
+            NightlyFeatureItem(
+                name = "Sonic Deck Mic-Through Audio Lock",
+                description = "Long-press audio lock options in Sonic Deck (Keep Playing While Mic Active + Headphones-Only guard)",
+                isNightlyOnly = IS_SONIC_MIC_LOCK_TAGGED_NIGHTLY,
+                isEnabledInCurrentBuild = isSonicMicLockEnabled,
+                badge = if (IS_SONIC_MIC_LOCK_TAGGED_NIGHTLY) (if (BuildConfig.DEBUG) BADGE_SUFFIX.trim() else "HIDDEN_IN_STABLE") else "STABLE"
             ),
             NightlyFeatureItem(
                 name = "Shizuku Dev & Debug Quick Toggles",

@@ -85,7 +85,7 @@
     <string name="wn_welcome_title">Добро пожаловать на борт</string>
     <string name="wn_whats_new_version">Что нового в Lightspeed · v%1$s</string>
     <string name="wn_welcome_subtitle">Мета-лаунчер и слой управления Android</string>
-    <string name="wn_release_tagline">🛠️ Точная полировка, гибкая синхронизация и исправления</string>
+    <string name="wn_release_tagline">Калибровка телеметрии и гермозатвор шлюза</string>
     <string name="wn_cd_close_welcome">Закрыть экран приветствия</string>
     <string name="wn_cd_close_whats_new">Закрыть «Что нового»</string>
     <string name="wn_milestone_30d">30 ДНЕЙ В LIGHTSPEED</string>
@@ -96,14 +96,23 @@
     <string name="wn_dont_show_again">Больше не показывать</string>
     <string name="wn_mission_unlocked">Спасибо за активацию Lightspeed ∞ — вы помогаете Lightspeed оставаться бесплатным, офлайн и открытым на GitHub.</string>
     <string name="wn_mission_locked">Lightspeed ∞ ($5 разово на Buy Me a Coffee · Google Pay) открывает все фирменные темы, синхронизацию между устройствами и безлимит Наборов кокпита. Нажмите, чтобы узнать больше или ввести ключ.</string>
-    <string name="wn_hl_b1">Детальная синхронизация между устройствами по 7 сворачиваемым категориям (раздельные макеты для смартфона и планшета), плюс настраиваемая отсрочка Шлюза (2–30 мин) и счётчик срабатываний.</string>
-    <string name="wn_hl_b2">Переработанная матрица кнопок громкости для чётких аккордов, мультитапов и автоповтора, а также 2-я фаза стука по корпусу с интерактивной калибровкой.</string>
-    <string name="wn_hl_b3">Настройки Центра управления и Поискового хаба теперь открываются на месте без триггеров PiP у видео и с плавным нативным размытием.</string>
-    <string name="wn_hl_b4">Раскрываемая история оповещений и тостов с кликабельными ссылками, быстрые переключатели Shizuku Dev/Debug, встроенные исключения экранного времени и 2-шаговая настройка.</string>
+    <string name="wn_badge_new">НОВОЕ</string>
+    <string name="wn_badge_polished">УЛУЧШЕНО</string>
+    <string name="wn_badge_fixed">ИСПРАВЛЕНО</string>
+    <string name="wn_badge_hood">ВНУТРИ</string>
+    <string name="wn_hl_t1">Настройки HUD, Шлюз и синхронизация в 1 тап</string>
+    <string name="wn_hl_b1">Добавили Центр X, переключатели эффектов тяги и скрытия ручек в Telemetry HUD, темы Infinity Event Horizon и Monolith для Шлюза, анимированную кнопку быстрой синхронизации на свёрнутой карточке и подсветку края после настройки.</string>
+    <string name="wn_hl_t2">Подсказки жестов, ландшафт и дизайн</string>
+    <string name="wn_hl_b2">Добавили зеркальные анимации-подсказки для левого и правого краёв, сделали Центральный пульт компактнее в низком ландшафте, обновили Справочник и карточки «Что нового», улучшили Набор 1 и разделили иконки Батареи и Стража.</string>
+    <string name="wn_hl_t3">Шторка, вырез, HUD и двигатели тяги</string>
+    <string name="wn_hl_b3">Исправили срабатывание Шлюза после закрытия шторки уведомлений, охват верхнего сенсора под каплевидным вырезом, работу Telemetry HUD без скачков ширины поверх видео и плавную тягу на адаптивных экранах.</string>
+    <string name="wn_hl_t4">Кэш 120 Гц, рефакторинг и локали</string>
+    <string name="wn_hl_b4">Убрали чтение настроек и шрифтов в каждом кадре Telemetry HUD, сократили крупные модули ниже 1000 строк, исправили переносы кнопок в ES/PT/RU/AR и добавили лицензию Apache 2.0 для AndroidHiddenApiBypass.</string>
+    <string name="wn_hl_footnote">Примечание: Центр управления работает в одном плавающем окне, плавно переключая экраны внутри него, чтобы тосты, длинные скриншоты и превью не перекрывались (видео может перейти в PiP на некоторых устройствах; Category Cruise, Кокпит, Поисковый хаб и Панели остаются без PiP). Вкладка действий вернулась к двойному макету Привычки / Напоминания.</string>
     <string name="wn_supporter_title_unlocked">💙 Спасибо, основатель Lightspeed ∞</string>
     <string name="wn_supporter_title_locked">💙 Поддержать независимую разработку</string>
-    <string name="wn_supporter_body_unlocked" formatted="false">Спасибо за поддержку независимого офлайн-проекта для Android. Благодаря вам ядро Lightspeed остаётся бесплатным, без рекламы и с открытым кодом на GitHub.\n\nЗвёздочка на GitHub или участие на XDA Forums (а также Reddit и YouTube) помогают другим узнать о Lightspeed.</string>
-    <string name="wn_supporter_body_locked" formatted="false">Lightspeed создаётся независимым разработчиком — его основа остаётся бесплатной, офлайн, без рекламы и с открытым кодом на GitHub.\n\nЕсли приложение экономит вам время каждый день, поставьте звезду на GitHub или загляните на XDA Forums, Reddit и YouTube — либо поддержите разработку ниже.</string>
+    <string name="wn_supporter_body_unlocked" formatted="false">Спасибо за поддержку независимого офлайн-проекта для Android. Благодаря вам ядро Lightspeed остаётся бесплатным, без рекламы и с открытым кодом на GitHub.\n\nЗвёздочка репозиторию на GitHub точно так же помогает другим узнать о Lightspeed.</string>
+    <string name="wn_supporter_body_locked" formatted="false">Lightspeed создаётся независимым разработчиком — его основа остаётся бесплатной, офлайн, без рекламы и с открытым кодом на GitHub.\n\nЕсли приложение экономит вам время каждый день, звёздочка на GitHub очень поможет — или поддержите разработку ниже.</string>
     <string name="core_toast_restricted">Нажмите ⋮ (вверху справа) -&gt; Разрешить ограниченные настройки</string>
     <string name="core_toast_app_info_err">Не удалось открыть экран «О приложении»</string>
     <string name="core_restore_success_note">Восстановлено %1$d настроек и ярлыков из резервной копии.</string>
@@ -144,14 +153,16 @@
     <string name="inf_subtitle_unlocked">Панель полёта открыта • Пожизненный основатель</string>
     <string name="inf_subtitle_locked">Разовая лицензия основателя $5 · Нажмите на любой бонус для обзора</string>
     <string name="inf_context_pill">Открывает %1$s и все бонусы основателя навсегда</string>
-    <string name="inf_perk_themes_title">10 тем оптического стекла</string>
-    <string name="inf_perk_themes_sub">Neon, Frosted, Progressive Blur, Glassmorphism и другие (3 остаются бесплатными)</string>
+    <string name="inf_perk_themes_title">Все темы Infinity и безлимитные наборы</string>
+    <string name="inf_perk_themes_sub">Центр управления, Кокпит, Трекпад и курсоры, Шлюз фокуса</string>
     <string name="inf_perk_gears_title">Безлимит наборов, форм и прицелов</string>
     <string name="inf_perk_gears_sub">Более 2 наборов на фланг · 4 формы и 2 прицела</string>
     <string name="inf_perk_trackpad_title">12 курсоров и стилей трекпада</string>
     <string name="inf_perk_trackpad_sub">7 тактических курсоров + 5 профилированных корпусов</string>
     <string name="inf_perk_craft_title">Поддержка независимой офлайн-разработки</string>
-    <string name="inf_perk_craft_sub" formatted="false">Помогите Lightspeed оставаться офлайн, без рекламы и развиваться. Разовая лицензия основателя $5 — включает бесплатный ключ Google Play при выходе.</string>
+    <string name="inf_perk_craft_sub" formatted="false">Помогите Lightspeed оставаться офлайн, без рекламы и развиваться — разовая лицензия основателя $5.</string>
+    <string name="inf_btn_rocket_fuel">Угостить канистрой топлива</string>
+    <string name="inf_founder_extra_support">Хотите ещё сильнее поддержать развитие? Разовый донат или ежемесячная поддержка помогают выпускать обновления.</string>
     <string name="inf_key_active">✓ КЛЮЧ АКТИВЕН: %1$s</string>
     <string name="inf_cd_hide_key">Скрыть ключ</string>
     <string name="inf_cd_reveal_key">Показать ключ</string>
@@ -169,7 +180,7 @@
     <string name="inf_err_invalid">Неверный ключ Infinity. Проверьте код.</string>
     <string name="inf_authorize_key">Активировать ключ</string>
     <string name="inf_preview_title">★ Предпросмотр: %1$s</string>
-    <string name="inf_preview_sub">Лицензия основателя ($5 разово) открывает все 10 оптических тем, ∞ наборов и особые стили.</string>
+    <string name="inf_preview_sub">Лицензия основателя ($5 разово) открывает все темы Infinity, безлимитные наборы и стили.</string>
     <string name="inf_preview_revert">Вернуть</string>
     <string name="inf_btn_get_key_short">Ключ ($5)</string>
     <string name="inf_btn_enter_key_short">Ввести ключ</string>
@@ -412,8 +423,8 @@
     <string name="act_back">Назад</string>
     <string name="act_split_screen">Разделение экрана</string>
     <string name="act_popup_window">Всплывающее окно</string>
-    <string name="act_circle_to_search">Круг для поиска / Ассистент экрана</string>
-    <string name="act_circle_to_search_short">Круг для поиска</string>
+    <string name="act_circle_to_search">Поиск на экране / Ассистент экрана</string>
+    <string name="act_circle_to_search_short">Поиск на экране</string>
     <string name="act_assistant">Ассистент (Голосовая команда / Экран)</string>
     <string name="act_assistant_short">Ассистент</string>
     <string name="act_flashlight">Внешний прожектор</string>
@@ -877,7 +888,7 @@
     <string name="hr_ts_title">Добавлять таймкод воспроизведения</string>
     <string name="hr_ts_sub">Добавляет текущее время и длительность трека (напр., 02:45 / 05:10) в строку телеметрии.</string>
     <string name="hr_case_orig">Исходный регистр (название и исполнитель)</string>
-    <string name="hr_case_caps">ВСЕ ЗАГЛАВНЫЕ (авиационная авионика HUD)</string>
+    <string name="hr_case_caps">ВСЕ ЗАГЛАВНЫЕ (тактический HUD)</string>
     <string name="hr_case_title">С Прописной Буквы (каждое слово с большой)</string>
     <string name="hr_case_header">ФОРМАТ РЕГИСТРА БУКВ</string>
     <string name="hr_font_header">ШРИФТ МИКРОТЕКСТА</string>
@@ -1342,7 +1353,7 @@
     <string name="about_gpay_note">Buy Me a Coffee (Lightspeed ∞) поддерживает Google Pay.</string>
     <string name="about_founder_title_locked">Лицензия основателя Lightspeed ∞ ($5)</string>
     <string name="about_founder_sub_locked">Разовая офлайн-разблокировка: 10 стеклянных тем, ∞ наборов, фигурные контуры и стили трекпада. Карты и Google Pay · Мгновенный ключ.</string>
-    <string name="inf_pricing_note" formatted="false">Разовая пожизненная лицензия за $5 (без подписок). Ранние основатели сохраняют полный доступ навсегда.</string>
+    <string name="inf_pricing_note" formatted="false">Включает бесплатный код Google Play, если приложение выйдет там. Разовая или ежемесячная поддержка на Buy Me a Coffee ускоряет обновления.</string>
     <string name="about_founder_pricing_note" formatted="false">$5 разово навсегда · Без подписок. Ранние основатели сохраняют доступ навсегда.</string>
     <string name="wn_supporter_pricing_note" formatted="false">Разовая пожизненная лицензия за $5 без подписок — каждый ранний основатель сохраняет полный доступ навсегда.</string>
     <string name="about_founder_title_unlocked">★ Основатель Lightspeed ∞ активен</string>
@@ -1388,7 +1399,7 @@
     <string name="fc_inf_footer_locked">Lightspeed ∞</string>
     <string name="fc_inf_footer_unlocked">★ Основатель</string>
     <string name="fc_inf_upgrade_gold">ОТКРЫТЬ LIGHTSPEED ∞ · $5</string>
-    <string name="fc_inf_perks_short">10 тем + ∞ наборов ▸</string>
+    <string name="fc_inf_perks_short">Все темы + ∞ наборов ▸</string>
     <string name="wd_sec_hdr">СИСТЕМНЫЙ ИММУНИТЕТ И СТОРОЖА</string>
     <string name="wd_fortified">УКРЕПЛЕНО</string>
     <string name="wd_n_active">АКТИВНО: %1$d</string>
@@ -1641,7 +1652,7 @@
     <string name="warmup_stage_4_detail">Подготовка дефлекторов и панели HUD для плавного переключения</string>
     <string name="warmup_note_both">Core Watchdog и телеметрия Shizuku подключены</string>
     <string name="warmup_note_a11y">Core Watchdog активен · Shizuku по желанию</string>
-    <string name="warmup_note_dormant">Авионика готова · включите Спец. возможности в пульте</string>
+    <string name="warmup_note_dormant">Системы готовы · включите Спец. возможности в пульте</string>
     <string name="warmup_status_ready">ГОТОВО</string>
     <string name="warmup_status_queued">В ОЧЕРЕДИ</string>
     <string name="warmup_toast_bypass">Открытие пульта во время завершения прогрева</string>
@@ -1653,7 +1664,7 @@
     <string name="cc_core_dormant_perimeter">◈ ПЕРИМЕТР</string>
     <string name="cc_core_dormant_restricted">⋮ Разрешить ограниченные настройки (О приложении)</string>
     <string name="cc_toast_authorize_shizuku">Авторизуйте Lightspeed в приложении Shizuku или его форке</string>
-    <string name="cc_toast_core_armed">:: Ядро авионики активировано!</string>
+    <string name="cc_toast_core_armed">Ядро Lightspeed активировано</string>
     <string name="cc_toast_enable_a11y">Включите %1$s в настройках специальных возможностей</string>
     <string name="cc_media_notif_title">Для жестов медиа нужен доступ к уведомлениям</string>
     <string name="cc_media_notif_body">Жест настроен на управление медиа, но доступ к уведомлениям отключён, поэтому он не сработает. Нажмите, чтобы исправить.</string>
@@ -2172,6 +2183,11 @@
     <string name="thud_btn_apps_fmt">Прил. (%1$d)</string>
     <string name="thud_btn_preview">Просмотр</string>
     <string name="thud_btn_reset">Сброс</string>
+    <string name="thud_btn_center_h">Центр X</string>
+    <string name="thud_thrusters_title">Двигатели при перетаскивании</string>
+    <string name="thud_thrusters_sub">Анимация пламени при перемещении HUD</string>
+    <string name="thud_hide_handles_title">Скрыть ручки</string>
+    <string name="thud_hide_handles_sub">Сделать боковые ручки невидимыми, сохранив перетаскивание</string>
     <string name="thud_style_hdr">Стиль HUD</string>
     <string name="thud_style_alpha_shade">Alpha-тень</string>
     <string name="thud_style_glass_capsule">Стеклянная капсула</string>
@@ -2503,6 +2519,7 @@
     <string name="saf_sync_remote_notes_count">Заметки (%1$d)</string>
     <string name="saf_sync_remote_present">Папка синхр.: %1$s</string>
     <string name="saf_sync_btn_clear_remote">Очистить синхр. данные</string>
+    <string name="saf_sync_auto_backup_tip">Синхронизация в реальном времени работает и как авторезерв, но перед крупными изменениями всё равно полезно делать ручной экспорт.</string>
     <string name="saf_sync_gate_title">Подтверждение области синхронизации</string>
     <string name="saf_sync_gate_folder_label">Папка: %1$s</string>
     <string name="saf_sync_gate_existing_detected">Найдены данные LightspeedSync/: %1$s</string>
@@ -2552,7 +2569,7 @@
     <string name="saf_sync_cc_actions_only">Только действия</string>
     <string name="saf_sync_cc_geometry_style">Геометрия и стиль</string>
     <string name="saf_sync_slice_volume_key_matrix">Матрица клавиш громкости</string>
-    <string name="saf_sync_slice_back_tap">Касание задней крышки</string>
+    <string name="saf_sync_slice_back_tap">Касание крышки</string>
     <string name="saf_sync_slice_synthetic_gravity">Профили искусственной гравитации</string>
     <string name="saf_sync_slice_horizon_rail">Инфомаяки и линия горизонта</string>
     <string name="saf_sync_slice_tactile_haptics">Тактильный отклик и вибрация</string>
@@ -2639,7 +2656,7 @@
     <string name="gb_cat_vault">Хранилище</string>
     <string name="about_btn_github">GitHub</string>
     <string name="act_touch_lock">Блокировка касаний</string>
-    <string name="vdeck_pill_touch_lock">Блокировка касаний</string>
+    <string name="vdeck_pill_touch_lock">Блок касаний</string>
     <string name="touch_lock_oled_dim_on">OLED-затемнение: ВКЛ</string>
     <string name="touch_lock_oled_dim_off">OLED-затемнение: ВЫКЛ</string>
     <string name="touch_lock_app_autohide_sub">Экран остаётся активным и защищённым · автоскрытие без действий</string>
@@ -2827,6 +2844,13 @@
     <string name="airlock_style_title">Стиль шлюза</string>
     <string name="airlock_style_standard">Стандартный</string>
     <string name="airlock_style_meditative">Медитативный</string>
+    <string name="airlock_style_event_horizon">Горизонт</string>
+    <string name="airlock_style_monolith">Монолит</string>
+    <string name="sdeck_lock_menu_title">Настройки блокировки звука</string>
+    <string name="sdeck_lock_multi_app">Мультипоточный звук</string>
+    <string name="sdeck_lock_keep_mic">Не ставить на паузу при микрофоне</string>
+    <string name="sdeck_lock_mic_hp_only">Только при подключённых наушниках</string>
+    <string name="sdeck_lock_mic_hint">Автоматически возобновляет звук при голосовом вводе или записи</string>
     <string name="airlock_duration_title">Длительность паузы</string>
     <string name="airlock_meditative_wait_btn">Дышите…</string>
     <string name="airlock_meditative_opens_tally">Открыто %1$d×</string>
@@ -3004,6 +3028,13 @@
     <string name="gb_strip_welcome_short">Обзор</string>
     <string name="gb_refuel_note">Пока рекомендуется ручной запуск — автотриггеры и DreamService на Android 12–15+ сильно зависят от прошивки.</string>
     <string name="gb_gravity_note">Пока рекомендуется ручной запуск — некоторые оболочки OEM переопределяют автоблокировку ориентации.</string>
-    <string name="inf_trust_stack">Без аккаунтов · Офлайн RSA-ключ · Без INTERNET · Код Google Play включён</string>
+    <string name="inf_trust_stack">Без аккаунта · Офлайн RSA-ключ · Карты и Google Pay</string>
     <string name="gb_menu_links_hdr">Быстрые ссылки</string>
+    <string name="def_unify_actions_title">Объединить верхние и нижние действия</string>
+    <string name="def_unify_actions_sub_on">Единый набор жестов · Два активных ползунка</string>
+    <string name="def_unify_actions_sub_off">Раздельные верхние и нижние жесты</string>
+    <string name="cc_quick_search_hint">Найти настройку или раздел…</string>
+    <string name="cc_quick_search_empty">Ничего не найдено</string>
+    <string name="cc_cd_search">Поиск настройки</string>
+    <string name="core_first_swipe_toast">Ядро активно — проведите вверх или внутрь от светящейся капсулы у края</string>
 </resources>

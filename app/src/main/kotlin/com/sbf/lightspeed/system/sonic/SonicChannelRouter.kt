@@ -68,10 +68,50 @@ object SonicChannelRouter {
 
         // Sync with unified LightspeedAppSovereigntyEngine (appop stays "allow"; never "ignore")
         LightspeedAppSovereigntyEngine.setAppStealthLocked(packageName, enabled, appCtx)
+        LightspeedAppSovereigntyEngine.syncMicLockMonitor(appCtx)
         syncMultiAudioFocus(appCtx)
         if (!enabled && !com.sbf.lightspeed.system.UnifiedSystemDeckHost.isShowing()) {
             SonicVoiceIsolationEngine.teardownIfIdle(appCtx)
         }
+    }
+
+    fun isKeepPlayingOnMic(context: Context, packageName: String): Boolean {
+        if (!com.sbf.lightspeed.system.NightlyFeatures.isSonicMicLockEnabled) return false
+        return context.defaultPrefs().getBoolean(
+            LightspeedPreferences.KEY_SONIC_LOCK_KEEP_PLAYING_ON_MIC_PREFIX + packageName,
+            false
+        )
+    }
+
+    fun setKeepPlayingOnMic(context: Context, packageName: String, enabled: Boolean) {
+        val appCtx = context.applicationContext ?: context
+        val key = LightspeedPreferences.KEY_SONIC_LOCK_KEEP_PLAYING_ON_MIC_PREFIX + packageName
+        val editor = appCtx.defaultPrefs().edit()
+        if (enabled) {
+            editor.putBoolean(key, true)
+        } else {
+            editor.remove(key)
+        }
+        editor.apply()
+        if (enabled && !isAlwaysOnAudioFocus(appCtx, packageName)) {
+            setAlwaysOnAudioFocus(appCtx, packageName, true)
+        } else {
+            LightspeedAppSovereigntyEngine.syncMicLockMonitor(appCtx)
+        }
+    }
+
+    fun isMicHeadphonesOnly(context: Context, packageName: String): Boolean {
+        return context.defaultPrefs().getBoolean(
+            LightspeedPreferences.KEY_SONIC_LOCK_MIC_HEADPHONES_ONLY_PREFIX + packageName,
+            true
+        )
+    }
+
+    fun setMicHeadphonesOnly(context: Context, packageName: String, enabled: Boolean) {
+        val appCtx = context.applicationContext ?: context
+        appCtx.defaultPrefs().edit()
+            .putBoolean(LightspeedPreferences.KEY_SONIC_LOCK_MIC_HEADPHONES_ONLY_PREFIX + packageName, enabled)
+            .apply()
     }
 
     /**

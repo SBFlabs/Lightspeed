@@ -14,21 +14,29 @@ object CockpitGearRepository {
 
     internal val DEFAULT_SHOWCASE_OUTER_SYSTEM_ACTIONS: List<String>
         get() = buildList {
-            add("system:flashlight")
+            add("system:core_watchdog")
+            add("system:perimeter_watchdog")
+            add("system:culprit_hunter")
+            add("system:native_battery_settings")
+            add("system:battery_exemption")
+            add("system:refueling_bay")
+            add("system:touch_lock")
+            add("system:sonic_deck")
+            add("system:vista_deck")
+            add("system:screenshot")
             if (NightlyFeatures.isSearchHubEnabled) {
                 add("system:search_hub")
             }
-            add("system:culprit_hunter")
-            add("system:refueling_bay")
-            add("system:sonic_deck")
-            add("system:vista_deck")
-            add("system:touch_lock")
-            add("system:perimeter_watchdog")
-            add("system:core_watchdog")
-            add("system:battery_exemption")
-            add("system:native_battery_settings")
-            add("system:screenshot")
+            add("system:flashlight")
         }
+
+    internal val OBTAINIUM_AND_FORK_CANDIDATES = listOf(
+        "dev.imranr.obtainium",
+        "dev.imranr.obtainium.fdroid",
+        "dev.bikram.obtainx",
+        "app.obtainium",
+        "org.obtainium.app"
+    )
 
     internal val SHIZUKU_AND_FORK_CANDIDATES = listOf(
         "moe.shizuku.privileged.api",
@@ -36,7 +44,6 @@ object CockpitGearRepository {
         "io.github.shevery",
         "com.shevery",
         "com.chevery.shizuku",
-        "one.jwr.interstellar",
         "com.stellar.shizuku",
         "com.stellar",
         "moe.nightzuku.privileged.api",
@@ -45,25 +52,27 @@ object CockpitGearRepository {
         "io.github.shizuku"
     )
 
-    internal val APP_STORE_AND_OBTAINIUM_FORK_CANDIDATES = listOf(
-        "dev.imranr.obtainium",
-        "dev.imranr.obtainium.fdroid",
-        "dev.bikram.obtainx",
-        "app.obtainium",
-        "org.obtainium.app",
+    internal val COMMUNITY_APP_STORE_CANDIDATES = listOf(
+        "com.orion.store",
+        "com.aurora.store",
+        "com.aurora.store.nightly",
         "me.timschneeberger.shizustore",
         "me.timschneeberger.shizustore.nightly",
-        "com.orion.store",
         "com.looker.droidify",
         "com.looker.droidify.nightly",
         "com.machiav3lli.fdroid",
         "org.fdroid.fdroid",
         "org.fdroid.fdroid.privileged",
-        "com.aurora.store",
-        "com.aurora.store.nightly",
+        "org.fdroid.basic",
+        "app.accrescent.client",
         "com.jksalcedo.librefind",
-        "com.android.vending"
+        "com.apkupdater",
+        "dev.zapstore.app",
+        "app.zapstore.app"
     )
+
+    internal val APP_STORE_AND_OBTAINIUM_FORK_CANDIDATES =
+        listOf("com.android.vending") + OBTAINIUM_AND_FORK_CANDIDATES + COMMUNITY_APP_STORE_CANDIDATES
 
     private val DEFAULT_GEAR_PACKAGES_RING_0 = listOf(
         "system:flashlight",
@@ -305,13 +314,45 @@ object CockpitGearRepository {
             val distinct = innerList.distinct()
             return if (distinct.isNotEmpty()) distinct else DEFAULT_GEAR_PACKAGES_RING_1
         } else {
-            // OUTER RING (Ring 01): Complete Lightspeed Flagship Showcase + Installed Shizuku/Forks + All App Stores
+            // OUTER RING (Ring 01): Lightspeed Flagship Features -> Play My Apps -> Obtainium -> Shizuku -> Reputable FOSS Stores -> Lightspeed & Settings
             val outerList = mutableListOf<String>()
 
-            // 1. Lightspeed Flagship Decks, Watchdogs & Hardware Quick Actions
+            // 1. Lightspeed Flagship Watchdogs, Decks & Hardware Quick Actions
             outerList.addAll(DEFAULT_SHOWCASE_OUTER_SYSTEM_ACTIONS)
 
-            // 2. Installed Shizuku & Privileged Forks (Shizuku, Shizuku-Next, Nightzuku, Shevery, Stellar/Interstellar, Sui)
+            // 2. Google Play Store "My Apps" direct shortcut (falls back to Play Store app if intent unavailable)
+            try {
+                if (pm.getLaunchIntentForPackage("com.android.vending") != null) {
+                    val myAppsIntent = Intent("com.google.android.finsky.VIEW_MY_DOWNLOADS").apply {
+                        setPackage("com.android.vending")
+                    }
+                    val resolvesMyApps = pm.resolveActivity(myAppsIntent, PackageManager.MATCH_DEFAULT_ONLY) != null
+                    if (resolvesMyApps) {
+                        outerList.add(
+                            LightspeedShortcutManager.createCustomShortcutToken(
+                                context = context,
+                                pkg = "com.android.vending",
+                                label = "My Apps",
+                                intent = myAppsIntent,
+                                bitmap = null
+                            )
+                        )
+                    } else {
+                        outerList.add("com.android.vending")
+                    }
+                }
+            } catch (e: Exception) { logSwallowed("CockpitGearRepository", "resolveDefaultRingPackages:play_my_apps", e) }
+
+            // 3. Core Updaters (Obtainium, ObtainX & forks)
+            for (pkg in OBTAINIUM_AND_FORK_CANDIDATES) {
+                try {
+                    if (pm.getLaunchIntentForPackage(pkg) != null) {
+                        outerList.add(pkg)
+                    }
+                } catch (e: Exception) { logSwallowed("CockpitGearRepository", "resolveDefaultRingPackages:obtainium", e) }
+            }
+
+            // 4. Installed Shizuku & Privileged Forks (Shizuku, Shevery, Stellar, Nightzuku, Sui)
             for (pkg in SHIZUKU_AND_FORK_CANDIDATES) {
                 try {
                     if (pm.getLaunchIntentForPackage(pkg) != null) {
@@ -320,8 +361,8 @@ object CockpitGearRepository {
                 } catch (e: Exception) { logSwallowed("CockpitGearRepository", "resolveDefaultRingPackages:shizuku", e) }
             }
 
-            // 3. Installed App Stores & Updaters (Obtainium, ObtainX & forks, ShizuStore, Orion, Droid-ify, F-Droid, Aurora, Play Store)
-            for (pkg in APP_STORE_AND_OBTAINIUM_FORK_CANDIDATES) {
+            // 5. Reputable Open-Source / Community App Stores (Orion, Aurora, ShizuStore, Droid-ify, Neo Store, F-Droid, Accrescent, LibreFind, APKUpdater, Zapstore)
+            for (pkg in COMMUNITY_APP_STORE_CANDIDATES) {
                 try {
                     if (pm.getLaunchIntentForPackage(pkg) != null) {
                         outerList.add(pkg)
@@ -329,7 +370,7 @@ object CockpitGearRepository {
                 } catch (e: Exception) { logSwallowed("CockpitGearRepository", "resolveDefaultRingPackages:stores", e) }
             }
 
-            // 4. Central Command & Android System Settings
+            // 6. Central Command & Android System Settings
             outerList.add(context.packageName)
             outerList.add("com.android.settings")
 

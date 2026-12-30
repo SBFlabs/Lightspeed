@@ -84,7 +84,7 @@
     <string name="wn_welcome_title">أهلا بك على متن المكوك</string>
     <string name="wn_whats_new_version">ما الجديد في Lightspeed · v%1$s</string>
     <string name="wn_welcome_subtitle">مشغّل إضافي وطبقة تحكم لنظام Android</string>
-    <string name="wn_release_tagline">🛠️ صقل دقيق، مزامنة تفصيلية وإصلاحات</string>
+    <string name="wn_release_tagline">معايرة القياسات وإحكام غرفة الضغط</string>
     <string name="wn_cd_close_welcome">إغلاق الترحيب</string>
     <string name="wn_cd_close_whats_new">إغلاق ما الجديد</string>
     <string name="wn_milestone_30d">30 يوما بسرعة الضوء</string>
@@ -95,14 +95,23 @@
     <string name="wn_dont_show_again">عدم الإظهار مجددا</string>
     <string name="wn_mission_unlocked">شكرا لتفعيل Lightspeed ∞ — أنت تساهم في بقاء Lightspeed مجانيا ودون اتصال ومتاح المصدر على GitHub.</string>
     <string name="wn_mission_locked">يفتح Lightspeed ∞ (دفعة واحدة $5 عبر Buy Me a Coffee · Google Pay) جميع السمات المميزة والمزامنة الحية ومجموعات تروس قمرة القيادة غير المحدودة. اضغط هنا لعرض المزايا أو إدخال مفتاح.</string>
-    <string name="wn_hl_b1">مزامنة حية تفصيلية عبر 7 فئات قابلة للطي (بتخطيطات منفصلة للهاتف واللوحي)، مع فترة سماح اختيارية لغرفة الضغط (2–30 دقيقة) وعدّاد علامات فتح دقيق.</string>
-    <string name="wn_hl_b2">مصفوفة أزرار صوت مُعاد بناؤها لاستجابة أدق في الضغط المزدوج والنقر المتعدد والتكرار التلقائي، مع المرحلة الثانية من النقر الخلفي ومعايرة تفاعلية للهيكل.</string>
-    <string name="wn_hl_b3">تفتح القيادة المركزية وإعدادات مركز البحث الآن في مكانها دون تفعيل نافذة الفيديو العائمة (PiP) ومع تمويه حي أصلي سلس ومحدود.</string>
-    <string name="wn_hl_b4">سجل تنبيهات ورسائل منبثقة قابل للتوسيع بروابط مباشرة، ومفاتيح سريعة لخيارات المطور عبر Shizuku، واستثناءات سريعة لوقت الشاشة، وإعداد Co-Pilot من خطوتين.</string>
+    <string name="wn_badge_new">جديد</string>
+    <string name="wn_badge_polished">تحسينات</string>
+    <string name="wn_badge_fixed">إصلاحات</string>
+    <string name="wn_badge_hood">تحت الغطاء</string>
+    <string name="wn_hl_t1">أدوات القياسات، غرفة الضغط ومزامنة بنقرة</string>
+    <string name="wn_hl_b1">أضفنا توسيط أفقي وتبديل مؤثرات الدفع وإخفاء المقابض لشريط القياسات، وسمتي Event Horizon وMonolith لـ Infinity في غرفة الضغط، وزر مزامنة حية متحرك بنقرة واحدة، ووميض ترحيب للحافة بعد التفعيل.</string>
+    <string name="wn_hl_t2">أدلة الإيماءات، العرض الأفقي والصقل</string>
+    <string name="wn_hl_b2">وسّعنا الإيماءات برسوم إرشادية مميزة معكوسة لليمين واليسار، وصغّرنا الرؤوس في الوضع الأفقي القصير، وطوّرنا الدليل وبطاقات ما الجديد، ورتّبنا المجموعة الأولى ومنحنا البطارية والمراقب أيقونات درع مميزة.</string>
+    <string name="wn_hl_t3">غرفة الضغط، النتوء، شريط القياسات والدفع</string>
+    <string name="wn_hl_b3">أصلحنا فتح غرفة الضغط بعد إغلاق لوحة الإشعارات، ووصول مستشعر الشريط العلوي أسفل نتوء الكاميرا، وبقاء شريط القياسات ثابت العرض أثناء الفيديو بملء الشاشة، وثبات نفاثات السحب على الشاشات التكيفية.</string>
+    <string name="wn_hl_t4">تخزين 120Hz، إعادة الهيكلة واللغات</string>
+    <string name="wn_hl_b4">أزلنا قراءة الإعدادات والخطوط في كل إطار لشريط القياسات، وقلّصنا الملفات الكبيرة دون 1000 سطر، وأصلحنا التفاف الأزرار عبر اللغات، وأضفنا إسناد Apache 2.0 لـ AndroidHiddenApiBypass.</string>
+    <string name="wn_hl_footnote">ملاحظة: تعمل القيادة المركزية كنافذة عائمة واحدة تحوّل الشاشات الفرعية داخلها حتى تبقى الإشعارات واللقطات الطويلة والمعاينات واضحة دون تكديس نوافذ (قد يتحول الفيديو إلى PiP في بعض الأجهزة بينما تبقى بقية مساحات العمل بلا PiP)، كما عاد تبويب المهام لتصميم النصفين للعادات والتذكيرات.</string>
     <string name="wn_supporter_title_unlocked">💙 شكرا لك، مؤسس Lightspeed ∞</string>
     <string name="wn_supporter_title_locked">💙 ادعم التطوير المستقل</string>
-    <string name="wn_supporter_body_unlocked" formatted="false">شكرا لدعمك التطوير المستقل ودون اتصال لنظام Android. دعمك يبقي نواة Lightspeed مجانية وبلا إعلانات ومتاحة المصدر على GitHub.\n\nوضع نجمة على GitHub أو الانضمام إلينا في منتديات XDA (وكذلك Reddit وYouTube) يساعد الآخرين على اكتشاف Lightspeed أيضا.</string>
-    <string name="wn_supporter_body_locked" formatted="false">طُوّر Lightspeed على يد مطور مستقل — وتبقى نواته مجانية، دون اتصال، وبلا إعلانات، ومتاحة المصدر على GitHub.\n\nإذا كان يوفر لك الوقت يوميا، فإن وضع نجمة للمشروع على GitHub أو الانضمام إلينا في منتديات XDA وReddit وYouTube يساعد كثيرا — أو يمكنك دعم التطوير المستقل في أي وقت أدناه.</string>
+    <string name="wn_supporter_body_unlocked" formatted="false">شكرا لدعمك التطوير المستقل ودون اتصال لنظام Android. دعمك يبقي نواة Lightspeed مجانية وبلا إعلانات ومتاحة المصدر على GitHub.\n\nوضع نجمة للمستودع على GitHub يساعد الآخرين على اكتشاف Lightspeed بالقدر نفسه.</string>
+    <string name="wn_supporter_body_locked" formatted="false">طُوّر Lightspeed على يد مطور مستقل — وتبقى نواته مجانية، دون اتصال، وبلا إعلانات، ومتاحة المصدر على GitHub.\n\nإذا كان يوفر لك الوقت يوميا، فإن وضع نجمة للمستودع على GitHub يساعد كثيرا — أو يمكنك دعم التطوير المستقل في أي وقت أدناه.</string>
     <string name="core_toast_restricted">اضغط ⋮ (أعلى اليمين) ← السماح بالإعدادات المقيدة</string>
     <string name="core_toast_app_info_err">تعذر فتح شاشة معلومات التطبيق</string>
     <string name="core_restore_success_note">تمت استعادة %1$d من الإعدادات والاختصارات من النسخة الاحتياطية.</string>
@@ -143,14 +152,16 @@
     <string name="inf_subtitle_unlocked">منصة القيادة مفعّلة • مؤسس مدى الحياة</string>
     <string name="inf_subtitle_locked">رخصة المؤسس لمرة واحدة $5 · اضغط أي ميزة أدناه لاستكشافها</string>
     <string name="inf_context_pill">يفتح %1$s + جميع مزايا المؤسس للأبد</string>
-    <string name="inf_perk_themes_title">10 سمات زجاجية بصرية</string>
-    <string name="inf_perk_themes_sub">نيون، ضبابي، تمويه متدرج، زجاجية والمزيد (3 تبقى مجانية)</string>
+    <string name="inf_perk_themes_title">جميع سمات Infinity ومجموعات التروس غير المحدودة</string>
+    <string name="inf_perk_themes_sub">القيادة المركزية، قمرة القيادة، لوحة اللمس والمؤشرات، وغرفة الضغط</string>
     <string name="inf_perk_gears_title">مجموعات غير محدودة وأشكال ومصوّبات</string>
     <string name="inf_perk_gears_sub">أكثر من مجموعتين لكل جانب · 4 أشكال ومصوّبان</string>
     <string name="inf_perk_trackpad_title">12 مؤشرا ونمطا للوحة التتبع</string>
     <string name="inf_perk_trackpad_sub">7 مؤشرات تكتيكية + 5 هياكل منحوتة</string>
     <string name="inf_perk_craft_title">ادعم التطوير المستقل دون اتصال</string>
-    <string name="inf_perk_craft_sub" formatted="false">حافظ على Lightspeed دون اتصال وبلا إعلانات وفي تطور مستمر. رخصة المؤسس لمرة واحدة $5 — تشمل مفتاح Google Play مجانيًا عند الإطلاق.</string>
+    <string name="inf_perk_craft_sub" formatted="false">حافظ على Lightspeed دون اتصال وبلا إعلانات وفي تطور مستمر برخصة المؤسس لمرة واحدة $5.</string>
+    <string name="inf_btn_rocket_fuel">أهدِني عبوة وقود صاروخي</string>
+    <string name="inf_founder_extra_support">هل تريد دعم التحديثات المستمرة أكثر؟ كوب قهوة إضافي أو دعم شهري يُبقي Lightspeed في تطور دائم.</string>
     <string name="inf_key_active">✓ المفتاح نشط: %1$s</string>
     <string name="inf_cd_hide_key">إخفاء المفتاح</string>
     <string name="inf_cd_reveal_key">إظهار المفتاح</string>
@@ -168,9 +179,9 @@
     <string name="inf_err_invalid">مفتاح Infinity غير صالح. يرجى التحقق من الرمز.</string>
     <string name="inf_authorize_key">تفعيل المفتاح</string>
     <string name="inf_preview_title">★ معاينة: %1$s</string>
-    <string name="inf_preview_sub">رخصة المؤسس (دفعة واحدة $5) تفتح السمات البصرية الـ 10 والمنصات اللانهائية والأنماط المنحوتة.</string>
+    <string name="inf_preview_sub">رخصة المؤسس (دفعة واحدة $5) تفتح جميع سمات Infinity ومجموعات التروس والأنماط المخصصة.</string>
     <string name="inf_preview_revert">تراجع</string>
-    <string name="inf_btn_get_key_short">احصل على المفتاح ($5)</string>
+    <string name="inf_btn_get_key_short">المفتاح ($5)</string>
     <string name="inf_btn_enter_key_short">إدخال مفتاح</string>
     <string name="wn_btn_enter_key">إدخال مفتاح</string>
     <string name="gb_readme_title">الدليل الرئيسي (GitHub README)</string>
@@ -411,8 +422,8 @@
     <string name="act_back">رجوع</string>
     <string name="act_split_screen">تقسيم الشاشة</string>
     <string name="act_popup_window">نافذة منبثقة</string>
-    <string name="act_circle_to_search">Circle to Search / مساعدة الشاشة</string>
-    <string name="act_circle_to_search_short">Circle to Search</string>
+    <string name="act_circle_to_search">بحث الشاشة / مساعدة الشاشة</string>
+    <string name="act_circle_to_search_short">بحث الشاشة</string>
     <string name="act_assistant">المساعد (أمر صوتي / مساعدة الشاشة)</string>
     <string name="act_assistant_short">المساعد</string>
     <string name="act_flashlight">المصباح الخارجي</string>
@@ -876,7 +887,7 @@
     <string name="hr_ts_title">تضمين الطابع الزمني لتقدم التشغيل</string>
     <string name="hr_ts_sub">يضيف موضع المقطع الحالي ومدته (مثل 02:45 / 05:10) إلى شريط النص المصغر.</string>
     <string name="hr_case_orig">الحالة الأصلية / الطبيعية (العنوان والفنان)</string>
-    <string name="hr_case_caps">أحرف كبيرة (إلكترونيات طيران HUD)</string>
+    <string name="hr_case_caps">أحرف كبيرة (HUD تكتيكي)</string>
     <string name="hr_case_title">حالة العنوان (تكبير كل كلمة)</string>
     <string name="hr_case_header">تنسيق حالة الأحرف</string>
     <string name="hr_font_header">خط النص المصغر</string>
@@ -1341,7 +1352,7 @@
     <string name="about_gpay_note">Buy Me a Coffee (Lightspeed ∞) يدعم Google Pay.</string>
     <string name="about_founder_title_locked">ترخيص المؤسس Lightspeed ∞ ($5)</string>
     <string name="about_founder_sub_locked">فتح لمرة واحدة بدون إنترنت لـ10 سمات زجاجية وحزم عتاد ∞ وأشكال منحوتة وأنماط لوحة اللمس. بطاقات وGoogle Pay · مفتاح فوري.</string>
-    <string name="inf_pricing_note" formatted="false">رخصة مدى الحياة بدفعة واحدة $5 (بدون اشتراكات). يحتفظ كل المؤسسين الأوائل بوصولهم مدى الحياة إلى الأبد.</string>
+    <string name="inf_pricing_note" formatted="false">يشمل رمز Google Play مجانياً في حال إطلاق التطبيق هناك. الدعم الإضافي أو الشهري عبر Buy Me a Coffee يساعد على استمرار التحديثات.</string>
     <string name="about_founder_pricing_note" formatted="false">دفعة واحدة $5 مدى الحياة · بدون اشتراكات. المؤسسون الأوائل يحتفظون بوصولهم مدى الحياة.</string>
     <string name="wn_supporter_pricing_note" formatted="false">رخصة مدى الحياة بدفعة واحدة $5 بدون اشتراكات — ويحتفظ كل المؤسسين الأوائل بوصولهم مدى الحياة إلى الأبد.</string>
     <string name="about_founder_title_unlocked">★ مؤسس Lightspeed ∞ مفعل</string>
@@ -1387,7 +1398,7 @@
     <string name="fc_inf_footer_locked">Lightspeed ∞</string>
     <string name="fc_inf_footer_unlocked">★ مؤسس</string>
     <string name="fc_inf_upgrade_gold">افتح LIGHTSPEED ∞ · $5</string>
-    <string name="fc_inf_perks_short">10 سمات + منصات ∞ ▸</string>
+    <string name="fc_inf_perks_short">كل السمات + منصات ∞ ▸</string>
     <string name="wd_sec_hdr">مناعة النظام والحراس</string>
     <string name="wd_fortified">محصن</string>
     <string name="wd_n_active">%1$d نشطة</string>
@@ -1640,7 +1651,7 @@
     <string name="warmup_stage_4_detail">تجهيز الدروع وHUD Strip للتبديل السلس</string>
     <string name="warmup_note_both">تم ربط مراقب النواة وقياس Shizuku</string>
     <string name="warmup_note_a11y">مراقب النواة نشط · Shizuku اختياري</string>
-    <string name="warmup_note_dormant">الإلكترونيات جاهزة · فعّل إمكانية الوصول داخل السطح</string>
+    <string name="warmup_note_dormant">الأنظمة جاهزة · فعّل إمكانية الوصول داخل القيادة المركزية</string>
     <string name="warmup_status_ready">جاهز</string>
     <string name="warmup_status_queued">في الانتظار</string>
     <string name="warmup_toast_bypass">فتح السطح أثناء إنهاء بقية التسخين</string>
@@ -1652,7 +1663,7 @@
     <string name="cc_core_dormant_perimeter">◈ المحيط</string>
     <string name="cc_core_dormant_restricted">⋮ السماح بالإعدادات المقيدة (معلومات التطبيق)</string>
     <string name="cc_toast_authorize_shizuku">اسمح لـ Lightspeed في تطبيق Shizuku أو نسخته المشتقة</string>
-    <string name="cc_toast_core_armed">:: تم تفعيل إلكترونيات النواة!</string>
+    <string name="cc_toast_core_armed">تم تفعيل نواة Lightspeed</string>
     <string name="cc_toast_enable_a11y">فعّل %1$s في إعدادات إمكانية الوصول</string>
     <string name="cc_media_notif_title">إيماءات الوسائط تحتاج إلى الوصول إلى الإشعارات</string>
     <string name="cc_media_notif_body">هناك إيماءة مضبوطة للتحكم بالوسائط، لكن الوصول إلى الإشعارات متوقف، لذا لن تعمل. المس هنا لإصلاح ذلك.</string>
@@ -2179,6 +2190,11 @@
     <string name="thud_btn_apps_fmt">التطبيقات (%1$d)</string>
     <string name="thud_btn_preview">معاينة</string>
     <string name="thud_btn_reset">إعادة ضبط</string>
+    <string name="thud_btn_center_h">توسيط X</string>
+    <string name="thud_thrusters_title">تأثير الدافعات عند السحب</string>
+    <string name="thud_thrusters_sub">عرض لهب الصواريخ أثناء تحريك لوحة القياس</string>
+    <string name="thud_hide_handles_title">إخفاء مقابض السحب</string>
+    <string name="thud_hide_handles_sub">إخفاء المقابض الجانبية مع إبقاء السحب فعالاً</string>
     <string name="thud_style_hdr">نمط HUD</string>
     <string name="thud_style_alpha_shade">ظل ألفا</string>
     <string name="thud_style_glass_capsule">كبسولة زجاجية</string>
@@ -2516,6 +2532,7 @@
     <string name="saf_sync_remote_notes_count">الملاحظات (%1$d)</string>
     <string name="saf_sync_remote_present">المجلد المتزامن: %1$s</string>
     <string name="saf_sync_btn_clear_remote">مسح البيانات المتزامنة</string>
+    <string name="saf_sync_auto_backup_tip">تعمل المزامنة الحية أيضاً كنسخ احتياطي تلقائي، لكن يُفضَّل دائماً تصدير نسخة يدوية قبل التعديلات الكبيرة.</string>
     <string name="saf_sync_gate_title">تأكيد نطاق المزامنة</string>
     <string name="saf_sync_gate_folder_label">المجلد: %1$s</string>
     <string name="saf_sync_gate_existing_detected">تم العثور على بيانات LightspeedSync/: %1$s</string>
@@ -2844,6 +2861,13 @@
     <string name="airlock_style_title">نمط قفل التأمل</string>
     <string name="airlock_style_standard">قياسي</string>
     <string name="airlock_style_meditative">تأملي</string>
+    <string name="airlock_style_event_horizon">أفق الحدث</string>
+    <string name="airlock_style_monolith">مونوليث</string>
+    <string name="sdeck_lock_menu_title">خيارات قفل الصوت</string>
+    <string name="sdeck_lock_multi_app">قفل الصوت لعدة تطبيقات</string>
+    <string name="sdeck_lock_keep_mic">استمرار التشغيل أثناء عمل الميكروفون</string>
+    <string name="sdeck_lock_mic_hp_only">فقط عند توصيل السماعات</string>
+    <string name="sdeck_lock_mic_hint">يستأنف التشغيل تلقائياً إذا أوقفه الإدخال الصوتي أو التسجيل</string>
     <string name="airlock_duration_title">مدة التوقف</string>
     <string name="airlock_meditative_wait_btn">تنفّس…</string>
     <string name="airlock_meditative_opens_tally">فُتح %1$d مرة</string>
@@ -3021,6 +3045,13 @@
     <string name="gb_strip_welcome_short">ترحيب</string>
     <string name="gb_refuel_note">يُفضّل التشغيل اليدوي حالياً — تختلف مشغلات الشحن وحافظة شاشة DreamService على أندرويد 12–15+ بين الواجهات.</string>
     <string name="gb_gravity_note">يُفضّل التشغيل اليدوي حالياً — قد تتجاوز بعض واجهات الشركات أقفال التدوير التلقائي.</string>
-    <string name="inf_trust_stack">دون حسابات · مفتاح RSA دون اتصال · دون إذن INTERNET · رمز Google Play مجاني</string>
+    <string name="inf_trust_stack">لا يلزم حساب · مفتاح RSA دون اتصال · بطاقات وGoogle Pay</string>
     <string name="gb_menu_links_hdr">روابط سريعة</string>
+    <string name="def_unify_actions_title">توحيد الإجراءات العلوية والسفلية</string>
+    <string name="def_unify_actions_sub_on">مجموعة إيماءات موحدة · شريطا تمرير نشطان</string>
+    <string name="def_unify_actions_sub_off">إيماءات علوية وسفلية مستقلة</string>
+    <string name="cc_quick_search_hint">ابحث عن إعداد أو قسم…</string>
+    <string name="cc_quick_search_empty">لا توجد إعدادات مطابقة</string>
+    <string name="cc_cd_search">بحث في الإعدادات</string>
+    <string name="core_first_swipe_toast">تم تفعيل النواة — اسحب للأعلى أو للداخل من كبسولة الحافة المتوهجة لتجربتها</string>
 </resources>

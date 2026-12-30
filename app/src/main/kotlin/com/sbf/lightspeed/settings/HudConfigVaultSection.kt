@@ -4,6 +4,12 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,6 +29,7 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.HorizontalDivider
@@ -33,6 +40,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -196,7 +204,39 @@ fun HudConfigVaultSection(
                     else -> lsString(R.string.saf_sync_desc)
                 }
 
-                // Clean top-aligned header row: Icon + 1-line Title & Inline Badges + Position/Collapse buttons
+                val isSyncingNow = syncStatus.state == LightspeedSafSyncEngine.SyncState.SYNCING
+                val canQuickSync = isInfinityUnlocked &&
+                    syncStatus.state != LightspeedSafSyncEngine.SyncState.DISABLED &&
+                    syncStatus.state != LightspeedSafSyncEngine.SyncState.NEEDS_RECONNECT
+                val syncSpinDeg = if (isSyncingNow) {
+                    val spinTransition = rememberInfiniteTransition(label = "live_sync_spin")
+                    spinTransition.animateFloat(
+                        initialValue = 0f,
+                        targetValue = 360f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(durationMillis = 900, easing = LinearEasing),
+                            repeatMode = RepeatMode.Restart
+                        ),
+                        label = "live_sync_spin_deg"
+                    ).value
+                } else {
+                    0f
+                }
+                val triggerQuickSync: () -> Unit = {
+                    LightspeedHapticEngine.tick(context)
+                    when {
+                        !isInfinityUnlocked -> showInfinityDialog = true
+                        syncStatus.state == LightspeedSafSyncEngine.SyncState.DISABLED ||
+                            syncStatus.state == LightspeedSafSyncEngine.SyncState.NEEDS_RECONNECT -> {
+                            treePickerLauncher.launch(null)
+                        }
+                        !isSyncingNow -> {
+                            scope.launch { LightspeedSafSyncEngine.syncNow(context) }
+                        }
+                    }
+                }
+
+                // Clean top-aligned header row: Tappable animated golden Sync icon + Title & Badges + Move/Collapse arrows
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -205,14 +245,22 @@ fun HudConfigVaultSection(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(lsColors.accentGold.copy(alpha = 0.16f)),
+                            .background(lsColors.accentGold.copy(alpha = if (isSyncingNow) 0.28f else 0.16f))
+                            .border(
+                                width = if (canQuickSync) 0.8.dp else 0.dp,
+                                color = if (canQuickSync) lsColors.accentGold.copy(alpha = 0.42f) else lsColors.accentGold.copy(alpha = 0f),
+                                shape = RoundedCornerShape(10.dp)
+                            )
+                            .clickable(enabled = !isSyncingNow) { triggerQuickSync() },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.CloudSync,
-                            contentDescription = null,
+                            imageVector = if (isSyncingNow) Icons.Default.Sync else Icons.Default.CloudSync,
+                            contentDescription = lsString(R.string.saf_sync_btn_sync_now),
                             tint = lsColors.accentGold,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier
+                                .size(20.dp)
+                                .graphicsLayer { rotationZ = syncSpinDeg }
                         )
                     }
                     Spacer(modifier = Modifier.width(10.dp))
@@ -294,20 +342,46 @@ fun HudConfigVaultSection(
                     }
                 }
 
-                // Full-width description spanning cleanly beneath the header row (no narrow column squeeze)
-                Text(
-                    text = subText,
-                    fontSize = 11.8.sp,
-                    lineHeight = 16.sp,
-                    maxLines = if (isLiveSyncCollapsed) 2 else 3,
-                    overflow = TextOverflow.Ellipsis,
-                    color = when (syncStatus.state) {
-                        LightspeedSafSyncEngine.SyncState.NEEDS_RECONNECT -> lsColors.accentWarn
-                        LightspeedSafSyncEngine.SyncState.ERROR -> lsColors.accentDanger
-                        else -> lsColors.textSecondary.copy(alpha = 0.88f)
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
+                // Status subtext + right-thumb 1-tap Sync icon button directly beneath the top-right arrows (works even while collapsed!)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = subText,
+                        fontSize = 11.8.sp,
+                        lineHeight = 16.sp,
+                        maxLines = if (isLiveSyncCollapsed) 2 else 3,
+                        overflow = TextOverflow.Ellipsis,
+                        color = when (syncStatus.state) {
+                            LightspeedSafSyncEngine.SyncState.NEEDS_RECONNECT -> lsColors.accentWarn
+                            LightspeedSafSyncEngine.SyncState.ERROR -> lsColors.accentDanger
+                            else -> lsColors.textSecondary.copy(alpha = 0.88f)
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (canQuickSync) {
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(lsColors.accentGold.copy(alpha = if (isSyncingNow) 0.28f else 0.16f))
+                                .border(0.8.dp, lsColors.accentGold.copy(alpha = 0.45f), CircleShape)
+                                .clickable(enabled = !isSyncingNow) { triggerQuickSync() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Sync,
+                                contentDescription = lsString(R.string.saf_sync_btn_sync_now),
+                                tint = lsColors.accentGold,
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .graphicsLayer { rotationZ = syncSpinDeg }
+                            )
+                        }
+                    }
+                }
 
                 if (!isInfinityUnlocked && !isLiveSyncCollapsed && canStartTrial) {
                     Row(
@@ -584,6 +658,13 @@ fun HudConfigVaultSection(
 
             if (!isLiveSyncAtBottom) {
                 liveSyncCard()
+                Text(
+                    text = lsString(R.string.saf_sync_auto_backup_tip),
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    color = lsColors.textSecondary.copy(alpha = 0.82f),
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
             }
 
             // Export Card
@@ -666,6 +747,13 @@ fun HudConfigVaultSection(
 
             if (isLiveSyncAtBottom) {
                 liveSyncCard()
+                Text(
+                    text = lsString(R.string.saf_sync_auto_backup_tip),
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    color = lsColors.textSecondary.copy(alpha = 0.82f),
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
             }
         }
     }

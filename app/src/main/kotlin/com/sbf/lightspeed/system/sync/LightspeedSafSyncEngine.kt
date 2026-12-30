@@ -138,46 +138,17 @@ object LightspeedSafSyncEngine {
             .apply()
     }
 
-    fun slicePrefKey(sliceId: String): String {
-        val gearSetId = SafSyncGranularVaultLogic.parseGearSetIdFromSliceId(sliceId)
-        return if (gearSetId != null) {
-            LightspeedPreferences.KEY_SAF_SYNC_GEAR_SET_PREFIX + gearSetId
-        } else {
-            LightspeedPreferences.KEY_SAF_SYNC_SLICE_PREFIX + sliceId
-        }
-    }
+    fun slicePrefKey(sliceId: String): String = SafSyncIoHelpers.slicePrefKey(sliceId)
 
     fun isVaultSliceEnabled(context: Context, sliceId: String): Boolean =
         context.defaultPrefs().getBoolean(slicePrefKey(sliceId), false)
 
     fun setVaultSliceEnabled(context: Context, sliceId: String, enabled: Boolean) {
-        context.defaultPrefs().edit()
-            .putBoolean(slicePrefKey(sliceId), enabled)
-            .apply()
+        context.defaultPrefs().edit().putBoolean(slicePrefKey(sliceId), enabled).apply()
     }
 
-    fun discoverGearSetIds(context: Context): List<String> {
-        val prefs = context.defaultPrefs()
-        val ids = linkedSetOf<String>()
-        for (isLeft in listOf(false, true)) {
-            ids.addAll(com.sbf.lightspeed.system.CockpitGearRepository.getGearSetsOrder(context, isLeft))
-        }
-        for (key in prefs.all.keys) {
-            if (key.startsWith("gear_set_")) {
-                val rest = key.removePrefix("gear_set_")
-                val id = rest.substringBefore("_")
-                if (id.isNotBlank() && id.all { it.isLetterOrDigit() || it == '-' }) {
-                    ids.add(id)
-                }
-            }
-        }
-        ids.addAll(_remoteInventory.value.remoteGearSetIds)
-        if (ids.isEmpty()) {
-            ids.add("0")
-            ids.add("1")
-        }
-        return ids.sortedWith(compareBy<String>({ it.toIntOrNull() ?: Int.MAX_VALUE }, { it }))
-    }
+    fun discoverGearSetIds(context: Context): List<String> =
+        SafSyncIoHelpers.discoverGearSetIds(context, _remoteInventory.value.remoteGearSetIds)
 
     fun getEnabledVaultSlices(
         context: Context,
@@ -526,68 +497,21 @@ object LightspeedSafSyncEngine {
     suspend fun validateTreeAccess(context: Context, treeUri: Uri): String? =
         (probeTreeAccess(context, treeUri) as? SafSyncMergeLogic.TreeAccessResult.Accessible)?.folderLabel
 
-    fun recordLocalActionDeletions(context: Context, deletedIds: Collection<String>, nowMs: Long = System.currentTimeMillis()) {
-        if (deletedIds.isEmpty()) return
-        try {
-            val map = SafSyncIoHelpers.readLocalActionTombstones(context).toMutableMap()
-            for (id in deletedIds) {
-                map[id] = maxOf(map[id] ?: 0L, nowMs)
-            }
-            SafSyncIoHelpers.writeLocalActionTombstones(context, map)
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed recording action tombstones", e)
-        }
-    }
+    fun recordLocalActionDeletions(context: Context, deletedIds: Collection<String>, nowMs: Long = System.currentTimeMillis()) =
+        SafSyncIoHelpers.recordLocalActionDeletions(context, deletedIds, nowMs)
 
-    fun recordLocalNoteDeletions(context: Context, fileNames: Collection<String>, nowMs: Long = System.currentTimeMillis()) {
-        if (fileNames.isEmpty()) return
-        try {
-            val map = SafSyncIoHelpers.readLocalNotesTombstones(context).toMutableMap()
-            for (name in fileNames) {
-                map[name] = maxOf(map[name] ?: 0L, nowMs)
-            }
-            SafSyncIoHelpers.writeLocalNotesTombstones(context, map)
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed recording note tombstones", e)
-        }
-    }
+    fun recordLocalNoteDeletions(context: Context, fileNames: Collection<String>, nowMs: Long = System.currentTimeMillis()) =
+        SafSyncIoHelpers.recordLocalNoteDeletions(context, fileNames, nowMs)
 
-    fun clearLocalNoteDeletion(context: Context, fileName: String) {
-        try {
-            val map = SafSyncIoHelpers.readLocalNotesTombstones(context).toMutableMap()
-            if (map.remove(fileName) != null) {
-                SafSyncIoHelpers.writeLocalNotesTombstones(context, map)
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed clearing note tombstone", e)
-        }
-    }
+    fun clearLocalNoteDeletion(context: Context, fileName: String) =
+        SafSyncIoHelpers.clearLocalNoteDeletion(context, fileName)
 
     fun recordScratchpadFlush(
         context: Context,
         content: String,
         cleared: Boolean = false,
         nowMs: Long = System.currentTimeMillis()
-    ) {
-        try {
-            val (prevUpdated, prevCleared) = SafSyncIoHelpers.readLocalScratchpadMeta(context)
-            if (cleared || content.trim().isEmpty()) {
-                SafSyncIoHelpers.writeLocalScratchpadMeta(
-                    context = context,
-                    updatedAtMs = prevUpdated,
-                    clearedAtMs = maxOf(prevCleared, nowMs)
-                )
-            } else {
-                SafSyncIoHelpers.writeLocalScratchpadMeta(
-                    context = context,
-                    updatedAtMs = maxOf(prevUpdated, nowMs),
-                    clearedAtMs = prevCleared
-                )
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed recording scratchpad metadata", e)
-        }
-    }
+    ) = SafSyncIoHelpers.recordScratchpadFlush(context, content, cleared, nowMs)
 
     private fun isSyncActivelyRunning(): Boolean = synchronized(runLock) {
         val job = activeRunJob

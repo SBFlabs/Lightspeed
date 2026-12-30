@@ -14,7 +14,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -29,7 +31,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -234,6 +243,7 @@ fun CentralCommandWhatsNewMorphPanel(
         label = "welcome_whats_new_morph"
     ) { isWelcomeStep ->
         val stepScrollState = rememberScrollState()
+        val isCompactLandscape = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 420
 
         DeckGlassCardSurface(
             modifier = Modifier.fillMaxSize(),
@@ -242,7 +252,7 @@ fun CentralCommandWhatsNewMorphPanel(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .padding(horizontal = 16.dp, vertical = if (isCompactLandscape) 6.dp else 14.dp)
             ) {
                 // Header: spacious layout without cramped version badge boxes
                 Row(
@@ -281,20 +291,23 @@ fun CentralCommandWhatsNewMorphPanel(
                                 } else {
                                     lsString(R.string.wn_whats_new_version, BuildConfig.VERSION_NAME)
                                 },
-                                fontSize = if (isWelcomeStep) 18.sp else 16.5.sp,
+                                fontSize = if (isCompactLandscape) 15.5.sp else if (isWelcomeStep) 18.sp else 16.5.sp,
+                                preferStacked = !isCompactLandscape,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = lsColors.textPrimary
                             )
-                            Text(
-                                text = if (isWelcomeStep) {
-                                    lsString(R.string.wn_welcome_subtitle)
-                                } else {
-                                    lsString(R.string.wn_release_tagline)
-                                },
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = lsColors.accentInfo
-                            )
+                            if (!isCompactLandscape) {
+                                Text(
+                                    text = if (isWelcomeStep) {
+                                        lsString(R.string.wn_welcome_subtitle)
+                                    } else {
+                                        lsString(R.string.wn_release_tagline)
+                                    },
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = lsColors.accentInfo
+                                )
+                            }
                         }
                     }
 
@@ -317,16 +330,8 @@ fun CentralCommandWhatsNewMorphPanel(
 
                 HorizontalDivider(
                     color = lsColors.textPrimary.copy(alpha = 0.08f),
-                    modifier = Modifier.padding(vertical = 8.dp)
+                    modifier = Modifier.padding(vertical = if (isCompactLandscape) 4.dp else 8.dp)
                 )
-
-                if (!isWelcomeStep && !isFreshInstallGate && !isUnlocked) {
-                    InfinitySupportMissionLine(
-                        isUnlocked = false,
-                        onOpenInfinity = onOpenInfinityUnlock
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
 
                 Column(
                     modifier = Modifier
@@ -353,7 +358,10 @@ fun CentralCommandWhatsNewMorphPanel(
 
                 HorizontalDivider(
                     color = lsColors.textPrimary.copy(alpha = 0.08f),
-                    modifier = Modifier.padding(top = 10.dp, bottom = 10.dp)
+                    modifier = Modifier.padding(
+                        top = if (isCompactLandscape) 5.dp else 10.dp,
+                        bottom = if (isCompactLandscape) 5.dp else 10.dp
+                    )
                 )
 
                 if (isWelcomeStep) {
@@ -571,14 +579,50 @@ private fun InfinitySupportMissionLine(
 
 @Composable
 private fun ReleaseHighlightSectionsContent() {
-    UpdateHighlightBullets(
-        bullets = listOf(
-            lsString(R.string.wn_hl_b1),
-            lsString(R.string.wn_hl_b2),
-            lsString(R.string.wn_hl_b3),
-            lsString(R.string.wn_hl_b4)
+    val lsColors = LightspeedStyle.colors
+    val primary = MaterialTheme.colorScheme.primary
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        WhatsNewPosterCard(
+            badge = lsString(R.string.wn_badge_new),
+            title = lsString(R.string.wn_hl_t1),
+            body = lsString(R.string.wn_hl_b1),
+            accent = lsColors.accentInfo,
+            schematicKind = 0
         )
-    )
+        WhatsNewPosterCard(
+            badge = lsString(R.string.wn_badge_polished),
+            title = lsString(R.string.wn_hl_t2),
+            body = lsString(R.string.wn_hl_b2),
+            accent = primary,
+            schematicKind = 1
+        )
+        WhatsNewPosterCard(
+            badge = lsString(R.string.wn_badge_fixed),
+            title = lsString(R.string.wn_hl_t3),
+            body = lsString(R.string.wn_hl_b3),
+            accent = lsColors.accentOk,
+            schematicKind = 2
+        )
+        WhatsNewPosterCard(
+            badge = lsString(R.string.wn_badge_hood),
+            title = lsString(R.string.wn_hl_t4),
+            body = lsString(R.string.wn_hl_b4),
+            accent = lsColors.textSecondary,
+            schematicKind = 3
+        )
+        Text(
+            text = lsString(R.string.wn_hl_footnote),
+            fontSize = 11.sp,
+            lineHeight = 15.5.sp,
+            color = lsColors.textSecondary.copy(alpha = 0.9f),
+            modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)
+        )
+    }
 }
 
 @Composable
@@ -634,7 +678,12 @@ private fun SupporterCommunitySection(
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = LightspeedTokens.StatusGoldAlt)
                 ) {
-                    RocketFuelCanIcon(modifier = Modifier.size(14.dp), tint = Color.Black)
+                    Text(
+                        text = "∞",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.Black
+                    )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = lsString(R.string.inf_btn_get_key_short),
@@ -670,23 +719,122 @@ private fun SupporterCommunitySection(
 }
 
 @Composable
-private fun UpdateHighlightBullets(
-    bullets: List<String>
+private fun WhatsNewPosterCard(
+    badge: String,
+    title: String,
+    body: String,
+    accent: Color,
+    schematicKind: Int
 ) {
     val lsColors = LightspeedStyle.colors
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .clip(RoundedCornerShape(13.dp))
+            .background(lsColors.textPrimary.copy(alpha = 0.045f))
+            .border(0.85.dp, accent.copy(alpha = 0.28f), RoundedCornerShape(13.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        bullets.forEach { bullet ->
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(accent.copy(alpha = 0.14f))
+                    .border(0.75.dp, accent.copy(alpha = 0.42f), RoundedCornerShape(999.dp))
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = badge,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.7.sp,
+                    color = accent,
+                    maxLines = 1
+                )
+            }
             Text(
-                text = "• $bullet",
-                fontSize = 12.5.sp,
-                lineHeight = 18.sp,
-                color = lsColors.textPrimary.copy(alpha = 0.88f)
+                text = title,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.ExtraBold,
+                lineHeight = 16.5.sp,
+                color = lsColors.textPrimary
             )
+            Text(
+                text = body,
+                fontSize = 11.8.sp,
+                lineHeight = 16.5.sp,
+                color = lsColors.textPrimary.copy(alpha = 0.84f)
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(accent.copy(alpha = 0.09f))
+                .border(0.8.dp, accent.copy(alpha = 0.30f), RoundedCornerShape(12.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            WhatsNewMiniSchematic(kind = schematicKind, accent = accent)
+        }
+    }
+}
+
+@Composable
+private fun WhatsNewMiniSchematic(kind: Int, accent: Color) {
+    Canvas(modifier = Modifier.size(34.dp)) {
+        val w = size.width
+        val h = size.height
+        val sw = 1.7.dp.toPx()
+        val stroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        when (kind) {
+            0 -> {
+                drawRoundRect(accent, Offset(w * 0.08f, h * 0.12f), Size(w * 0.84f, h * 0.28f), CornerRadius(h * 0.14f), style = stroke)
+                drawLine(accent, Offset(w * 0.26f, h * 0.26f), Offset(w * 0.74f, h * 0.26f), strokeWidth = sw, cap = StrokeCap.Round)
+                drawArc(accent, startAngle = -140f, sweepAngle = 250f, useCenter = false, topLeft = Offset(w * 0.26f, h * 0.50f), size = Size(w * 0.48f, h * 0.42f), style = stroke)
+            }
+            1 -> {
+                drawRoundRect(accent, Offset(w * 0.10f, h * 0.10f), Size(w * 0.80f, h * 0.38f), CornerRadius(h * 0.08f), style = stroke)
+                drawLine(accent, Offset(w * 0.14f, h * 0.62f), Offset(w * 0.14f, h * 0.90f), strokeWidth = sw, cap = StrokeCap.Round)
+                drawLine(accent, Offset(w * 0.22f, h * 0.76f), Offset(w * 0.44f, h * 0.76f), strokeWidth = sw, cap = StrokeCap.Round)
+                drawLine(accent, Offset(w * 0.86f, h * 0.62f), Offset(w * 0.86f, h * 0.90f), strokeWidth = sw, cap = StrokeCap.Round)
+                drawLine(accent.copy(alpha = 0.7f), Offset(w * 0.78f, h * 0.76f), Offset(w * 0.56f, h * 0.76f), strokeWidth = sw, cap = StrokeCap.Round)
+            }
+            2 -> {
+                drawRoundRect(accent, Offset(w * 0.12f, h * 0.08f), Size(w * 0.76f, h * 0.20f), CornerRadius(h * 0.07f), style = stroke)
+                drawCircle(accent, radius = w * 0.055f, center = Offset(w * 0.50f, h * 0.18f))
+                val shield = Path().apply {
+                    moveTo(w * 0.50f, h * 0.38f)
+                    lineTo(w * 0.76f, h * 0.48f)
+                    lineTo(w * 0.76f, h * 0.68f)
+                    lineTo(w * 0.50f, h * 0.92f)
+                    lineTo(w * 0.24f, h * 0.68f)
+                    lineTo(w * 0.24f, h * 0.48f)
+                    close()
+                }
+                drawPath(shield, accent.copy(alpha = 0.15f))
+                drawPath(shield, accent, style = stroke)
+            }
+            else -> {
+                val pulse = Path().apply {
+                    moveTo(w * 0.06f, h * 0.38f)
+                    lineTo(w * 0.28f, h * 0.38f)
+                    lineTo(w * 0.38f, h * 0.16f)
+                    lineTo(w * 0.50f, h * 0.56f)
+                    lineTo(w * 0.62f, h * 0.26f)
+                    lineTo(w * 0.72f, h * 0.38f)
+                    lineTo(w * 0.94f, h * 0.38f)
+                }
+                drawPath(pulse, accent, style = stroke)
+                for (i in 0..2) {
+                    val left = w * (0.10f + i * 0.29f)
+                    drawRoundRect(accent.copy(alpha = 1f - i * 0.22f), Offset(left, h * 0.68f), Size(w * 0.22f, h * 0.22f), CornerRadius(h * 0.05f), style = stroke)
+                }
+            }
         }
     }
 }

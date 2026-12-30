@@ -96,15 +96,17 @@ object LightspeedTelemetryHudOverlay {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 
-    private var visorView: TelemetryVisorView? = null
+    internal var visorView: TelemetryVisorView? = null
     private var visorParams: WindowManager.LayoutParams? = null
     private var leftHandleView: TelemetryHandleTouchView? = null
     private var leftHandleParams: WindowManager.LayoutParams? = null
     private var rightHandleView: TelemetryHandleTouchView? = null
     private var rightHandleParams: WindowManager.LayoutParams? = null
 
-    private var coreX: Int = 0
-    private var coreY: Int = 0
+    internal var coreX: Int = 0
+    internal var coreY: Int = 0
+    private var lastCoreWidthPx: Int = 0
+    internal var activeDragIsLeft: Boolean? = null
     private var lastIsLandscape: Boolean? = null
     private var lastBoundsW: Int = 0
     private var lastBoundsH: Int = 0
@@ -127,7 +129,7 @@ object LightspeedTelemetryHudOverlay {
         return dm.widthPixels to dm.heightPixels
     }
 
-    private fun isLandscape(context: Context): Boolean {
+    internal fun isLandscape(context: Context): Boolean {
         val (w, h) = resolveRawDisplayBoundsPx(context)
         return TelemetryHudOrientationHelper.resolveIsLandscape(
             boundsWidthPx = w,
@@ -136,7 +138,7 @@ object LightspeedTelemetryHudOverlay {
         )
     }
 
-    private fun resolveDisplayBoundsPx(context: Context): Pair<Int, Int> {
+    internal fun resolveDisplayBoundsPx(context: Context): Pair<Int, Int> {
         val (rawW, rawH) = resolveRawDisplayBoundsPx(context)
         val landscape = isLandscape(context)
         return TelemetryHudOrientationHelper.resolveOrientedBoundsPx(rawW, rawH, landscape)
@@ -179,6 +181,7 @@ object LightspeedTelemetryHudOverlay {
         coreX = if (savedX >= 0) savedX.coerceIn(0, (screenW - spec.coreWidthPx).coerceAtLeast(0))
         else ((screenW - spec.coreWidthPx) / 2).coerceAtLeast(8)
         coreY = resolvedY.coerceIn(0, (screenH - spec.coreHeightPx).coerceAtLeast(0))
+        lastCoreWidthPx = spec.coreWidthPx
     }
 
     private var pollJob: Job? = null
@@ -192,13 +195,24 @@ object LightspeedTelemetryHudOverlay {
     }
 
     fun init(context: Context) {
-        val fg = LightspeedAccessibilityService.lastAppPackage
+        val service = LightspeedAccessibilityService.instance
+        val liveTopPkg = if (LightspeedAccessibilityService.lastAppPackage.isNullOrBlank() && service != null) {
+            com.sbf.lightspeed.system.bot.LightspeedBotScreenScanner.inspectTopAppWindow(service).packageName
+        } else {
+            null
+        }
+        val fg = LightspeedAccessibilityService.lastAppPackage ?: liveTopPkg
         onForegroundPackageChanged(context, fg, fg)
     }
 
     fun onForegroundPackageChanged(context: Context, pkg: String?, rawPkg: String? = pkg) {
-        currentForegroundPkg = pkg?.takeIf { it.isNotBlank() && it != "com.android.systemui" }
-        currentRawForegroundPkg = rawPkg?.takeIf { it.isNotBlank() }
+        val isTransientSysUi = rawPkg == "com.android.systemui" ||
+            rawPkg == "com.transsion.systemui" ||
+            rawPkg == "com.infinix.systemui"
+        if (!isTransientSysUi) {
+            currentForegroundPkg = pkg?.takeIf { it.isNotBlank() && it != "com.android.systemui" }
+            currentRawForegroundPkg = rawPkg?.takeIf { it.isNotBlank() }
+        }
         mainHandler.post { evaluateVisibility(context) }
     }
 
@@ -258,15 +272,25 @@ object LightspeedTelemetryHudOverlay {
             val wasShowing = visorView != null
             evaluateVisibility(context, allowAttachIfHidden = wasShowing)
             val view = visorView ?: return@post
-            view.onHandleRelease()
-            cancelRotationSettle()
-
             val (rawW, rawH) = resolveRawDisplayBoundsPx(context)
             val nowLandscape = isLandscape(context)
             val boundsSettled = TelemetryHudOrientationHelper.boundsMatchLandscape(rawW, rawH, nowLandscape)
             val orientedBounds = TelemetryHudOrientationHelper.resolveOrientedBoundsPx(rawW, rawH, nowLandscape)
+            val boundsChanged = lastIsLandscape != nowLandscape ||
+                lastBoundsW != orientedBounds.first ||
+                lastBoundsH != orientedBounds.second
 
-            if (lastIsLandscape != nowLandscape || lastBoundsW != orientedBounds.first || lastBoundsH != orientedBounds.second) {
+            // DisplayListener.onDisplayChanged() fires on refresh-rate (60Hz<->90Hz<->120Hz) and
+            // brightness changes, not just rotation. Ignore non-geometry ticks so active drags & thrusters never get cancelled mid-gesture!
+            if (!boundsChanged && boundsSettled) {
+                return@post
+            }
+
+            view.onHandleRelease()
+            activeDragIsLeft = null
+            cancelRotationSettle()
+
+            if (boundsChanged) {
                 loadPositionForCurrentOrientation(
                     context = context,
                     spec = view.currentSpec(),
@@ -365,6 +389,25 @@ object LightspeedTelemetryHudOverlay {
         triggerLivePreview(context)
     }
 
+    /** Centers the Telemetry HUD horizontally while preserving its current Y-axis position. */
+    fun centerHorizontally(context: Context) {
+        val (posXKey, _) = posKeysForOrientation(isLandscape(context))
+        context.defaultPrefs().edit()
+            .putInt(posXKey, -1)
+            .apply()
+        mainHandler.post {
+            val view = visorView
+            val service = LightspeedAccessibilityService.instance
+            if (view != null && service != null) {
+                val (screenW, _) = resolveDisplayBoundsPx(service)
+                val spec = view.currentSpec()
+                coreX = ((screenW - spec.coreWidthPx) / 2).coerceAtLeast(8)
+                syncHandleWindowsToVisor(service)
+            }
+        }
+        triggerLivePreview(context)
+    }
+
     fun refreshDisplayModeVote(context: Context) {
         mainHandler.post {
             val view = visorView ?: return@post
@@ -434,7 +477,14 @@ object LightspeedTelemetryHudOverlay {
             val activePkg = when {
                 !rawPkg.isNullOrBlank() -> rawPkg
                 !currentForegroundPkg.isNullOrBlank() -> currentForegroundPkg
-                else -> LightspeedAccessibilityService.lastAppPackage
+                !LightspeedAccessibilityService.lastAppPackage.isNullOrBlank() -> LightspeedAccessibilityService.lastAppPackage
+                else -> com.sbf.lightspeed.system.bot.LightspeedBotScreenScanner
+                    .inspectTopAppWindow(service)
+                    .packageName
+                    ?.also { discovered ->
+                        currentForegroundPkg = discovered
+                        currentRawForegroundPkg = discovered
+                    }
             }
             if (!isTelemetryPackageAllowed(activePkg, allowedPkgs, service.packageName)) {
                 detachOverlay()
@@ -551,6 +601,8 @@ object LightspeedTelemetryHudOverlay {
         lastIsLandscape = null
         lastBoundsW = 0
         lastBoundsH = 0
+        lastCoreWidthPx = 0
+        activeDragIsLeft = null
 
         val fallbackWm = LightspeedAccessibilityService.instance?.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
         listOfNotNull(vView, lView, rView).forEach { v ->
@@ -563,7 +615,7 @@ object LightspeedTelemetryHudOverlay {
         }
     }
 
-    private fun syncHandleWindowsToVisor(
+    internal fun syncHandleWindowsToVisor(
         context: Context,
         overrideBounds: Pair<Int, Int>? = null
     ) {
@@ -574,6 +626,11 @@ object LightspeedTelemetryHudOverlay {
         val dm = service.resources.displayMetrics
         val (screenW, screenH) = overrideBounds ?: resolveDisplayBoundsPx(service)
         val spec = vView.currentSpec()
+        // Expand/shrink symmetrically around the HUD's current center point when width changes (e.g. charger PWR slot appears)
+        if (lastCoreWidthPx > 0 && lastCoreWidthPx != spec.coreWidthPx && activeDragIsLeft == null) {
+            coreX -= (spec.coreWidthPx - lastCoreWidthPx) / 2
+        }
+        lastCoreWidthPx = spec.coreWidthPx
 
         val maxX = (screenW - spec.coreWidthPx).coerceAtLeast(0)
         val maxY = (screenH - spec.coreHeightPx).coerceAtLeast(0)
@@ -598,7 +655,8 @@ object LightspeedTelemetryHudOverlay {
         val touchW = effHandleW + padOutPx
         val touchH = spec.coreHeightPx + padVertPx * 2
         val touchY = coreY - padVertPx
-        leftHandleView?.let { lv ->
+        // Never move the actively dragged touch window mid-gesture (prevents OS ACTION_CANCEL mid-drag on tablets)
+        if (activeDragIsLeft != true) leftHandleView?.let { lv ->
             val lp = leftHandleParams ?: return@let
             val targetLX = coreX - padOutPx
             if (lp.x != targetLX || lp.y != touchY || lp.width != touchW || lp.height != touchH) {
@@ -611,7 +669,7 @@ object LightspeedTelemetryHudOverlay {
                 }
             }
         }
-        rightHandleView?.let { rv ->
+        if (activeDragIsLeft != false) rightHandleView?.let { rv ->
             val rp = rightHandleParams ?: return@let
             val targetRX = coreX + spec.coreWidthPx - effHandleW
             if (rp.x != targetRX || rp.y != touchY || rp.width != touchW || rp.height != touchH) {
@@ -632,6 +690,7 @@ object LightspeedTelemetryHudOverlay {
             while (isActive && visorView != null) {
                 val metrics = collectMetrics(context)
                 withContext(Dispatchers.Main) {
+                    if (activeDragIsLeft != null) return@withContext
                     val activeView = visorView ?: return@withContext
                     activeView.updateMetrics(metrics)
                     val nowLandscape = isLandscape(context)
@@ -654,299 +713,6 @@ object LightspeedTelemetryHudOverlay {
     private fun collectMetrics(context: Context): List<TelemetryMetricItem> {
         return LightspeedTelemetrySampler.collectMetrics(context) { ctx ->
             visorView?.getCurrentFps(ctx) ?: LightspeedRefreshRateEngine.getLiveDisplayHz(ctx).coerceAtLeast(60)
-        }
-    }
-
-    private class TelemetryVisorView(context: Context) : View(context), Choreographer.FrameCallback {
-
-        private val density = resources.displayMetrics.density
-        private var metrics: List<TelemetryMetricItem> = emptyList()
-        private var cachedSpec = LightspeedTelemetryHudRenderer.measureHud(context, activeStyleKey(), metrics, density)
-        private var lastMeasureSig = ""
-        private var pressState = HandlePressState.NONE
-
-        // FPS sampling state
-        private var frameCount = 0
-        private var lastSampleTimeNs = 0L
-        @Volatile private var measuredFps = 0
-        private var frameLoopRunning = false
-
-        // 120Hz Newtonian thruster physics state
-        private var isHandleHeld = false
-        private var lastFrameNs = 0L
-        private var lastMoveUptimeMs = 0L
-        private var morphProgress = 0f
-        private var leftThrust = 0f
-        private var rightThrust = 0f
-        private var verticalGimbal = 0f
-        private var targetLeftThrust = 0f
-        private var targetRightThrust = 0f
-        private var targetGimbalY = 0f
-        private var flamePhase = 0f
-
-        fun currentSpec(): HudMeasureSpec = cachedSpec
-
-        private fun needsContinuousFrameLoop(): Boolean {
-            if (isHandleHeld || morphProgress > 0f || leftThrust > 0f || rightThrust > 0f) return true
-            val prefs = context.defaultPrefs()
-            return prefs.getBoolean(LightspeedPreferences.KEY_TELEMETRY_HUD_COMPACT, false) ||
-                prefs.getBoolean(LightspeedPreferences.KEY_TELEMETRY_HUD_SHOW_FPS, true)
-        }
-
-        fun syncFrameLoop() {
-            if (needsContinuousFrameLoop()) startFrameLoop() else stopFrameLoop()
-        }
-
-        fun onHandleEngage(isLeft: Boolean) {
-            pressState = if (isLeft) HandlePressState.LEFT else HandlePressState.RIGHT
-            isHandleHeld = true
-            lastMoveUptimeMs = SystemClock.uptimeMillis()
-            targetLeftThrust = 0.14f
-            targetRightThrust = 0.14f
-            targetGimbalY = 0f
-            startFrameLoop()
-            invalidate()
-        }
-
-        fun onHandleMotion(vxDpS: Float, vyDpS: Float) {
-            lastMoveUptimeMs = SystemClock.uptimeMillis()
-            // Moving right (+vx) fires LEFT thruster; moving left (-vx) fires RIGHT thruster
-            when {
-                vxDpS > 12f -> {
-                    targetLeftThrust = (vxDpS / 280f).coerceIn(0.24f, 1f)
-                    targetRightThrust = 0.06f
-                }
-                vxDpS < -12f -> {
-                    targetRightThrust = (-vxDpS / 280f).coerceIn(0.24f, 1f)
-                    targetLeftThrust = 0.06f
-                }
-                abs(vyDpS) > 22f -> {
-                    val vThrust = (abs(vyDpS) / 360f).coerceIn(0.22f, 0.72f)
-                    targetLeftThrust = vThrust
-                    targetRightThrust = vThrust
-                }
-            }
-            // Moving UP (-vy) tilts flames DOWN (+gimbal); moving DOWN (+vy) tilts flames UP (-gimbal)
-            targetGimbalY = (-vyDpS / 380f).coerceIn(-0.45f, 0.45f)
-            startFrameLoop()
-            invalidate()
-        }
-
-        fun onHandleRelease() {
-            pressState = HandlePressState.NONE
-            isHandleHeld = false
-            targetLeftThrust = 0f
-            targetRightThrust = 0f
-            targetGimbalY = 0f
-            invalidate()
-        }
-
-        fun startFrameLoop() {
-            if (frameLoopRunning) return
-            frameLoopRunning = true
-            frameCount = 0
-            lastSampleTimeNs = 0L
-            lastFrameNs = 0L
-            Choreographer.getInstance().postFrameCallback(this)
-        }
-
-        fun stopFrameLoop() {
-            frameLoopRunning = false
-            lastSampleTimeNs = 0L
-            lastFrameNs = 0L
-            Choreographer.getInstance().removeFrameCallback(this)
-        }
-
-        override fun doFrame(frameTimeNanos: Long) {
-            if (!frameLoopRunning) return
-            if (lastSampleTimeNs == 0L) {
-                lastSampleTimeNs = frameTimeNanos
-                frameCount = 0
-            } else {
-                frameCount++
-                val elapsedNs = frameTimeNanos - lastSampleTimeNs
-                if (elapsedNs >= 500_000_000L) {
-                    val rawFps = ((frameCount * 1_000_000_000L).toDouble() / elapsedNs.toDouble()).roundToInt()
-                    val maxHz = LightspeedRefreshRateEngine.getLiveDisplayHz(context)
-                    measuredFps = rawFps.coerceIn(1, maxHz)
-                    frameCount = 0
-                    lastSampleTimeNs = frameTimeNanos
-                }
-            }
-
-            val dtSec = if (lastFrameNs == 0L) 0.016f else ((frameTimeNanos - lastFrameNs) / 1_000_000_000f).coerceIn(0.002f, 0.05f)
-            lastFrameNs = frameTimeNanos
-
-            if (isHandleHeld && (SystemClock.uptimeMillis() - lastMoveUptimeMs) > 55L) {
-                targetLeftThrust = 0.10f
-                targetRightThrust = 0.10f
-                targetGimbalY = 0f
-            }
-
-            val targetMorph = if (isHandleHeld) 1f else 0f
-            val morphStep = (dtSec * 7.5f).coerceIn(0f, 1f)
-            val thrustStep = (dtSec * 12f).coerceIn(0f, 1f)
-            morphProgress += (targetMorph - morphProgress) * morphStep
-            leftThrust += (targetLeftThrust - leftThrust) * thrustStep
-            rightThrust += (targetRightThrust - rightThrust) * thrustStep
-            verticalGimbal += (targetGimbalY - verticalGimbal) * thrustStep
-
-            if (morphProgress < 0.006f && !isHandleHeld) morphProgress = 0f
-            if (leftThrust < 0.005f && targetLeftThrust == 0f) leftThrust = 0f
-            if (rightThrust < 0.005f && targetRightThrust == 0f) rightThrust = 0f
-
-            if (isHandleHeld || morphProgress > 0f || leftThrust > 0f || rightThrust > 0f) {
-                flamePhase = (flamePhase + dtSec * 3.2f) % 62.8318f
-                invalidate()
-            }
-
-            if (needsContinuousFrameLoop()) {
-                Choreographer.getInstance().postFrameCallback(this)
-            } else {
-                stopFrameLoop()
-            }
-        }
-
-        fun getCurrentFps(ctx: Context): Int {
-            val hz = LightspeedRefreshRateEngine.getLiveDisplayHz(ctx)
-            val m = measuredFps
-            return if (m <= 0) hz else m.coerceAtMost(hz)
-        }
-
-        private fun activeStyleKey(): String {
-            val raw = context.defaultPrefs().getString(
-                LightspeedPreferences.KEY_TELEMETRY_HUD_STYLE,
-                LightspeedPreferences.DEFAULT_TELEMETRY_HUD_STYLE
-            )
-            return LightspeedTelemetryHudRenderer.normalizeStyleKey(raw)
-        }
-
-        fun updateMetrics(newMetrics: List<TelemetryMetricItem>) {
-            metrics = newMetrics
-            val prefs = context.defaultPrefs()
-            val style = activeStyleKey()
-            val scalePct = prefs.getInt(LightspeedPreferences.KEY_TELEMETRY_HUD_SCALE, LightspeedPreferences.DEFAULT_TELEMETRY_HUD_SCALE)
-            val fontKey = prefs.getString(LightspeedPreferences.KEY_TELEMETRY_HUD_FONT, LightspeedPreferences.DEFAULT_TELEMETRY_HUD_FONT) ?: ""
-            cachedSpec = LightspeedTelemetryHudRenderer.measureHud(context, style, newMetrics, density)
-            val sig = "$style|$scalePct|$fontKey|${cachedSpec.totalWidthPx}x${cachedSpec.totalHeightPx}"
-            if (sig != lastMeasureSig) {
-                lastMeasureSig = sig
-                requestLayout()
-            }
-            syncFrameLoop()
-            invalidate()
-        }
-
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            cachedSpec = LightspeedTelemetryHudRenderer.measureHud(context, activeStyleKey(), metrics, density)
-            setMeasuredDimension(cachedSpec.totalWidthPx, cachedSpec.totalHeightPx)
-        }
-
-        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-            super.onSizeChanged(w, h, oldw, oldh)
-            post { syncHandleWindowsToVisor(context) }
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            super.onDraw(canvas)
-            LightspeedTelemetryHudRenderer.drawHud(
-                canvas = canvas,
-                context = context,
-                styleKey = activeStyleKey(),
-                items = metrics,
-                spec = cachedSpec,
-                pressState = pressState,
-                thruster = ThrusterRenderState(
-                    morph = morphProgress,
-                    leftThrust = leftThrust,
-                    rightThrust = rightThrust,
-                    verticalGimbal = verticalGimbal,
-                    flamePhase = flamePhase
-                ),
-                d = density
-            )
-        }
-    }
-
-    @SuppressLint("ViewConstructor")
-    private class TelemetryHandleTouchView(
-        context: Context,
-        private val isLeft: Boolean
-    ) : View(context) {
-
-        private val density = resources.displayMetrics.density
-        private var downRawX = 0f
-        private var downRawY = 0f
-        private var prevRawX = 0f
-        private var prevRawY = 0f
-        private var prevUptimeMs = 0L
-        private var initialCoreX = 0
-        private var initialCoreY = 0
-        private var isDragging = false
-
-        @SuppressLint("ClickableViewAccessibility")
-        override fun onTouchEvent(event: MotionEvent): Boolean {
-            val vView = visorView ?: return false
-            val service = LightspeedAccessibilityService.instance ?: return false
-            val dm = resources.displayMetrics
-
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    downRawX = event.rawX
-                    downRawY = event.rawY
-                    prevRawX = event.rawX
-                    prevRawY = event.rawY
-                    prevUptimeMs = SystemClock.uptimeMillis()
-                    initialCoreX = coreX
-                    initialCoreY = coreY
-                    isDragging = false
-                    LightspeedHapticEngine.tick(context)
-                    vView.onHandleEngage(isLeft)
-                    return true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val nowMs = SystemClock.uptimeMillis()
-                    val dtSec = ((nowMs - prevUptimeMs).coerceIn(4L, 80L)) / 1000f
-                    val stepDx = event.rawX - prevRawX
-                    val stepDy = event.rawY - prevRawY
-                    prevRawX = event.rawX
-                    prevRawY = event.rawY
-                    prevUptimeMs = nowMs
-
-                    val totalDx = event.rawX - downRawX
-                    val totalDy = event.rawY - downRawY
-                    if (!isDragging && hypot(totalDx.toDouble(), totalDy.toDouble()) > (3f * density)) {
-                        isDragging = true
-                    }
-                    if (isDragging) {
-                        val (screenW, screenH) = resolveDisplayBoundsPx(service)
-                        val spec = vView.currentSpec()
-                        val maxX = (screenW - spec.coreWidthPx).coerceAtLeast(0)
-                        val maxY = (screenH - spec.coreHeightPx).coerceAtLeast(0)
-                        coreX = (initialCoreX + totalDx.roundToInt()).coerceIn(0, maxX)
-                        coreY = (initialCoreY + totalDy.roundToInt()).coerceIn(0, maxY)
-                        syncHandleWindowsToVisor(service)
-                    }
-                    vView.onHandleMotion(
-                        vxDpS = (stepDx / density) / dtSec,
-                        vyDpS = (stepDy / density) / dtSec
-                    )
-                    return true
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    vView.onHandleRelease()
-                    if (isDragging) {
-                        val (posXKey, posYKey) = posKeysForOrientation(isLandscape(context))
-                        context.defaultPrefs().edit()
-                            .putInt(posXKey, coreX)
-                            .putInt(posYKey, coreY)
-                            .apply()
-                        isDragging = false
-                    }
-                    return true
-                }
-            }
-            return super.onTouchEvent(event)
         }
     }
 }

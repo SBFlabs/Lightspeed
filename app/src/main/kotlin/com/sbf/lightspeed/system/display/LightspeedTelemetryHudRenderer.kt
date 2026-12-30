@@ -49,7 +49,11 @@ data class HudMeasureSpec(
     val plumeMarginYPx: Int,
     val handleWidthPx: Int,
     val itemWidths: FloatArray = FloatArray(0),
-    val totalItemsWidth: Float = 0f
+    val totalItemsWidth: Float = 0f,
+    val scale: Float = 1f,
+    val hudColorMode: String = "",
+    val labelTypeface: Typeface? = null,
+    val valueTypeface: Typeface? = null
 )
 
 /**
@@ -99,9 +103,13 @@ object LightspeedTelemetryHudRenderer {
         strokeJoin = Paint.Join.ROUND
         color = Color.argb(235, 0, 0, 0)
     }
-    private val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = defaultValueTf }
+    private val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = defaultValueTf
+        fontFeatureSettings = "tnum"
+    }
     private val valueStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = defaultValueTf
+        fontFeatureSettings = "tnum"
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
@@ -122,21 +130,24 @@ object LightspeedTelemetryHudRenderer {
         return pct / 100f
     }
 
-    private fun applyTypeface(context: Context) {
+    private fun resolveTypefaces(context: Context): Pair<Typeface, Typeface> {
         val fontKey = context.defaultPrefs().getString(
             LightspeedPreferences.KEY_TELEMETRY_HUD_FONT,
             LightspeedPreferences.DEFAULT_TELEMETRY_HUD_FONT
         ) ?: LightspeedPreferences.DEFAULT_TELEMETRY_HUD_FONT
 
-        val lblTf: Typeface
-        val valTf: Typeface
-        if (fontKey.isNotBlank() && fontKey != "system_default") {
-            lblTf = DeviceFontScanner.resolveAndroidTypeface(fontKey, isBold = false) ?: defaultLabelTf
-            valTf = DeviceFontScanner.resolveAndroidTypeface(fontKey, isBold = true) ?: defaultValueTf
+        return if (fontKey.isNotBlank() && fontKey != "system_default") {
+            val l = DeviceFontScanner.resolveAndroidTypeface(fontKey, isBold = false) ?: defaultLabelTf
+            val v = DeviceFontScanner.resolveAndroidTypeface(fontKey, isBold = true) ?: defaultValueTf
+            l to v
         } else {
-            lblTf = DeviceFontScanner.resolveGlobalOverlayTypeface(context, isBold = false, fallback = defaultLabelTf)
-            valTf = DeviceFontScanner.resolveGlobalOverlayTypeface(context, isBold = true, fallback = defaultValueTf)
+            val l = DeviceFontScanner.resolveGlobalOverlayTypeface(context, isBold = false, fallback = defaultLabelTf)
+            val v = DeviceFontScanner.resolveGlobalOverlayTypeface(context, isBold = true, fallback = defaultValueTf)
+            l to v
         }
+    }
+
+    private fun applyResolvedTypefaces(lblTf: Typeface, valTf: Typeface) {
         labelPaint.typeface = lblTf
         labelStrokePaint.typeface = lblTf
         valuePaint.typeface = valTf
@@ -158,8 +169,14 @@ object LightspeedTelemetryHudRenderer {
         return lum >= 150
     }
 
-    private fun configureTypography(context: Context, styleKey: String, d: Float, scale: Float) {
-        applyTypeface(context)
+    private fun configureTypography(
+        lblTf: Typeface,
+        valTf: Typeface,
+        styleKey: String,
+        d: Float,
+        scale: Float
+    ) {
+        applyResolvedTypefaces(lblTf, valTf)
         when (styleKey) {
             STYLE_ALPHA_SHADE -> {
                 labelPaint.textSize = 8.0f * d * scale
@@ -184,9 +201,24 @@ object LightspeedTelemetryHudRenderer {
         }
     }
 
+    private fun stableReferenceValue(item: TelemetryMetricItem): String = when (item.kind) {
+        TelemetryMetricKind.FPS -> "144"
+        TelemetryMetricKind.CPU -> "100%"
+        TelemetryMetricKind.TEMP -> "48°C"
+        TelemetryMetricKind.RAM -> "99%"
+        TelemetryMetricKind.BAT -> "100%"
+        TelemetryMetricKind.WATT -> if (item.value.startsWith("+")) "+88.8W" else "88.8W"
+    }
+
     private fun measureItemWidth(styleKey: String, item: TelemetryMetricItem, d: Float, scale: Float): Float {
-        val lblW = labelPaint.measureText(item.label)
-        val valW = valuePaint.measureText(item.value)
+        // Use a stable fixed-width reference template per metric kind so fluctuating
+        // numbers (e.g. 59 -> 120 FPS, 9% -> 42% CPU, 3.2W -> 14.5W) never cause the
+        // Telemetry HUD pill width to wobble or trigger WindowManager relayouts every second.
+        val lblW = maxOf(labelPaint.measureText(item.label), labelPaint.measureText("TMP"))
+        val valW = maxOf(
+            valuePaint.measureText(item.value),
+            valuePaint.measureText(stableReferenceValue(item))
+        )
         return when (styleKey) {
             STYLE_ALPHA_SHADE -> lblW + (3.2f * d * scale) + valW + (8f * d * scale)
             STYLE_MODULAR_PODS -> lblW + (3.5f * d * scale) + valW + (12f * d * scale)
@@ -201,9 +233,12 @@ object LightspeedTelemetryHudRenderer {
         items: List<TelemetryMetricItem>,
         density: Float
     ): HudMeasureSpec {
+        val prefs = context.defaultPrefs()
         val style = normalizeStyleKey(styleKey)
         val scale = resolveHudScale(context)
-        configureTypography(context, style, density, scale)
+        val (lblTf, valTf) = resolveTypefaces(context)
+        val colorMode = LightspeedPreferences.resolveHudColorMode(prefs)
+        configureTypography(lblTf, valTf, style, density, scale)
 
         val handleW = (20f * density * scale.coerceIn(0.88f, 1.32f)).roundToInt()
         val bodyPad = 8f * density * scale
@@ -237,7 +272,11 @@ object LightspeedTelemetryHudRenderer {
             plumeMarginYPx = plumeY,
             handleWidthPx = minOf(handleW, (coreW / 3).coerceAtLeast(1)),
             itemWidths = widths,
-            totalItemsWidth = itemsW
+            totalItemsWidth = itemsW,
+            scale = scale,
+            hudColorMode = colorMode,
+            labelTypeface = lblTf,
+            valueTypeface = valTf
         )
     }
 
@@ -252,15 +291,17 @@ object LightspeedTelemetryHudRenderer {
         d: Float
     ) {
         val style = normalizeStyleKey(styleKey)
-        val scale = resolveHudScale(context)
+        val scale = if (spec.scale > 0f) spec.scale else resolveHudScale(context)
         val snapshot = DeckThemeManager.getSnapshot(context)
-        val hudColorMode = LightspeedPreferences.resolveHudColorMode(context.defaultPrefs())
+        val hudColorMode = spec.hudColorMode.ifEmpty { LightspeedPreferences.resolveHudColorMode(context.defaultPrefs()) }
         val palette = snapshot.resolveCanvasPalette(context, hudColorMode)
         val accent = palette.primaryAccentArgb or Color.BLACK
         val secondaryAccent = palette.secondaryAccentArgb or Color.BLACK
         val isLightSurface = isLightPanelColor(palette.panelOuterArgb)
 
-        configureTypography(context, style, d, scale)
+        val lblTf = spec.labelTypeface ?: defaultLabelTf
+        val valTf = spec.valueTypeface ?: defaultValueTf
+        configureTypography(lblTf, valTf, style, d, scale)
 
         val coreLeft = spec.plumeMarginXPx.toFloat()
         val coreRight = coreLeft + spec.coreWidthPx.toFloat()

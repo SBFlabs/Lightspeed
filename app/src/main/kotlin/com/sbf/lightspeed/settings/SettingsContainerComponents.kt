@@ -75,6 +75,7 @@ fun FloatingOverlayContainer(
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     val coroutineScope = rememberCoroutineScope()
+    val isCompactLandscape = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 420
 
     SyncComposeAccessibilityThrottle()
 
@@ -131,7 +132,11 @@ fun FloatingOverlayContainer(
                 }
         ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = if (isCompactLandscape) 5.dp else 10.dp)
+            ) {
             // Scoped Drag Handle + Header Region (drag detection strictly scoped to header/handle)
             Column(
                 modifier = Modifier
@@ -200,26 +205,28 @@ fun FloatingOverlayContainer(
                         )
                     }
             ) {
-                // Sleek Drag Handle Pill
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 2.dp, bottom = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
+                // Sleek Drag Handle Pill (collapsed in small-phone landscape to preserve >= 65% content viewport)
+                if (!isCompactLandscape) {
                     Box(
                         modifier = Modifier
-                            .size(width = 38.dp, height = 4.dp)
-                            .clip(CircleShape)
-                            .background(lsColors.textPrimary.copy(alpha = 0.35f))
-                    )
+                            .fillMaxWidth()
+                            .padding(top = 2.dp, bottom = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 38.dp, height = 4.dp)
+                                .clip(CircleShape)
+                                .background(lsColors.textPrimary.copy(alpha = 0.35f))
+                        )
+                    }
                 }
 
-                // Header Row (Title + strictly 2 action buttons)
+                // Header Row (Title + action buttons)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 10.dp),
+                        .padding(bottom = if (isCompactLandscape) 4.dp else 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -236,11 +243,11 @@ fun FloatingOverlayContainer(
                     ) {
                         BilingualTitleText(
                             title = title,
-                            fontSize = 20.sp,
-                            minFontSize = 16.sp,
+                            fontSize = if (isCompactLandscape) 16.5.sp else 20.sp,
+                            minFontSize = if (isCompactLandscape) 14.sp else 16.sp,
                             fontWeight = FontWeight.Bold,
                             color = lsColors.textPrimary,
-                            preferStacked = true,
+                            preferStacked = !isCompactLandscape,
                             maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
@@ -268,11 +275,13 @@ fun FloatingOverlayContainer(
                 }
             }
 
-            HorizontalDivider(color = lsColors.textPrimary.copy(alpha = 0.08f), modifier = Modifier.padding(bottom = 10.dp))
+            if (!isCompactLandscape) {
+                HorizontalDivider(color = lsColors.textPrimary.copy(alpha = 0.08f), modifier = Modifier.padding(bottom = 10.dp))
+            }
             Box(modifier = Modifier.weight(1f)) {
                 content()
             }
-            if (footer != null) {
+            if (footer != null && !isCompactLandscape) {
                 HorizontalDivider(color = lsColors.textPrimary.copy(alpha = 0.08f), modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
                 footer()
             }
@@ -411,12 +420,6 @@ fun CentralCommandFooter(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                if (!isPermanentlyUnlocked) {
-                    RocketFuelCanIcon(
-                        modifier = Modifier.size(14.dp),
-                        tint = LightspeedTokens.StatusGoldAlt
-                    )
-                }
                 Text(
                     text = when {
                         isPermanentlyUnlocked -> lsString(R.string.fc_inf_footer_unlocked)

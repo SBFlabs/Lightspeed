@@ -668,6 +668,11 @@ fun OpenSourceLicensesDialog(onDismiss: () -> Unit) {
                     color = lsColors.textPrimary
                 )
                 Text(
+                    text = "LSPosed AndroidHiddenApiBypass\nCopyright (c) 2021-2025 LSPosed\nLicensed under the Apache License, Version 2.0\nhttps://www.apache.org/licenses/LICENSE-2.0",
+                    fontSize = 11.5.sp,
+                    color = lsColors.textPrimary
+                )
+                Text(
                     text = "Shizuku API & Provider\nCopyright (c) 2021 RikkaW\nLicensed under the MIT License.",
                     fontSize = 11.5.sp,
                     color = lsColors.textPrimary

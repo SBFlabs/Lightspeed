@@ -163,8 +163,12 @@ class SonicBrowserAndGearShowcaseTest {
         assertTrue(showcase.contains("system:battery_exemption"))
         assertTrue(showcase.contains("system:native_battery_settings"))
         assertTrue(showcase.contains("system:screenshot"))
+        assertEquals("system:core_watchdog", showcase.first())
+        assertEquals("system:flashlight", showcase.last())
         assertTrue(CockpitGearRepository.SHIZUKU_AND_FORK_CANDIDATES.contains("com.hamondev.shevery"))
+        assertFalse(CockpitGearRepository.SHIZUKU_AND_FORK_CANDIDATES.contains("one.jwr.interstellar"))
         assertTrue(CockpitGearRepository.APP_STORE_AND_OBTAINIUM_FORK_CANDIDATES.contains("dev.bikram.obtainx"))
+        assertTrue(CockpitGearRepository.COMMUNITY_APP_STORE_CANDIDATES.contains("app.accrescent.client"))
     }
 
     @Test

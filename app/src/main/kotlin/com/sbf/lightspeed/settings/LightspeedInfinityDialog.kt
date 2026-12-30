@@ -11,8 +11,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AllInclusive
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -20,7 +24,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -53,7 +56,6 @@ fun LightspeedInfinityDialog(
     val lsColors = LightspeedStyle.colors
     val lifecycleOwner = LocalLifecycleOwner.current
     val localOpenDeck = LocalOpenFlightControlDeck.current
-    val localNavTrackpad = LocalNavigateToTrackpadStyles.current
     val localNavConfigVault = LocalNavigateToConfigVault.current
 
     var codeInput by rememberSaveable { mutableStateOf("") }
@@ -89,20 +91,13 @@ fun LightspeedInfinityDialog(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Header Badge
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text("★", fontSize = 18.sp, color = lsColors.accentGold)
-                Text(
-                    "LIGHTSPEED INFINITY",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = lsColors.accentGold,
-                    letterSpacing = 1.2.sp
-                )
-                Text("★", fontSize = 18.sp, color = lsColors.accentGold)
-            }
+            Text(
+                text = "LIGHTSPEED ∞",
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = lsColors.accentGold,
+                letterSpacing = 1.4.sp
+            )
 
             if (!isUnlocked && !featureContext.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(6.dp))
@@ -131,7 +126,7 @@ fun LightspeedInfinityDialog(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 5 Perks Card (#1 Live Sync, #2 Support Dev + Play key reassurance, #3 Themes, #4 Gear Sets, #5 Trackpad)
+            // 3 Versionless Perks Card (#1 Live Sync & Auto-Backup, #2 Indie Dev Support, #3 All Themes & Gear Sets)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -139,10 +134,10 @@ fun LightspeedInfinityDialog(
                     .background(lsColors.textPrimary.copy(alpha = 0.04f))
                     .border(0.8.dp, lsColors.textPrimary.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
                     .padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 PerkRow(
-                    icon = "⇄",
+                    icon = Icons.Rounded.Sync,
                     title = lsString(R.string.inf_perk_sync_title),
                     subtitle = lsString(R.string.inf_perk_sync_sub),
                     onClick = {
@@ -152,39 +147,19 @@ fun LightspeedInfinityDialog(
                     }
                 )
                 PerkRow(
-                    icon = "★",
+                    icon = Icons.Rounded.Favorite,
                     title = lsString(R.string.inf_perk_craft_title),
                     subtitle = lsString(R.string.inf_perk_craft_sub),
                     onClick = null
                 )
                 PerkRow(
-                    icon = "◈",
+                    icon = Icons.Rounded.AllInclusive,
                     title = lsString(R.string.inf_perk_themes_title),
                     subtitle = lsString(R.string.inf_perk_themes_sub),
                     onClick = {
                         LightspeedHapticEngine.tick(context)
                         onDismiss()
                         openFlightControlDeck(context, localOpenDeck)
-                    }
-                )
-                PerkRow(
-                    icon = "∞",
-                    title = lsString(R.string.inf_perk_gears_title),
-                    subtitle = lsString(R.string.inf_perk_gears_sub),
-                    onClick = {
-                        LightspeedHapticEngine.tick(context)
-                        onDismiss()
-                        openCockpitHangarForShowcase(context)
-                    }
-                )
-                PerkRow(
-                    icon = "⌖",
-                    title = lsString(R.string.inf_perk_trackpad_title),
-                    subtitle = lsString(R.string.inf_perk_trackpad_sub),
-                    onClick = {
-                        LightspeedHapticEngine.tick(context)
-                        onDismiss()
-                        openTrackpadStylesShowcase(context, localNavTrackpad)
                     }
                 )
             }
@@ -233,49 +208,56 @@ fun LightspeedInfinityDialog(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text(
+                    text = lsString(R.string.inf_founder_extra_support),
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
+                    color = lsColors.textSecondary.copy(alpha = 0.80f),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp)
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(LightspeedTokens.StatusGoldAlt.copy(alpha = 0.18f))
+                        .border(0.9.dp, LightspeedTokens.StatusGoldAlt.copy(alpha = 0.52f), RoundedCornerShape(10.dp))
+                        .clickable {
+                            openExternalUrl(context, INFINITY_CREATOR_URL)
+                        }
+                        .padding(vertical = 10.dp, horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(LightspeedTokens.StatusGoldAlt.copy(alpha = 0.18f))
-                            .border(0.8.dp, LightspeedTokens.StatusGoldAlt.copy(alpha = 0.48f), RoundedCornerShape(10.dp))
-                            .clickable {
-                                openExternalUrl(context, INFINITY_CREATOR_URL)
-                            }
-                            .padding(vertical = 10.dp, horizontal = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_buymeacoffee),
-                            contentDescription = "Buy Me a Coffee",
-                            tint = LightspeedTokens.StatusGoldAlt,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Buy Me a Coffee",
-                            color = LightspeedTokens.StatusGoldAlt,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1
-                        )
-                    }
+                    RocketFuelCanIcon(
+                        modifier = Modifier.size(16.dp),
+                        tint = LightspeedTokens.StatusGoldAlt
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = lsString(R.string.inf_btn_rocket_fuel),
+                        color = LightspeedTokens.StatusGoldAlt,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
 
-                    Button(
-                        onClick = onDismiss,
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = lsColors.textPrimary.copy(alpha = 0.1f))
-                    ) {
-                        Text(lsString(R.string.inf_close_deck), color = lsColors.textPrimary, fontSize = 12.sp)
-                    }
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Button(
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = lsColors.textPrimary.copy(alpha = 0.1f))
+                ) {
+                    Text(lsString(R.string.inf_close_deck), color = lsColors.textPrimary, fontSize = 12.sp)
                 }
             } else {
                 if (trialStatus.isActive) {
@@ -318,9 +300,11 @@ fun LightspeedInfinityDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
                 ) {
-                    RocketFuelCanIcon(
-                        modifier = Modifier.size(18.dp),
-                        tint = Color.Black
+                    Text(
+                        text = "∞",
+                        color = Color.Black,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.ExtraBold
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -371,20 +355,9 @@ fun LightspeedInfinityDialog(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = lsString(R.string.inf_google_play_note),
+                    text = lsString(R.string.inf_trust_stack),
                     fontSize = 10.sp,
                     lineHeight = 14.sp,
-                    color = lsColors.textSecondary.copy(alpha = 0.78f),
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp)
-                )
-                Spacer(modifier = Modifier.height(5.dp))
-                Text(
-                    text = lsString(R.string.inf_trust_stack),
-                    fontSize = 9.5.sp,
-                    lineHeight = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = lsColors.accentOk.copy(alpha = 0.90f),
                     textAlign = TextAlign.Center,
@@ -397,7 +370,7 @@ fun LightspeedInfinityDialog(
                     text = lsString(R.string.inf_pricing_note),
                     fontSize = 10.sp,
                     lineHeight = 14.sp,
-                    color = lsColors.textSecondary.copy(alpha = 0.62f),
+                    color = lsColors.textSecondary.copy(alpha = 0.68f),
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -521,7 +494,7 @@ fun LightspeedInfinityDialog(
 
 @Composable
 private fun PerkRow(
-    icon: String,
+    icon: ImageVector,
     title: String,
     subtitle: String,
     onClick: (() -> Unit)? = null
@@ -543,7 +516,12 @@ private fun PerkRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(icon, fontSize = 14.sp, color = lsColors.accentGold, fontWeight = FontWeight.Bold)
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = lsColors.accentGold,
+            modifier = Modifier.size(16.dp)
+        )
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,

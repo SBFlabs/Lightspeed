@@ -65,7 +65,7 @@ PRIVACY_PATTERNS=(
     "Lightspeed[-_]Nightly"
 )
 PRIVACY_REGEX=$(IFS='|'; echo "${PRIVACY_PATTERNS[*]}")
-LOCAL_LEAKS=$(grep -rnE --exclude="audit_privacy_offline.sh" "$PRIVACY_REGEX" "${EXISTING_DOCS[@]}" || true)
+LOCAL_LEAKS=$(grep -rnEI --exclude="audit_privacy_offline.sh" --exclude-dir="__pycache__" "$PRIVACY_REGEX" "${EXISTING_DOCS[@]}" || true)
 if [ -n "$LOCAL_LEAKS" ]; then
     echo "❌ ERROR: Hardcoded local path, LAN/Tailscale IP, local hostname, or private-repo reference leaked:"
     echo "$LOCAL_LEAKS"

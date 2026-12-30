@@ -7,6 +7,8 @@ import com.sbf.lightspeed.system.LightspeedLocaleEngine
 import com.sbf.lightspeed.system.LightspeedVocabulary
 import com.sbf.lightspeed.system.lsString
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,6 +18,9 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
@@ -161,7 +166,7 @@ fun GuidebookBottomSheet(
                 }
             }
 
-                    // Header
+                    // Refined Editorial Masthead
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -173,27 +178,28 @@ fun GuidebookBottomSheet(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(if (isCompactLandscape) 30.dp else 36.dp)
-                                    .clip(CircleShape)
-                                    .background(primary.copy(alpha = 0.2f)),
+                                    .size(if (isCompactLandscape) 30.dp else 34.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(primary.copy(alpha = 0.14f))
+                                    .border(0.8.dp, primary.copy(alpha = 0.36f), RoundedCornerShape(10.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.MenuBook,
                                     contentDescription = null,
                                     tint = primary,
-                                    modifier = Modifier.size(if (isCompactLandscape) 16.dp else 19.dp)
+                                    modifier = Modifier.size(if (isCompactLandscape) 15.dp else 18.dp)
                                 )
                             }
                             Spacer(modifier = Modifier.width(10.dp))
-                            Column {
+                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                 BilingualTitleText(
                                     title = LightspeedLanguageEngine.resolve(
                                         LightspeedVocabulary.Key.GUIDEBOOK,
                                         viewMode
                                     ),
-                                    fontSize = if (isCompactLandscape) 14.5.sp else 15.5.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    fontSize = if (isCompactLandscape) 15.sp else 16.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
                                     color = lsColors.textPrimary,
                                     preferStacked = true,
                                     maxLines = 1,
@@ -206,9 +212,9 @@ fun GuidebookBottomSheet(
                                         } else {
                                             lsString(R.string.ls_guidebook_sub_lore)
                                         },
-                                        fontSize = 10.5.sp,
-                                        lineHeight = 13.5.sp,
-                                        color = primary.copy(alpha = 0.85f),
+                                        fontSize = 11.sp,
+                                        lineHeight = 14.sp,
+                                        color = lsColors.textSecondary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -218,9 +224,10 @@ fun GuidebookBottomSheet(
 
                         Box(
                             modifier = Modifier
-                                .size(30.dp)
+                                .size(32.dp)
                                 .clip(CircleShape)
                                 .background(lsColors.textPrimary.copy(alpha = 0.08f))
+                                .border(0.7.dp, lsColors.textPrimary.copy(alpha = 0.14f), CircleShape)
                                 .clickable(onClick = onDismiss),
                             contentAlignment = Alignment.Center
                         ) {
@@ -310,10 +317,12 @@ fun GuidebookBottomSheet(
                             pageSpacing = 12.dp
                         ) { pageIdx ->
                             val entry = filteredEntries.getOrNull(pageIdx) ?: return@HorizontalPager
-                            GuidebookMaglevCard(
+                            GuidebookCard(
                                 context = context,
                                 entry = entry,
                                 viewMode = viewMode,
+                                pageNumber = pageIdx + 1,
+                                totalPages = filteredEntries.size,
                                 isActivePage = pageIdx == pagerState.currentPage,
                                 onDismissSheet = onDismiss,
                                 onNavigateToSection = onNavigateToSection,
@@ -321,40 +330,43 @@ fun GuidebookBottomSheet(
                             )
                         }
 
-                        // Book Page Controls (◀  Page X / Y  ▶  or Next Chapter ▶)
+                        // Book Page Controls (RTL-aware chevron buttons + animated progress bar + Next Chapter pill)
                         val curPage = pagerState.currentPage.coerceIn(0, filteredEntries.lastIndex)
                         val nextChap = if (searchQuery.isBlank() && curPage == filteredEntries.lastIndex) {
                             selectedCategory.nextChapter()
                         } else null
 
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 2.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(9.dp))
+                                    .size(width = 40.dp, height = 34.dp)
+                                    .clip(RoundedCornerShape(10.dp))
                                     .background(
                                         if (curPage > 0) primary.copy(alpha = 0.14f)
                                         else lsColors.textPrimary.copy(alpha = 0.04f)
                                     )
                                     .border(
                                         0.7.dp,
-                                        if (curPage > 0) primary.copy(alpha = 0.35f) else lsColors.borderSubtle.copy(alpha = 0.3f),
-                                        RoundedCornerShape(9.dp)
+                                        if (curPage > 0) primary.copy(alpha = 0.36f) else lsColors.borderSubtle.copy(alpha = 0.32f),
+                                        RoundedCornerShape(10.dp)
                                     )
                                     .clickable(enabled = curPage > 0) {
                                         LightspeedHapticEngine.tick(context)
                                         scope.launch { pagerState.animateScrollToPage(curPage - 1) }
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 7.dp)
+                                    },
+                                contentAlignment = Alignment.Center
                             ) {
-                                Text(
-                                    text = "◀",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (curPage > 0) primary else lsColors.textSecondary.copy(alpha = 0.35f)
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                    contentDescription = null,
+                                    tint = if (curPage > 0) primary else lsColors.textSecondary.copy(alpha = 0.35f),
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
 
@@ -364,9 +376,14 @@ fun GuidebookBottomSheet(
                             ) {
                                 filteredEntries.indices.forEach { idx ->
                                     val active = idx == curPage
+                                    val dotWidth by animateDpAsState(
+                                        targetValue = if (active) 18.dp else 6.dp,
+                                        animationSpec = tween(durationMillis = 180),
+                                        label = "guidebook_page_dot"
+                                    )
                                     Box(
                                         modifier = Modifier
-                                            .size(width = if (active) 16.dp else 6.dp, height = 6.dp)
+                                            .size(width = dotWidth, height = 6.dp)
                                             .clip(CircleShape)
                                             .background(if (active) primary else lsColors.textPrimary.copy(alpha = 0.22f))
                                             .clickable {
@@ -375,61 +392,64 @@ fun GuidebookBottomSheet(
                                             }
                                     )
                                 }
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "${curPage + 1}/${filteredEntries.size}",
-                                    fontSize = 10.5.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold,
-                                    color = lsColors.textSecondary
-                                )
                             }
 
                             if (nextChap != null) {
-                                Box(
+                                Row(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(9.dp))
+                                        .height(34.dp)
+                                        .clip(RoundedCornerShape(10.dp))
                                         .background(primary.copy(alpha = 0.18f))
-                                        .border(0.7.dp, primary.copy(alpha = 0.45f), RoundedCornerShape(9.dp))
+                                        .border(0.8.dp, primary.copy(alpha = 0.48f), RoundedCornerShape(10.dp))
                                         .clickable {
                                             LightspeedHapticEngine.tick(context)
                                             selectedCategory = nextChap
                                             expandRequest++
                                         }
-                                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                                        .padding(horizontal = 11.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(
-                                        text = "${lsString(nextChap.labelRes)} ▶",
-                                        fontSize = 11.sp,
+                                        text = lsString(nextChap.labelRes),
+                                        fontSize = 11.5.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = primary
+                                        color = primary,
+                                        maxLines = 1
+                                    )
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                        contentDescription = null,
+                                        tint = primary,
+                                        modifier = Modifier.size(13.dp)
                                     )
                                 }
                             } else {
                                 val canNext = curPage < filteredEntries.lastIndex
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(9.dp))
+                                        .size(width = 40.dp, height = 34.dp)
+                                        .clip(RoundedCornerShape(10.dp))
                                         .background(
                                             if (canNext) primary.copy(alpha = 0.14f)
                                             else lsColors.textPrimary.copy(alpha = 0.04f)
                                         )
                                         .border(
                                             0.7.dp,
-                                            if (canNext) primary.copy(alpha = 0.35f) else lsColors.borderSubtle.copy(alpha = 0.3f),
-                                            RoundedCornerShape(9.dp)
+                                            if (canNext) primary.copy(alpha = 0.36f) else lsColors.borderSubtle.copy(alpha = 0.32f),
+                                            RoundedCornerShape(10.dp)
                                         )
                                         .clickable(enabled = canNext) {
                                             LightspeedHapticEngine.tick(context)
                                             scope.launch { pagerState.animateScrollToPage(curPage + 1) }
-                                        }
-                                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                                        },
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Text(
-                                        text = "▶",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (canNext) primary else lsColors.textSecondary.copy(alpha = 0.35f)
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = if (canNext) primary else lsColors.textSecondary.copy(alpha = 0.35f),
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
                             }
@@ -520,12 +540,14 @@ private fun GuidebookModeSelector(
     modifier: Modifier = Modifier
 ) {
     val lsColors = LightspeedStyle.colors
+    val shape = RoundedCornerShape(11.dp)
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(11.dp))
+            .clip(shape)
             .background(lsColors.textPrimary.copy(alpha = 0.06f))
+            .border(0.7.dp, lsColors.textPrimary.copy(alpha = 0.12f), shape)
             .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         listOf(
             LightspeedLanguageEngine.LanguageMode.CO_PILOT to lsString(R.string.ls_vocab_bilingual),
@@ -545,10 +567,11 @@ private fun GuidebookModeSelector(
                 Text(
                     text = label,
                     fontSize = 11.sp,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else lsColors.textPrimary.copy(alpha = 0.75f),
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else lsColors.textPrimary.copy(alpha = 0.78f),
                     textAlign = TextAlign.Center,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

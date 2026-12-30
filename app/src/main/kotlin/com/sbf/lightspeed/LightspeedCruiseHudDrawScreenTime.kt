@@ -155,10 +155,7 @@ internal fun LightspeedCruiseOverlay.drawScreenTimeHudWidget(
         }
     }
 
-    val totalStr = LightspeedCruiseHudPods.flipDigitsIfActive(
-        LightspeedCruiseHudPods.formatDurationSpan(totalMs),
-        seedOffset = 1
-    )
+    val totalStr = LightspeedCruiseHudPods.formatDurationSpan(totalMs)
 
     // Left Column: Big Total, Live Local Date, & Scope/Span
     val rightColLeft = bounds.left + (bounds.width() * 0.42f)
@@ -383,14 +380,9 @@ internal fun LightspeedCruiseOverlay.drawScreenTimeHudWidget(
         canvas.translate(0f, -screenTimeAppsScrollOffset)
 
         var rowY = listTop + 11.5f * density
-        var appIdx = 0
         val barMaxMs = allScopedApps.maxOfOrNull { it.second }?.takeIf { it > 0L } ?: totalMs
         for ((appLabel, ms) in allScopedApps) {
-            val appDurStr = LightspeedCruiseHudPods.flipDigitsIfActive(
-                LightspeedCruiseHudPods.formatDurationSpan(ms),
-                seedOffset = 10 + appIdx
-            )
-            appIdx++
+            val appDurStr = LightspeedCruiseHudPods.formatDurationSpan(ms)
             textPaint.textAlign = Paint.Align.RIGHT
             textPaint.typeface = Typeface.MONOSPACE
             textPaint.textSize = 10.6f * density

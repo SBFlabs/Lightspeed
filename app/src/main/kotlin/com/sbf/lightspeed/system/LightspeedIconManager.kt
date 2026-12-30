@@ -464,7 +464,7 @@ object LightspeedIconManager {
                 tokenOrPkg
             }
             val resId = when (normalizedSysToken) {
-                "system:perimeter_watchdog" -> com.sbf.lightspeed.R.drawable.ic_qs_deflectors_active
+                "system:perimeter_watchdog" -> com.sbf.lightspeed.R.drawable.ic_perimeter_watchdog
                 "system:core_watchdog" -> com.sbf.lightspeed.R.drawable.ic_qs_flight_armed
                 "system:central_command" -> com.sbf.lightspeed.R.drawable.ic_qs_flight_armed
                 "system:search_hub" -> com.sbf.lightspeed.R.drawable.ic_search_hub
@@ -479,7 +479,7 @@ object LightspeedIconManager {
                 "system:media_prev" -> com.sbf.lightspeed.R.drawable.ic_skip_previous
                 "system:core_cooling" -> com.sbf.lightspeed.R.drawable.ic_power
                 "system:refueling_bay" -> com.sbf.lightspeed.R.drawable.ic_refueling_bay
-                "system:battery_exemption" -> com.sbf.lightspeed.R.drawable.ic_native_battery
+                "system:battery_exemption" -> com.sbf.lightspeed.R.drawable.ic_battery_exemption
                 "system:culprit_hunter" -> com.sbf.lightspeed.R.drawable.ic_culprit_hunter
                 "system:sonic_deck", "system:audio_dock", "system:omniscient_audio",
                 "system:vocal_isolation_toggle", "system:volume_hud_show" -> com.sbf.lightspeed.R.drawable.ic_sonic_deck

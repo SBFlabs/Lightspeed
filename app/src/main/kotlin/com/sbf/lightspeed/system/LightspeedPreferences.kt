@@ -430,6 +430,8 @@ object LightspeedPreferences :
     const val KEY_SONIC_VOICE_ISOLATION_ENABLED = "pref_sonic_voice_isolation_enabled"
     const val KEY_SONIC_CHANNEL_ROUTING_PREFIX = "pref_sonic_channel_route_"
     const val KEY_SONIC_ALWAYS_AUDIO_FOCUS_PREFIX = "pref_sonic_audio_focus_"
+    const val KEY_SONIC_LOCK_KEEP_PLAYING_ON_MIC_PREFIX = "pref_sonic_lock_mic_"
+    const val KEY_SONIC_LOCK_MIC_HEADPHONES_ONLY_PREFIX = "pref_sonic_lock_mic_hp_"
     const val KEY_SONIC_PINNED_APPS = "pref_sonic_pinned_apps"
     const val KEY_SONIC_IGNORED_APPS = "pref_sonic_ignored_apps"
     const val KEY_SONIC_ROUTING_BYPASS_WARNING_DISMISSED = "pref_sonic_routing_bypass_warning_dismissed"
@@ -467,6 +469,8 @@ object LightspeedPreferences :
     const val KEY_CONSCIOUS_AIRLOCK_DURATION_SECONDS = "pref_conscious_airlock_duration_seconds"
     const val AIRLOCK_STYLE_STANDARD = "standard"
     const val AIRLOCK_STYLE_MEDITATIVE = "meditative"
+    const val AIRLOCK_STYLE_EVENT_HORIZON = "event_horizon"
+    const val AIRLOCK_STYLE_MONOLITH = "monolith"
     const val DEFAULT_AIRLOCK_STYLE = AIRLOCK_STYLE_MEDITATIVE
     const val DEFAULT_AIRLOCK_DURATION_SECONDS = 5
     const val MIN_AIRLOCK_DURATION_SECONDS = 3
@@ -486,7 +490,9 @@ object LightspeedPreferences :
 
     val AIRLOCK_STYLE_SPECS: List<AirlockStyleSpec> = listOf(
         AirlockStyleSpec(AIRLOCK_STYLE_MEDITATIVE, com.sbf.lightspeed.R.string.airlock_style_meditative, freeTier = true),
-        AirlockStyleSpec(AIRLOCK_STYLE_STANDARD, com.sbf.lightspeed.R.string.airlock_style_standard, freeTier = true)
+        AirlockStyleSpec(AIRLOCK_STYLE_STANDARD, com.sbf.lightspeed.R.string.airlock_style_standard, freeTier = true),
+        AirlockStyleSpec(AIRLOCK_STYLE_EVENT_HORIZON, com.sbf.lightspeed.R.string.airlock_style_event_horizon, freeTier = false),
+        AirlockStyleSpec(AIRLOCK_STYLE_MONOLITH, com.sbf.lightspeed.R.string.airlock_style_monolith, freeTier = false)
     )
 
     fun getAirlockStyle(
@@ -631,6 +637,8 @@ object LightspeedPreferences :
         else KEY_TELEMETRY_HUD_POS_X to KEY_TELEMETRY_HUD_POS_Y
     const val KEY_TELEMETRY_HUD_STYLE = "pref_telemetry_hud_style"
     const val KEY_TELEMETRY_HUD_COMPACT = "pref_telemetry_hud_compact"
+    const val KEY_TELEMETRY_HUD_THRUSTERS_ENABLED = "pref_telemetry_hud_thrusters_enabled"
+    const val KEY_TELEMETRY_HUD_HIDE_HANDLES = "pref_telemetry_hud_hide_handles"
     const val KEY_TELEMETRY_HUD_FONT = "pref_telemetry_hud_font"
     const val KEY_TELEMETRY_HUD_SCALE = "pref_telemetry_hud_scale"
     const val DEFAULT_TELEMETRY_HUD_STYLE = "alpha_shade"

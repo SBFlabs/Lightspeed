@@ -218,8 +218,9 @@ object CentralCommandStandaloneDeckHost {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val nativeSupported = BackdropBlurModeManager.isNativeBlurSupported(wm)
-            val useNative = BackdropBlurModeManager.shouldUseNativeBlur(wm, blurMode) && effectiveBlurPx > 0
-            val useScreenshot = BackdropBlurModeManager.shouldUseScreenshotBlur(wm, blurMode) && effectiveBlurPx > 0
+            val isOpaquePanel = snapshot.panelAlpha >= 0.99f
+            val useNative = !isOpaquePanel && BackdropBlurModeManager.shouldUseNativeBlur(wm, blurMode) && effectiveBlurPx > 0
+            val useScreenshot = !isOpaquePanel && BackdropBlurModeManager.shouldUseScreenshotBlur(wm, blurMode) && effectiveBlurPx > 0
 
             CentralCommandActivity.updateCrossWindowBlurState(
                 nativeSupported && blurMode != BackdropBlurMode.SCREENSHOT

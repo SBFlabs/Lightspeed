@@ -9,6 +9,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AlignHorizontalCenter
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Visibility
@@ -83,6 +84,12 @@ fun VistaTelemetryHudSection(
     }
     var hudCompact by remember {
         mutableStateOf(prefs.getBoolean(LightspeedPreferences.KEY_TELEMETRY_HUD_COMPACT, false))
+    }
+    var hudThrusters by remember {
+        mutableStateOf(prefs.getBoolean(LightspeedPreferences.KEY_TELEMETRY_HUD_THRUSTERS_ENABLED, true))
+    }
+    var hudHideHandles by remember {
+        mutableStateOf(prefs.getBoolean(LightspeedPreferences.KEY_TELEMETRY_HUD_HIDE_HANDLES, false))
     }
     val selectedApps = prefs.getStringSet(LightspeedPreferences.KEY_TELEMETRY_HUD_PACKAGES, emptySet()) ?: emptySet()
 
@@ -248,7 +255,7 @@ fun VistaTelemetryHudSection(
                     )
                 }
 
-                // Target Apps, Compact Toggle, Preview, Reset
+                // Target Apps, Preview, Center H, Reset
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -272,11 +279,29 @@ fun VistaTelemetryHudSection(
                             LightspeedTelemetryHudOverlay.triggerLivePreview(service)
                         }
                     )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    DeckSubChip(
+                        text = lsString(R.string.thud_btn_center_h),
+                        icon = Icons.Default.AlignHorizontalCenter,
+                        isActive = false,
+                        snapshot = snapshot,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            LightspeedHapticEngine.tick(service)
+                            LightspeedTelemetryHudOverlay.centerHorizontally(service)
+                        }
+                    )
                     DeckSubChip(
                         text = lsString(R.string.thud_btn_reset),
                         icon = Icons.Default.CenterFocusStrong,
                         isActive = false,
                         snapshot = snapshot,
+                        modifier = Modifier.weight(1f),
                         onClick = {
                             LightspeedHapticEngine.tick(service)
                             LightspeedTelemetryHudOverlay.resetPosition(service)
@@ -343,6 +368,66 @@ fun VistaTelemetryHudSection(
                             hudCompact = it
                             prefs.edit().putBoolean(LightspeedPreferences.KEY_TELEMETRY_HUD_COMPACT, it).apply()
                             LightspeedTelemetryHudOverlay.refreshState(service)
+                        },
+                        modifier = Modifier.height(22.dp)
+                    )
+                }
+
+                // Thruster Animations Toggle
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = lsString(R.string.thud_thrusters_title),
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = lsColors.textPrimary
+                        )
+                        Text(
+                            text = lsString(R.string.thud_thrusters_sub),
+                            fontSize = 9.sp,
+                            color = lsColors.textSecondary
+                        )
+                    }
+                    DeckSwitch(
+                        checked = hudThrusters,
+                        onCheckedChange = {
+                            hudThrusters = it
+                            prefs.edit().putBoolean(LightspeedPreferences.KEY_TELEMETRY_HUD_THRUSTERS_ENABLED, it).apply()
+                            LightspeedTelemetryHudOverlay.triggerLivePreview(service)
+                        },
+                        modifier = Modifier.height(22.dp)
+                    )
+                }
+
+                // Invisible Drag Handles Toggle
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = lsString(R.string.thud_hide_handles_title),
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = lsColors.textPrimary
+                        )
+                        Text(
+                            text = lsString(R.string.thud_hide_handles_sub),
+                            fontSize = 9.sp,
+                            color = lsColors.textSecondary
+                        )
+                    }
+                    DeckSwitch(
+                        checked = hudHideHandles,
+                        onCheckedChange = {
+                            hudHideHandles = it
+                            prefs.edit().putBoolean(LightspeedPreferences.KEY_TELEMETRY_HUD_HIDE_HANDLES, it).apply()
+                            LightspeedTelemetryHudOverlay.triggerLivePreview(service)
                         },
                         modifier = Modifier.height(22.dp)
                     )

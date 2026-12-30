@@ -67,6 +67,18 @@ object LightspeedInfinityManager {
     @Volatile
     private var cachedUnlocked: Boolean? = null
 
+    /** Debug-only in-memory toggle to preview the Non-Infinity user experience without altering stored keys. */
+    @Volatile
+    var debugSimulateFreeTier: Boolean = false
+        private set
+
+    fun toggleDebugSimulateFreeTier(): Boolean {
+        if (!BuildConfig.DEBUG) return false
+        debugSimulateFreeTier = !debugSimulateFreeTier
+        _unlockEpoch.value = _unlockEpoch.value + 1
+        return debugSimulateFreeTier
+    }
+
     private val _unlockEpoch = MutableStateFlow(0)
     val unlockEpoch: StateFlow<Int> = _unlockEpoch.asStateFlow()
 
@@ -89,6 +101,7 @@ object LightspeedInfinityManager {
     }
 
     fun isPermanentlyUnlocked(context: Context): Boolean {
+        if (BuildConfig.DEBUG && debugSimulateFreeTier) return false
         cachedUnlocked?.let { if (it) return true }
         val unlocked = getVault(context).getBoolean(KEY_UNLOCKED, false)
         cachedUnlocked = unlocked
@@ -165,6 +178,16 @@ object LightspeedInfinityManager {
     }
 
     fun getTrialStatus(context: Context, nowMs: Long = System.currentTimeMillis()): TrialStatus {
+        if (BuildConfig.DEBUG && debugSimulateFreeTier) {
+            return TrialStatus(
+                isActive = false,
+                isExpired = false,
+                hasStarted = false,
+                remainingMs = 0L,
+                remainingDaysCeil = 0,
+                clockRollbackDetected = false
+            )
+        }
         val vault = getVault(context)
         val perm = isPermanentlyUnlocked(context)
         val startMs = vault.getLong(KEY_TRIAL_START_MS, 0L)
@@ -185,6 +208,7 @@ object LightspeedInfinityManager {
     }
 
     fun canStartTrial(context: Context): Boolean {
+        if (BuildConfig.DEBUG && debugSimulateFreeTier) return true
         if (isPermanentlyUnlocked(context)) return false
         val vault = getVault(context)
         return !vault.getBoolean(KEY_TRIAL_USED, false)

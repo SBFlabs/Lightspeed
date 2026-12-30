@@ -40,7 +40,48 @@ import com.sbf.lightspeed.system.LightspeedLanguageEngine
 import com.sbf.lightspeed.system.LightspeedLocaleEngine
 import com.sbf.lightspeed.system.LightspeedVocabulary
 import com.sbf.lightspeed.ui.theme.LightspeedStyle
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+
+object CentralCommandTabNavigator {
+    val jumpChannel = Channel<Int>(Channel.CONFLATED)
+    val sectionJumpChannel = Channel<Pair<Int, String?>>(Channel.CONFLATED)
+    val pendingJumpTab = MutableStateFlow<Int?>(null)
+    val flightDeckChannel = Channel<Unit>(Channel.CONFLATED)
+    val trackpadShowcaseChannel = Channel<Unit>(Channel.CONFLATED)
+    val openGuidebookChannel = Channel<Unit>(Channel.CONFLATED)
+    val expandLabsTrackpadTick = MutableStateFlow(0)
+    val expandAboutTick = MutableStateFlow(0)
+    val deflectorRevealRequest = MutableStateFlow<Triple<Int, String, Int>?>(null)
+    private var revealNonce = 0
+
+    fun requestDeflectorReveal(tabIndex: Int, rowKey: String) {
+        revealNonce++
+        deflectorRevealRequest.value = Triple(tabIndex, rowKey, revealNonce)
+    }
+
+    fun triggerJump(targetTab: Int) {
+        jumpChannel.trySend(targetTab)
+        pendingJumpTab.value = targetTab
+    }
+
+    fun triggerSectionJump(targetTab: Int, targetSection: String?) {
+        sectionJumpChannel.trySend(targetTab to targetSection)
+    }
+
+    fun triggerFlightDeck() {
+        flightDeckChannel.trySend(Unit)
+    }
+
+    fun triggerTrackpadShowcase() {
+        trackpadShowcaseChannel.trySend(Unit)
+    }
+
+    fun triggerOpenGuidebook() {
+        openGuidebookChannel.trySend(Unit)
+    }
+}
 
 /**
  * Isolated 3-tab navigator for Central Command.

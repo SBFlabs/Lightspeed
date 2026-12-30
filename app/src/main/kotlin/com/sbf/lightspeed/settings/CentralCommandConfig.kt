@@ -29,48 +29,8 @@ import com.sbf.lightspeed.system.LightspeedVocabulary
 import com.sbf.lightspeed.system.ShizukuGate
 import com.sbf.lightspeed.system.lsString
 import com.sbf.lightspeed.ui.theme.LightspeedStyle
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.receiveAsFlow
-
-object CentralCommandTabNavigator {
-    val jumpChannel = Channel<Int>(Channel.CONFLATED)
-    val sectionJumpChannel = Channel<Pair<Int, String?>>(Channel.CONFLATED)
-    val pendingJumpTab = kotlinx.coroutines.flow.MutableStateFlow<Int?>(null)
-    val flightDeckChannel = Channel<Unit>(Channel.CONFLATED)
-    val trackpadShowcaseChannel = Channel<Unit>(Channel.CONFLATED)
-    val openGuidebookChannel = Channel<Unit>(Channel.CONFLATED)
-    val expandLabsTrackpadTick = kotlinx.coroutines.flow.MutableStateFlow(0)
-    val expandAboutTick = kotlinx.coroutines.flow.MutableStateFlow(0)
-    val deflectorRevealRequest = kotlinx.coroutines.flow.MutableStateFlow<Triple<Int, String, Int>?>(null)
-    private var revealNonce = 0
-
-    fun requestDeflectorReveal(tabIndex: Int, rowKey: String) {
-        revealNonce++
-        deflectorRevealRequest.value = Triple(tabIndex, rowKey, revealNonce)
-    }
-
-    fun triggerJump(targetTab: Int) {
-        jumpChannel.trySend(targetTab)
-        pendingJumpTab.value = targetTab
-    }
-
-    fun triggerSectionJump(targetTab: Int, targetSection: String?) {
-        sectionJumpChannel.trySend(targetTab to targetSection)
-    }
-
-    fun triggerFlightDeck() {
-        flightDeckChannel.trySend(Unit)
-    }
-
-    fun triggerTrackpadShowcase() {
-        trackpadShowcaseChannel.trySend(Unit)
-    }
-
-    fun triggerOpenGuidebook() {
-        openGuidebookChannel.trySend(Unit)
-    }
-}
 
 private data class CloseAppBindingTarget(
     val tabIndex: Int,
@@ -598,12 +558,13 @@ fun CentralCommandMatrixFields(
         }
 
         if (!isA11yActive) {
-            Surface(
+            DeckCard(
                 shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),
+                tint = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.42f),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp)
+                    .border(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
             ) {
                 Column(
                     modifier = Modifier.padding(12.dp),
@@ -617,32 +578,34 @@ fun CentralCommandMatrixFields(
                             text = "[!]",
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp,
-                            color = MaterialTheme.colorScheme.onErrorContainer
+                            color = MaterialTheme.colorScheme.error
                         )
                         Text(
                             text = lsString(R.string.cc_core_dormant_title),
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onErrorContainer
+                            color = lsColors.textPrimary
                         )
                     }
                     Text(
                         text = lsString(R.string.cc_core_dormant_body),
                         fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f)
+                        color = lsColors.textSecondary
                     )
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Button(
+                        DeckButton(
+                            text = lsString(R.string.cc_core_dormant_arm),
+                            isActive = true,
                             onClick = {
                                 if (rikka.shizuku.Shizuku.pingBinder()) {
                                     if (rikka.shizuku.Shizuku.checkSelfPermission() != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                                         val requested = ShizukuGate.requestIfAllowed()
                                         if (requested) {
                                             android.widget.Toast.makeText(context, lsString(R.string.cc_toast_authorize_shizuku), android.widget.Toast.LENGTH_SHORT).show()
-                                            return@Button
+                                            return@DeckButton
                                         }
                                     }
                                 }
@@ -656,16 +619,10 @@ fun CentralCommandMatrixFields(
                                     android.widget.Toast.makeText(context, lsString(R.string.cc_toast_enable_a11y, serviceLabel), android.widget.Toast.LENGTH_LONG).show()
                                 }
                             },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.error,
-                                contentColor = MaterialTheme.colorScheme.onError
-                            ),
                             modifier = Modifier.weight(1f)
-                        ) {
-                            Text(lsString(R.string.cc_core_dormant_arm), fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                        }
-
-                        OutlinedButton(
+                        )
+                        DeckButton(
+                            text = lsString(R.string.cc_core_dormant_perimeter),
                             onClick = {
                                 context.startActivity(
                                     android.content.Intent(context, com.sbf.lightspeed.system.LightspeedPerimeterActivity::class.java).apply {
@@ -674,16 +631,13 @@ fun CentralCommandMatrixFields(
                                 )
                             },
                             modifier = Modifier.weight(1f)
-                        ) {
-                            Text(lsString(R.string.cc_core_dormant_perimeter), fontSize = 12.sp)
-                        }
+                        )
                     }
-                    OutlinedButton(
+                    DeckButton(
+                        text = lsString(R.string.cc_core_dormant_restricted),
                         onClick = { openLightspeedAppInfo(context) },
                         modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(lsString(R.string.cc_core_dormant_restricted), fontSize = 11.5.sp)
-                    }
+                    )
                 }
             }
         }
@@ -960,7 +914,7 @@ fun CentralCommandMatrixFields(
                 0 -> LightspeedLanguageEngine.resolve(LightspeedVocabulary.Key.TAB_LEFT, currentLanguageMode)
                 1 -> LightspeedLanguageEngine.resolve(LightspeedVocabulary.Key.TAB_CENTER, currentLanguageMode)
                 2 -> LightspeedLanguageEngine.resolve(LightspeedVocabulary.Key.TAB_RIGHT, currentLanguageMode)
-                else -> "Avionics Tab"
+                else -> "Systems Tab"
             }
             val currentMode = when (popoverTarget) {
                 0 -> state.tabMode0State.value

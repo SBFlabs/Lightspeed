@@ -110,6 +110,7 @@ object LightspeedLocaleEngine {
             AppLanguage.PT -> "docs/README.pt-BR.md"
             AppLanguage.ES -> "docs/README.es.md"
             AppLanguage.AR -> "docs/README.ar.md"
+            AppLanguage.RU -> "docs/README.ru.md"
             else -> return "https://github.com/SBFlabs/Lightspeed#readme"
         }
         return "https://github.com/SBFlabs/Lightspeed/blob/master/$file"

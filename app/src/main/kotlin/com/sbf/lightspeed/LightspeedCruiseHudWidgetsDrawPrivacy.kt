@@ -222,8 +222,7 @@ internal fun LightspeedCruiseOverlay.drawFocusedAppInspectorWidget(
         textPaint.typeface = overlayTypeface(isBold = true)
         textPaint.textSize = 8.4f * density
         textPaint.color = scoreColor
-        val rawScore = LightspeedPrivacyProfiler.formatScore(score)
-        val scoreStr = LightspeedCruiseHudPods.flipDigitsIfActive(rawScore, seedOffset = 71)
+        val scoreStr = LightspeedPrivacyProfiler.formatScore(score)
         val scoreW = textPaint.measureText(scoreStr)
         val fm = textPaint.fontMetrics
         val pillTextY = pillY + pillH * 0.5f - ((fm.descent + fm.ascent) / 2f)
@@ -248,9 +247,8 @@ internal fun LightspeedCruiseOverlay.drawFocusedAppInspectorWidget(
         curX += infoSize + 5f * density
 
         // Right-side ALERTS pill + TODAY screen time
-        val rawScrnStr = telemetry.screenTimeTodayMs?.let { LightspeedCruiseHudPods.formatDurationCompact(it) } ?: "--"
-        val scrnStr = LightspeedCruiseHudPods.flipDigitsIfActive(rawScrnStr, seedOffset = 72)
-        val alertLabel = LightspeedCruiseHudPods.flipDigitsIfActive("${telemetry.alertCount} ALERTS", seedOffset = 73)
+        val scrnStr = telemetry.screenTimeTodayMs?.let { LightspeedCruiseHudPods.formatDurationCompact(it) } ?: "--"
+        val alertLabel = "${telemetry.alertCount} ALERTS"
         textPaint.typeface = overlayTypeface(isBold = true)
         textPaint.textSize = 7.6f * density
         val estAlertPillW = 19f * density + textPaint.measureText(alertLabel)

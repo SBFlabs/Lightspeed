@@ -12,6 +12,7 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.HourglassBottom
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockClock
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.HorizontalDivider
@@ -182,27 +183,78 @@ fun HudAstrogationAirlockSection(
                             fontWeight = FontWeight.SemiBold,
                             color = lsColors.textSecondary
                         )
-                        DeckSegmentedRow(
-                            options = LightspeedPreferences.AIRLOCK_STYLE_SPECS.map { spec ->
-                                val label = lsString(spec.labelRes)
-                                spec.id to if (spec.freeTier || com.sbf.lightspeed.system.LightspeedInfinityManager.isUnlocked(context)) {
-                                    label
-                                } else {
-                                    "$label ★"
-                                }
-                            },
-                            selectedKey = airlockStyle,
-                            onSelect = { nextId ->
-                                val spec = LightspeedPreferences.AIRLOCK_STYLE_SPECS.firstOrNull { it.id == nextId }
-                                if (spec != null && !spec.freeTier && !com.sbf.lightspeed.system.LightspeedInfinityManager.isUnlocked(context)) {
-                                    showAirlockInfinityDialog = true
-                                } else {
-                                    airlockStyle = nextId
-                                    prefs.edit().putString(LightspeedPreferences.KEY_CONSCIOUS_AIRLOCK_STYLE, nextId).apply()
-                                    com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(context)
+                        val isInfUnlocked = com.sbf.lightspeed.system.LightspeedInfinityManager.isUnlocked(context)
+                        val primary = MaterialTheme.colorScheme.primary
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            LightspeedPreferences.AIRLOCK_STYLE_SPECS.chunked(2).forEach { rowSpecs ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    rowSpecs.forEach { spec ->
+                                        val isLocked = !spec.freeTier && !isInfUnlocked
+                                        val isSelected = airlockStyle == spec.id && !isLocked
+                                        val label = lsString(spec.labelRes)
+                                        val shape = RoundedCornerShape(10.dp)
+                                        Row(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(shape)
+                                                .background(
+                                                    when {
+                                                        isSelected -> primary.copy(alpha = 0.22f)
+                                                        isLocked -> lsColors.accentGold.copy(alpha = 0.08f)
+                                                        else -> lsColors.textPrimary.copy(alpha = 0.05f)
+                                                    }
+                                                )
+                                                .border(
+                                                    width = if (isSelected || isLocked) 1.1.dp else 0.7.dp,
+                                                    color = when {
+                                                        isSelected -> primary
+                                                        isLocked -> lsColors.accentGold.copy(alpha = 0.58f)
+                                                        else -> lsColors.borderSubtle
+                                                    },
+                                                    shape = shape
+                                                )
+                                                .clickable {
+                                                    if (isLocked) {
+                                                        showAirlockInfinityDialog = true
+                                                    } else {
+                                                        airlockStyle = spec.id
+                                                        prefs.edit().putString(LightspeedPreferences.KEY_CONSCIOUS_AIRLOCK_STYLE, spec.id).apply()
+                                                        com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(context)
+                                                    }
+                                                }
+                                                .padding(horizontal = 8.dp, vertical = 9.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center
+                                        ) {
+                                            if (isLocked) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Lock,
+                                                    contentDescription = null,
+                                                    tint = lsColors.accentGold,
+                                                    modifier = Modifier.size(11.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                            }
+                                            Text(
+                                                text = label,
+                                                fontSize = 11.sp,
+                                                fontWeight = if (isSelected || isLocked) FontWeight.Bold else FontWeight.Medium,
+                                                color = when {
+                                                    isSelected -> primary
+                                                    isLocked -> lsColors.accentGold
+                                                    else -> lsColors.textPrimary.copy(alpha = 0.88f)
+                                                },
+                                                maxLines = 1,
+                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
                                 }
                             }
-                        )
+                        }
                     }
 
                     DeckSignatureSliderRow(

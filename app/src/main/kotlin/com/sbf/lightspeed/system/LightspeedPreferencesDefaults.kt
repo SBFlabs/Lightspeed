@@ -334,6 +334,8 @@ object LightspeedPreferencesDefaults {
         editor.putString(LightspeedPreferences.KEY_CATEGORY_HUD_BATTERY_SPAN_PREFIX + "slot3_other", "7d")
         editor.putString(LightspeedPreferences.KEY_TELEMETRY_HUD_STYLE, LightspeedPreferences.DEFAULT_TELEMETRY_HUD_STYLE)
         editor.putBoolean(LightspeedPreferences.KEY_TELEMETRY_HUD_COMPACT, false)
+        editor.putBoolean(LightspeedPreferences.KEY_TELEMETRY_HUD_THRUSTERS_ENABLED, true)
+        editor.putBoolean(LightspeedPreferences.KEY_TELEMETRY_HUD_HIDE_HANDLES, false)
         editor.putString(LightspeedPreferences.KEY_TELEMETRY_HUD_FONT, LightspeedPreferences.DEFAULT_TELEMETRY_HUD_FONT)
         editor.putInt(LightspeedPreferences.KEY_TELEMETRY_HUD_SCALE, LightspeedPreferences.DEFAULT_TELEMETRY_HUD_SCALE)
 

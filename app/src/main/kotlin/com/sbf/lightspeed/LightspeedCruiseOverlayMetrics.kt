@@ -217,7 +217,10 @@ fun LightspeedCruiseOverlay.updateMetricsDimensions() {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         try {
             updatePillShaderUniforms(active = false)
-            cachedRenderEffect = RenderEffect.createRuntimeShaderEffect(LightspeedCruiseOverlay.getProgressiveShader(context), "inputTexture")
+            cachedRenderEffect = RenderEffect.createRuntimeShaderEffect(
+                com.sbf.lightspeed.system.ProgressiveAgslShaderCache.getProgressiveShader(context),
+                "inputTexture"
+            )
         } catch (e: Exception) {
             Log.e("LightspeedBlur", "AGSL fault", e)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -266,7 +269,7 @@ internal fun LightspeedCruiseOverlay.updatePillShaderUniforms(
             val screenW = width.toFloat().coerceAtLeast(1f)
             val screenH = height.toFloat().coerceAtLeast(1f)
             val density = resources.displayMetrics.density
-            LightspeedCruiseOverlay.progressiveShader.apply {
+            com.sbf.lightspeed.system.ProgressiveAgslShaderCache.progressiveShader.apply {
                 setFloatUniform("viewSize", screenW, screenH)
                 setFloatUniform("topBlurHeight", 130.0f * density)
                 setFloatUniform("bottomBlurHeight", 160.0f * density)

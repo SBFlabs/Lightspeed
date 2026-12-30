@@ -28,7 +28,8 @@ private fun LightspeedCruiseOverlay.updateCompoundFingerBar(
         context = context,
         stage = stage,
         progress = progress,
-        caption = caption
+        caption = caption,
+        isLeftFlank = false
     )
 }
 
@@ -91,7 +92,7 @@ internal fun LightspeedCruiseOverlay.processMacroGestureMove(rawX: Float, rawY: 
                 currentDetectedGesture = MacroGesture.SWIPE_LEFT_BACK
                 updateCompoundFingerBar(2, 1f, "INWARD -> BACK")
             } else if (assignedScrub != "none" && (-deltaX) > thresholdX_Scrub) {
-                LightspeedStatusBarOverlay.updateInwardSwipeProgress(stage = 2, progress = 0.25f)
+                LightspeedStatusBarOverlay.updateInwardSwipeProgress(stage = 2, progress = 0.25f, isLeftFlank = false)
                 CruiseScrubEngine.resetScrubState()
                 currentDetectedGesture = MacroGesture.SCRUBBING
                 scrubStartX = rawX
@@ -159,7 +160,7 @@ internal fun LightspeedCruiseOverlay.processMacroGestureMove(rawX: Float, rawY: 
                 val stage1Start = 22f * density
                 val stage1Span = (thresholdX_Scrub - stage1Start).coerceAtLeast(1f)
                 val stage1Frac = (((-deltaX) - stage1Start) / stage1Span).coerceIn(0f, 1f)
-                LightspeedStatusBarOverlay.updateInwardSwipeProgress(stage = 1, progress = stage1Frac)
+                LightspeedStatusBarOverlay.updateInwardSwipeProgress(stage = 1, progress = stage1Frac, isLeftFlank = false)
             }
         }
         MacroGesture.SWIPE_UP -> {

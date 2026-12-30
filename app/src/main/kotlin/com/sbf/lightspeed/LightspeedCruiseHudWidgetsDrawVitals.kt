@@ -162,7 +162,7 @@ internal fun LightspeedCruiseOverlay.drawBatterySystemHudWidget(
             textPaint.typeface = cockpitMonoBold
             textPaint.textSize = 22f * density
             textPaint.color = batColor
-            val batPctText = if (snapReady) LightspeedCruiseHudPods.flipDigitsIfActive("${snap.levelPct}%", seedOffset = 2) else "--%"
+            val batPctText = if (snapReady) "${snap.levelPct}%" else "--%"
             canvas.drawText(batPctText, leftColX, bounds.top + 62f * density, textPaint)
 
             val leftColMaxW = (rightLeft - leftColX - 8f * density).coerceAtLeast(36f * density)
@@ -172,7 +172,7 @@ internal fun LightspeedCruiseOverlay.drawBatterySystemHudWidget(
             textPaint.textSize = 9.2f * density
             textPaint.color = Color.WHITE
             canvas.drawText(
-                clipTextToWidth(LightspeedCruiseHudPods.flipDigitsIfActive(capStr, seedOffset = 3), leftColMaxW),
+                clipTextToWidth(capStr, leftColMaxW),
                 leftColX,
                 bounds.top + 76f * density,
                 textPaint
@@ -196,7 +196,7 @@ internal fun LightspeedCruiseOverlay.drawBatterySystemHudWidget(
 
             val healthCycleStr = if (snap.cycleCount > 0) {
                 val srcSuffix = if (snap.cycleSourceTag.isNotEmpty()) " (${snap.cycleSourceTag})" else ""
-                "${snap.healthLabel} · ${LightspeedCruiseHudPods.flipDigitsIfActive("${snap.cycleCount}", seedOffset = 4)} CYC$srcSuffix"
+                "${snap.healthLabel} · ${snap.cycleCount} CYC$srcSuffix"
             } else {
                 lsString(R.string.hud_health_prefix, if (snap.healthLabel.equals("GOOD", ignoreCase = true)) lsString(R.string.hud_health_good) else snap.healthLabel)
             }
@@ -216,19 +216,13 @@ internal fun LightspeedCruiseOverlay.drawBatterySystemHudWidget(
                 textPaint.typeface = Typeface.MONOSPACE
                 textPaint.textSize = 8.6f * density
                 textPaint.color = Color.argb(200, 195, 215, 240)
-                val avg7dStr = LightspeedCruiseHudPods.flipDigitsIfActive(
-                    String.format(Locale.US, "%.1fh/D", snap.sevenDayDailyAvgHrs),
-                    seedOffset = 6
-                )
+                val avg7dStr = String.format(Locale.US, "%.1fh/D", snap.sevenDayDailyAvgHrs)
                 canvas.drawText(clipTextToWidth(lsString(R.string.hud_7d_avg, avg7dStr), rightColMaxW), rightLeft, bounds.top + 76.5f * density, textPaint)
             } else {
                 textPaint.typeface = cockpitMonoBold
                 textPaint.textSize = 9.0f * density
                 textPaint.color = Color.argb(230, 215, 232, 255)
-                val liveWattVoltStr = LightspeedCruiseHudPods.flipDigitsIfActive(
-                    "${snap.wattageStr} · ${intFmt.format(snap.voltageMv)}mV",
-                    seedOffset = 5
-                )
+                val liveWattVoltStr = "${snap.wattageStr} · ${intFmt.format(snap.voltageMv)}mV"
                 canvas.drawText(clipTextToWidth(liveWattVoltStr, rightColMaxW), rightLeft, bounds.top + 76.5f * density, textPaint)
             }
 
@@ -243,10 +237,10 @@ internal fun LightspeedCruiseOverlay.drawBatterySystemHudWidget(
                     else -> "TEMP ($thermalState)"
                 }
                 val gridCells = listOf(
-                    Triple(lsString(R.string.hud_peak_min), LightspeedCruiseHudPods.flipDigitsIfActive(snap.chgPeakMinStr, seedOffset = 7), false),
-                    Triple(lsString(R.string.hud_draw), LightspeedCruiseHudPods.flipDigitsIfActive("${snap.wattageStr}·${snap.voltageMv}mV", seedOffset = 8), false),
-                    Triple(compactThermalLabel, LightspeedCruiseHudPods.flipDigitsIfActive(tempStr, seedOffset = 9), true),
-                    Triple(lsString(R.string.hud_est_left), LightspeedCruiseHudPods.flipDigitsIfActive(snap.estRemainingStr, seedOffset = 10), false)
+                    Triple(lsString(R.string.hud_peak_min), snap.chgPeakMinStr, false),
+                    Triple(lsString(R.string.hud_draw), "${snap.wattageStr}·${snap.voltageMv}mV", false),
+                    Triple(compactThermalLabel, tempStr, true),
+                    Triple(lsString(R.string.hud_est_left), snap.estRemainingStr, false)
                 )
                 vitalsTempGaugeRect.setEmpty()
                 for ((idx, cell) in gridCells.withIndex()) {

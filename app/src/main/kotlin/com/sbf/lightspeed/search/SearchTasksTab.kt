@@ -81,32 +81,7 @@ fun SearchTasksTab(openAddSignal: Int, seedTitle: String = "", refreshSignal: In
     val colors = MaterialTheme.colorScheme
     val prefs = remember { context.defaultPrefs() }
     val safSyncEpoch by com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.syncDataEpoch.collectAsState()
-    var ritualsMode by remember(safSyncEpoch) {
-        mutableStateOf(prefs.getBoolean(LightspeedPreferences.KEY_SEARCH_HABITS_RITUALS_MODE, false))
-    }
-    var ritualWakeMinutes by remember(safSyncEpoch) {
-        mutableIntStateOf(
-            prefs.getInt(LightspeedPreferences.KEY_SEARCH_RITUAL_WAKE_MINUTES, RitualCircadianClock.DEFAULT_WAKE_MINUTES)
-                .coerceIn(0, RitualCircadianClock.MAX_WAKE_MINUTES)
-        )
-    }
-    val todayKey = remember(ritualsMode, ritualWakeMinutes, refreshSignal) {
-        RitualCircadianClock.resolveDateKey(
-            instantMs = System.currentTimeMillis(),
-            ritualsMode = ritualsMode,
-            wakeMinutesFromMidnight = ritualWakeMinutes
-        )
-    }
-    fun updateRitualState(nextMode: Boolean, nextWake: Int) {
-        ritualsMode = nextMode
-        ritualWakeMinutes = nextWake.coerceIn(0, RitualCircadianClock.MAX_WAKE_MINUTES)
-        prefs.edit()
-            .putBoolean(LightspeedPreferences.KEY_SEARCH_HABITS_RITUALS_MODE, ritualsMode)
-            .putInt(LightspeedPreferences.KEY_SEARCH_RITUAL_WAKE_MINUTES, ritualWakeMinutes)
-            .putLong(LightspeedPreferences.KEY_SEARCH_RITUAL_STATE_UPDATED_AT, System.currentTimeMillis())
-            .apply()
-        com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(context)
-    }
+    val todayKey = remember(refreshSignal) { LocalDate.now().toString() }
     var version by remember { mutableIntStateOf(0) }
     var sortMode by remember {
         mutableStateOf(ActionSortMode.fromWire(prefs.getString(LightspeedPreferences.KEY_SEARCH_ACTIONS_SORT, ActionSortMode.DUE_TIME.wire)))
@@ -463,10 +438,6 @@ fun SearchTasksTab(openAddSignal: Int, seedTitle: String = "", refreshSignal: In
                             HabitsDayPhaseSection(
                                 habits = habits,
                                 todayKey = todayKey,
-                                ritualsMode = ritualsMode,
-                                ritualWakeMinutes = ritualWakeMinutes,
-                                onToggleRitualsMode = { updateRitualState(it, ritualWakeMinutes) },
-                                onWakeMinutesChanged = { updateRitualState(ritualsMode, it) },
                                 cb = rowCallbacks
                             )
                         }
@@ -484,17 +455,16 @@ fun SearchTasksTab(openAddSignal: Int, seedTitle: String = "", refreshSignal: In
                     LazyColumn(Modifier.fillMaxSize()) {
                         if (habits.isNotEmpty()) {
                             item(key = "habits_header") {
-                                HabitsRitualsHeaderBar(
-                                    ritualsMode = ritualsMode,
-                                    wakeMinutes = ritualWakeMinutes,
-                                    completedCount = habits.count { it.isDoneToday(todayKey) },
-                                    totalCount = habits.size,
-                                    onToggleMode = { updateRitualState(it, ritualWakeMinutes) },
-                                    onWakeMinutesChanged = { updateRitualState(ritualsMode, it) }
+                                Text(
+                                    lsString(R.string.search_habits_section_title),
+                                    color = lsColors.textSecondary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(top = 2.dp, bottom = 4.dp)
                                 )
                             }
                             item(key = "habits_grid") {
-                                HabitsDayPhaseColumns(habits = habits, todayKey = todayKey, ritualsMode = ritualsMode, cb = rowCallbacks)
+                                HabitsDayPhaseColumns(habits = habits, todayKey = todayKey, cb = rowCallbacks)
                             }
                             item(key = "habits_divider") {
                                 Spacer(Modifier.height(8.dp))

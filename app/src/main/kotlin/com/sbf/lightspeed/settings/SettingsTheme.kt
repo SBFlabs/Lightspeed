@@ -265,8 +265,9 @@ object BackdropBlurModeManager {
     /**
      * Returns whether a window touch event should be treated as an outside-tap dismissal.
      * Touch-modal floating windows (without `FLAG_NOT_TOUCH_MODAL`) receive outside taps as
-     * `ACTION_DOWN` with coordinates outside `[0..viewWidth, 0..viewHeight]` rather than
-     * `ACTION_OUTSIDE`, so both cases must be handled.
+     * `ACTION_DOWN` with coordinates strictly outside `[0..viewWidth, 0..viewHeight]`.
+     * Uses exact bounds (0px dead zone) so narrow 12–20dp side/bottom margins outside
+     * Central Command always dismiss reliably instead of getting swallowed by `scaledWindowTouchSlop`.
      */
     fun isOutsideWindowTouch(
         actionMasked: Int,
@@ -274,13 +275,12 @@ object BackdropBlurModeManager {
         y: Float,
         viewWidth: Int,
         viewHeight: Int,
-        slopPx: Int
+        @Suppress("UNUSED_PARAMETER") slopPx: Int = 0
     ): Boolean {
         if (actionMasked == android.view.MotionEvent.ACTION_OUTSIDE) return true
         if (actionMasked != android.view.MotionEvent.ACTION_DOWN) return false
         if (viewWidth <= 0 || viewHeight <= 0) return false
-        val slop = slopPx.coerceAtLeast(0).toFloat()
-        return x < -slop || y < -slop || x > viewWidth + slop || y > viewHeight + slop
+        return x < 0f || y < 0f || x > viewWidth.toFloat() || y > viewHeight.toFloat()
     }
 
     /**

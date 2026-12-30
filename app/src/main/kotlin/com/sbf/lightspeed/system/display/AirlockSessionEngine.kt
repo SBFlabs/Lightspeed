@@ -75,6 +75,8 @@ class AirlockSessionEngine {
     var lastShadeEventElapsedMs: Long = 0L
         private set
 
+    private var preShadeAuthorizedPkg: String? = null
+
     fun reset() {
         sessionGraceMap.clear()
         activeForegroundApp = null
@@ -85,6 +87,7 @@ class AirlockSessionEngine {
         lastShownElapsedMs = 0L
         isNotificationShadeActive = false
         lastShadeEventElapsedMs = 0L
+        preShadeAuthorizedPkg = null
     }
 
     /**
@@ -93,6 +96,7 @@ class AirlockSessionEngine {
      */
     fun onScreenLocked(nowMs: Long) {
         isNotificationShadeActive = false
+        preShadeAuthorizedPkg = null
         activeAuthorizedSessionPkg = null
         activeForegroundApp = null
     }
@@ -103,6 +107,9 @@ class AirlockSessionEngine {
      */
     fun onNotificationShadeEvent(nowMs: Long, isRecents: Boolean) {
         if (!isRecents) {
+            if (!isNotificationShadeActive && activeAuthorizedSessionPkg != null) {
+                preShadeAuthorizedPkg = activeAuthorizedSessionPkg
+            }
             isNotificationShadeActive = true
             lastShadeEventElapsedMs = nowMs
         }
@@ -112,8 +119,11 @@ class AirlockSessionEngine {
      * Called on ACTION_CLOSE_SYSTEM_DIALOGS (homekey / recentapps / fs_gesture / overview).
      */
     fun onSystemHomeOrRecentsPressed(clearSession: Boolean, nowMs: Long) {
-        isNotificationShadeActive = false
+        val withinShadeWindow = isNotificationShadeActive ||
+            (lastShadeEventElapsedMs > 0L && (nowMs - lastShadeEventElapsedMs) < SHADE_TRANSITION_GUARD_MS)
         if (clearSession) {
+            isNotificationShadeActive = false
+            preShadeAuthorizedPkg = null
             stampGraceBeforeEndingSession(nowMs)
             activeAuthorizedSessionPkg = null
             activeForegroundApp = null
@@ -121,6 +131,8 @@ class AirlockSessionEngine {
             abortCooldownTimestamp = 0L
             lastShownTargetPkg = null
             lastShownElapsedMs = 0L
+        } else if (!withinShadeWindow) {
+            isNotificationShadeActive = false
         }
     }
 
@@ -153,6 +165,7 @@ class AirlockSessionEngine {
             return
         }
         if (isFullScreen) {
+            preShadeAuthorizedPkg = null
             stampGraceBeforeEndingSession(nowMs)
             activeAuthorizedSessionPkg = null
             activeForegroundApp = null
@@ -182,6 +195,9 @@ class AirlockSessionEngine {
             return
         }
         isNotificationShadeActive = false
+        if (packageName != preShadeAuthorizedPkg) {
+            preShadeAuthorizedPkg = null
+        }
         if (packageName != lastShownTargetPkg) {
             lastShownTargetPkg = null
             lastShownElapsedMs = 0L
@@ -213,6 +229,7 @@ class AirlockSessionEngine {
 
     fun onProceed(packageName: String, nowMs: Long) {
         isNotificationShadeActive = false
+        preShadeAuthorizedPkg = null
         activeAuthorizedSessionPkg = packageName
         activeForegroundApp = packageName
         sessionGraceMap[packageName] = nowMs
@@ -222,6 +239,7 @@ class AirlockSessionEngine {
 
     fun onAbort(packageName: String, nowMs: Long) {
         isNotificationShadeActive = false
+        preShadeAuthorizedPkg = null
         if (activeAuthorizedSessionPkg == packageName) {
             activeAuthorizedSessionPkg = null
         }
@@ -264,6 +282,8 @@ class AirlockSessionEngine {
         }
 
         // Shade is no longer covering the screen once a real app window reports focus.
+        val returningFromShade = isNotificationShadeActive ||
+            (lastShadeEventElapsedMs > 0L && (nowMs - lastShadeEventElapsedMs) < SHADE_TRANSITION_GUARD_MS)
         isNotificationShadeActive = false
 
         val isBypassedBrowserSurface = isGated &&
@@ -319,7 +339,11 @@ class AirlockSessionEngine {
 
         // 1. Continuous authorized session: user never left this gated app (e.g. exiting YouTube
         // fullscreen after 15+ minutes, dismissing notification shade, or closing a SIM popup).
-        if (activeAuthorizedSessionPkg == packageName) {
+        if (activeAuthorizedSessionPkg == packageName ||
+            (returningFromShade && preShadeAuthorizedPkg == packageName)
+        ) {
+            preShadeAuthorizedPkg = null
+            activeAuthorizedSessionPkg = packageName
             activeForegroundApp = packageName
             sessionGraceMap[packageName] = nowMs
             val shouldPersist = persistedGraceMs < 0L || (nowMs - persistedGraceMs) >= GRACE_PERSIST_INTERVAL_MS
@@ -330,6 +354,7 @@ class AirlockSessionEngine {
                 refreshedGraceMs = nowMs
             )
         }
+        preShadeAuthorizedPkg = null
 
         // 2. Same foreground app continuing without an intervening exit (e.g. orientation change,
         // fullscreen exit, or service reconnect while user is already inside the app).
@@ -397,12 +422,16 @@ class AirlockSessionEngine {
         const val GRACE_PERSIST_INTERVAL_MS = 15_000L
         const val ABORT_COOLDOWN_MS = 1_200L
         const val RETRIGGER_COOLDOWN_MS = 1_500L
-        const val SHADE_TRANSITION_GUARD_MS = 650L
+        const val SHADE_TRANSITION_GUARD_MS = 2_000L
         const val ROLLING_WINDOW_24H_MS = 24L * 60L * 60L * 1000L
 
         private val TRANSIENT_EXACT_PACKAGES = setOf(
             "android",
             "com.android.systemui",
+            "com.transsion.systemui",
+            "com.infinix.systemui",
+            "com.tecno.systemui",
+            "com.itel.systemui",
             // SIM Toolkit / Carrier / Flash SMS / Telephony dialogs
             "com.android.stk",
             "com.android.stk2",
@@ -440,7 +469,12 @@ class AirlockSessionEngine {
             "com.android.shell",
             "com.transsion.smartpanel",
             "com.transsion.gamemode",
-            "com.transsion.aod"
+            "com.transsion.aod",
+            "com.transsion.microintelligence",
+            "com.transsion.controlcenter",
+            "com.transsion.magicshow",
+            "com.transsion.os.power",
+            "com.mediatek.batterywarning"
         )
 
         private val TRANSIENT_POPUP_CLASS_TOKENS = listOf(

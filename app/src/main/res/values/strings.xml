@@ -87,7 +87,7 @@
     <string name="wn_welcome_title">Welcome Aboard</string>
     <string name="wn_whats_new_version">What\'s New in Lightspeed · v%1$s</string>
     <string name="wn_welcome_subtitle">Meta-launcher &amp; Android control layer</string>
-    <string name="wn_release_tagline">🛠️ Precision Polish, Granular Sync &amp; Fixes</string>
+    <string name="wn_release_tagline">Telemetry Calibration &amp; Airlock Seal</string>
     <string name="wn_cd_close_welcome">Close Welcome Aboard</string>
     <string name="wn_cd_close_whats_new">Close What\'s New</string>
     <string name="wn_milestone_30d">30 DAYS AT LIGHTSPEED</string>
@@ -98,14 +98,23 @@
     <string name="wn_dont_show_again">Don\'t show this again</string>
     <string name="wn_mission_unlocked">Thank you for unlocking Lightspeed ∞ — you help keep Lightspeed free, offline, and source-available on GitHub.</string>
     <string name="wn_mission_locked">Lightspeed ∞ ($5 one-time on Buy Me a Coffee · Google Pay) unlocks all signature themes, Multi-Device Live Sync &amp; unlimited Cockpit Gear sets. Tap here to view perks or enter a key.</string>
-    <string name="wn_hl_b1">Granular Multi-Device Sync across 7 collapsible categories (separate phone &amp; tablet layouts), paired with toggleable Airlock grace periods (2m–30m) and claw-scar tallying.</string>
-    <string name="wn_hl_b2">Rebuilt Volume Key Matrix for crisp chords, multi-taps, and auto-repeat, plus Back-Tap Phase 2 with interactive Hull Tap Calibration.</string>
-    <string name="wn_hl_b3">Central Command &amp; Search Hub Settings now open in-place with zero video PiP triggers and smooth bounded native live blur.</string>
-    <string name="wn_hl_b4">Expandable Alerts &amp; Toast History with clickable links, Shizuku Dev/Debug quick toggles, inline Screen Time exclusions, and 2-step Co-Pilot onboarding.</string>
+    <string name="wn_badge_new">NEW</string>
+    <string name="wn_badge_polished">POLISHED</string>
+    <string name="wn_badge_fixed">FIXED</string>
+    <string name="wn_badge_hood">UNDER THE HOOD</string>
+    <string name="wn_hl_t1">Telemetry Controls, Airlock &amp; 1-Tap Sync</string>
+    <string name="wn_hl_b1">Added Center X, Drag Thruster FX, and Hide Drag Handles for Telemetry HUD, Event Horizon &amp; Monolith Infinity Airlock themes, an animated 1-tap Live Sync button on the collapsed card, and a first-swipe edge glow after setup.</string>
+    <string name="wn_hl_t2">Gesture Guides, Landscape &amp; Visual Polish</string>
+    <string name="wn_hl_b2">Expanded edge gestures with distinct Left/Right Gesture Guidance Animations, compacted Central Command &amp; onboarding for short landscape screens, upgraded the Guidebook &amp; in-app What\'s New cards, refined Gear Set 1, and gave Battery &amp; Watchdog distinct shield icons.</string>
+    <string name="wn_hl_t3">Airlock Shade, Cutout, HUD &amp; Thrusters</string>
+    <string name="wn_hl_b3">Fixed Astrogation Airlock firing after closing the Notification Shade, cutout-aware Top Sensor reach on teardrop notches, Telemetry HUD staying alive in fullscreen video with zero width wobble, and smooth thrusters on adaptive-Hz screens.</string>
+    <string name="wn_hl_t4">120Hz HUD Caching, Refactors &amp; Locales</string>
+    <string name="wn_hl_b4">Eliminated per-frame Telemetry HUD preference and font lookups, trimmed large source modules below 1,000 lines, fixed ES / PT / RU / AR button wrapping, and added AndroidHiddenApiBypass Apache 2.0 attribution.</string>
+    <string name="wn_hl_footnote">Note: Central Command runs as a single floating window that morphs sub-screens in place so Toasts, long screenshots &amp; live previews stay unobstructed without stacked-window lag (fullscreen video may drop to PiP on some devices; Category Cruise, Cockpit, Search Hub &amp; Decks stay PiP-free). Search Hub Actions also returned to its two-half Habits / Reminders layout.</string>
     <string name="wn_supporter_title_unlocked">💙 Thank You, Lightspeed ∞ Founder</string>
     <string name="wn_supporter_title_locked">💙 Support Indie Development</string>
-    <string name="wn_supporter_body_unlocked" formatted="false">Thanks for backing independent, offline Android development. Your support keeps Lightspeed\'s core free, ad-free, and source-available on GitHub.\n\nStarring on GitHub or joining us on XDA Forums (as well as Reddit &amp; YouTube) helps others discover Lightspeed too.</string>
-    <string name="wn_supporter_body_locked" formatted="false">Lightspeed is built by an independent developer — its core stays free, offline, ad-free, and source-available on GitHub.\n\nIf it saves you time every day, starring the project on GitHub or joining us on XDA Forums, Reddit &amp; YouTube helps a lot — or support indie development anytime below.</string>
+    <string name="wn_supporter_body_unlocked" formatted="false">Thanks for backing independent, offline Android development. Your support keeps Lightspeed\'s core free, ad-free, and source-available on GitHub.\n\nStarring the repo on GitHub helps others discover Lightspeed just as much.</string>
+    <string name="wn_supporter_body_locked" formatted="false">Lightspeed is built by an independent developer — its core stays free, offline, ad-free, and source-available on GitHub.\n\nIf it saves you time every day, starring the repo on GitHub helps a lot — or support indie development anytime below.</string>
     <string name="core_toast_restricted">Tap ⋮ (top right) -&gt; Allow restricted settings</string>
     <string name="core_toast_app_info_err">Unable to open App Info screen</string>
     <string name="core_restore_success_note">Restored %1$d settings &amp; shortcuts from backup.</string>
@@ -146,14 +155,16 @@
     <string name="inf_subtitle_unlocked">Flight Deck Unlocked • Lifetime Founder</string>
     <string name="inf_subtitle_locked">One-time $5 Founder\'s License · Tap any perk below to explore</string>
     <string name="inf_context_pill">Unlocks %1$s + all Founder perks forever</string>
-    <string name="inf_perk_themes_title">10 Optical Glass Themes</string>
-    <string name="inf_perk_themes_sub">Neon, Frosted, Progressive Blur, Glassmorphism &amp; more (3 stay free)</string>
+    <string name="inf_perk_themes_title">All Infinity Themes &amp; Unlimited Gear Sets</string>
+    <string name="inf_perk_themes_sub">Central Command, Cockpit Hangar, Trackpad &amp; Cursors, and Astrogation Airlock</string>
     <string name="inf_perk_gears_title">Unlimited Gear Sets, Shapes &amp; Reticles</string>
-    <string name="inf_perk_gears_sub">2+ sets per flank · 4 extra shapes &amp; 2 reticles</string>
-    <string name="inf_perk_trackpad_title">12 Trackpad Cursors &amp; Styles</string>
-    <string name="inf_perk_trackpad_sub">7 tactical cursors + 5 sculpted chassis styles</string>
+    <string name="inf_perk_gears_sub">Custom gear sets, sculpted shapes &amp; crosshair styles</string>
+    <string name="inf_perk_trackpad_title">Trackpad Cursors &amp; Chassis Styles</string>
+    <string name="inf_perk_trackpad_sub">Custom tactical cursors &amp; sculpted chassis styles</string>
     <string name="inf_perk_craft_title">Support Independent Offline Development</string>
-    <string name="inf_perk_craft_sub" formatted="false">Keep Lightspeed offline, ad-free &amp; evolving. One-time $5 Founder\'s License — includes a free Google Play key if/when launched.</string>
+    <string name="inf_perk_craft_sub" formatted="false">Keep Lightspeed offline, ad-free &amp; evolving with a one-time $5 Founder\'s License.</string>
+    <string name="inf_btn_rocket_fuel">Buy Me a Can of Rocket Fuel</string>
+    <string name="inf_founder_extra_support">Want to fuel ongoing updates even further? Extra coffee or monthly support keeps Lightspeed shipping.</string>
     <string name="inf_key_active">✓ KEY ACTIVE: %1$s</string>
     <string name="inf_cd_hide_key">Hide key</string>
     <string name="inf_cd_reveal_key">Reveal key</string>
@@ -171,7 +182,7 @@
     <string name="inf_err_invalid">Invalid Infinity Key. Please check the code.</string>
     <string name="inf_authorize_key">Authorize Key</string>
     <string name="inf_preview_title">★ Previewing: %1$s</string>
-    <string name="inf_preview_sub">Founder\'s License ($5 one-time) unlocks all 10 optical themes, ∞ decks &amp; sculpted styles.</string>
+    <string name="inf_preview_sub">Founder\'s License ($5 one-time) unlocks all Infinity themes, unlimited Gear Sets &amp; custom styles.</string>
     <string name="inf_preview_revert">Revert</string>
     <string name="inf_btn_get_key_short">Get Key ($5)</string>
     <string name="inf_btn_enter_key_short">Enter Key</string>
@@ -414,8 +425,8 @@
     <string name="act_back">Back</string>
     <string name="act_split_screen">Split Screen</string>
     <string name="act_popup_window">Pop-up Window</string>
-    <string name="act_circle_to_search">Circle to Search / Screen Assist</string>
-    <string name="act_circle_to_search_short">Circle to Search</string>
+    <string name="act_circle_to_search">Screen Search / Screen Assist</string>
+    <string name="act_circle_to_search_short">Screen Search</string>
     <string name="act_assistant">Assistant (Voice Command / Screen Assist)</string>
     <string name="act_assistant_short">Assistant</string>
     <string name="act_flashlight">External Torch</string>
@@ -879,7 +890,7 @@
     <string name="hr_ts_title">Include Playback Progress Timestamp</string>
     <string name="hr_ts_sub">Appends live track position and duration (e.g. 02:45 / 05:10) to the micro-text ticker.</string>
     <string name="hr_case_orig">Original / Natural Casing (Title &amp; Artist)</string>
-    <string name="hr_case_caps">ALL CAPS (Aviation HUD Avionics)</string>
+    <string name="hr_case_caps">ALL CAPS (Tactical HUD)</string>
     <string name="hr_case_title">Title Case (Capitalize Every Word)</string>
     <string name="hr_case_header">LETTER CASING FORMAT</string>
     <string name="hr_font_header">MICRO-TEXT FONT FAMILY</string>
@@ -1344,7 +1355,7 @@
     <string name="about_gpay_note">Buy Me a Coffee (Lightspeed ∞) supports Google Pay.</string>
     <string name="about_founder_title_locked">Lightspeed ∞ Founder\'s License ($5)</string>
     <string name="about_founder_sub_locked">One-time offline unlock for 10 glass themes, ∞ gear sets, sculpted shapes &amp; trackpad styles. Cards &amp; Google Pay · Instant key.</string>
-    <string name="inf_pricing_note" formatted="false">One-time $5 lifetime license (no subscriptions). Early Founders keep full lifetime access forever.</string>
+    <string name="inf_pricing_note" formatted="false">Includes a free Google Play code if/when launched there. Extra tips or monthly support on Buy Me a Coffee help keep updates shipping.</string>
     <string name="about_founder_pricing_note" formatted="false">$5 one-time lifetime · No subscriptions. Early Founders keep lifetime access forever.</string>
     <string name="wn_supporter_pricing_note" formatted="false">One-time $5 lifetime license with no subscriptions — and every early Founder keeps full lifetime access forever.</string>
     <string name="about_founder_title_unlocked">★ Lightspeed ∞ Founder Active</string>
@@ -1390,7 +1401,7 @@
     <string name="fc_inf_footer_locked">Lightspeed ∞</string>
     <string name="fc_inf_footer_unlocked">★ Founder</string>
     <string name="fc_inf_upgrade_gold">UNLOCK LIGHTSPEED ∞ · $5</string>
-    <string name="fc_inf_perks_short">10 Themes + ∞ Decks ▸</string>
+    <string name="fc_inf_perks_short">All Themes + ∞ Decks ▸</string>
     <string name="wd_sec_hdr">SYSTEM IMMUNITY &amp; WATCHDOGS</string>
     <string name="wd_fortified">FORTIFIED</string>
     <string name="wd_n_active">%1$d ACTIVE</string>
@@ -1643,7 +1654,7 @@
     <string name="warmup_stage_4_detail">Preparing Deflectors &amp; HUD Strip for smooth switching</string>
     <string name="warmup_note_both">Core Watchdog &amp; Shizuku telemetry hooked</string>
     <string name="warmup_note_a11y">Core Watchdog active · Shizuku optional</string>
-    <string name="warmup_note_dormant">Avionics ready · arm Accessibility inside deck</string>
+    <string name="warmup_note_dormant">Systems ready · enable Accessibility inside Central Command</string>
     <string name="warmup_status_ready">READY</string>
     <string name="warmup_status_queued">QUEUED</string>
     <string name="warmup_toast_bypass">Opening deck while remaining warm-up finishes</string>
@@ -1655,7 +1666,7 @@
     <string name="cc_core_dormant_perimeter">◈ PERIMETER</string>
     <string name="cc_core_dormant_restricted">⋮ Allow Restricted Settings (App Info)</string>
     <string name="cc_toast_authorize_shizuku">Authorize Lightspeed in your Shizuku app or fork</string>
-    <string name="cc_toast_core_armed">:: Core Avionics Armed!</string>
+    <string name="cc_toast_core_armed">Lightspeed Core armed</string>
     <string name="cc_toast_enable_a11y">Enable %1$s in Accessibility Settings</string>
     <string name="cc_media_notif_title">Media gestures need Notification Access</string>
     <string name="cc_media_notif_body">A gesture is set to control media, but Notification Access is off, so it will not work. Tap here to fix it.</string>
@@ -2182,6 +2193,11 @@
     <string name="thud_btn_apps_fmt">Apps (%1$d)</string>
     <string name="thud_btn_preview">Preview</string>
     <string name="thud_btn_reset">Reset</string>
+    <string name="thud_btn_center_h">Center X</string>
+    <string name="thud_thrusters_title">Drag Thruster FX</string>
+    <string name="thud_thrusters_sub">Rocket flame animations while moving the HUD</string>
+    <string name="thud_hide_handles_title">Hide Drag Handles</string>
+    <string name="thud_hide_handles_sub">Make side handles invisible while keeping drag touch active</string>
     <string name="thud_style_hdr">HUD Style</string>
     <string name="thud_style_alpha_shade">Alpha Shade</string>
     <string name="thud_style_glass_capsule">Glass Capsule</string>
@@ -2519,6 +2535,7 @@ Write your note…</string>
     <string name="saf_sync_remote_notes_count">Notes (%1$d)</string>
     <string name="saf_sync_remote_present">Synced folder: %1$s</string>
     <string name="saf_sync_btn_clear_remote">Clear Synced Data</string>
+    <string name="saf_sync_auto_backup_tip">Live Sync also works as an automatic rolling backup, though exporting a manual snapshot before major changes is still a good habit.</string>
     <string name="saf_sync_gate_title">Confirm Sync Scope</string>
     <string name="saf_sync_gate_folder_label">Folder: %1$s</string>
     <string name="saf_sync_gate_existing_detected">Existing LightspeedSync/ data found: %1$s</string>
@@ -2847,6 +2864,13 @@ Write your note…</string>
     <string name="airlock_style_title">Airlock Style</string>
     <string name="airlock_style_standard">Standard</string>
     <string name="airlock_style_meditative">Meditative</string>
+    <string name="airlock_style_event_horizon">Event Horizon</string>
+    <string name="airlock_style_monolith">Monolith</string>
+    <string name="sdeck_lock_menu_title">Audio Lock Options</string>
+    <string name="sdeck_lock_multi_app">Multi-App Audio Lock</string>
+    <string name="sdeck_lock_keep_mic">Keep Playing While Mic Active</string>
+    <string name="sdeck_lock_mic_hp_only">Only While Headphones Connected</string>
+    <string name="sdeck_lock_mic_hint">Auto-resumes locked playback when voice input or recording pauses it</string>
     <string name="airlock_duration_title">Pause Duration</string>
     <string name="airlock_meditative_wait_btn">Breathe…</string>
     <string name="airlock_meditative_opens_tally">Opened %1$d×</string>
@@ -3024,6 +3048,13 @@ Write your note…</string>
     <string name="gb_strip_welcome_short">Welcome</string>
     <string name="gb_refuel_note">Manual trigger preferred for now — OEM auto-triggers and Android 12–15+ DreamService screensaver vary widely across ROMs.</string>
     <string name="gb_gravity_note">Manual trigger preferred for now — some OEM skins override automatic orientation locks.</string>
-    <string name="inf_trust_stack">Zero accounts · Offline RSA key · Zero INTERNET permission · Free Google Play code included</string>
+    <string name="inf_trust_stack">No account required · Offline RSA key · Cards &amp; Google Pay</string>
     <string name="gb_menu_links_hdr">Quick Links</string>
+    <string name="def_unify_actions_title">Unify Upper &amp; Lower Actions</string>
+    <string name="def_unify_actions_sub_on">Single unified gesture set · Dual sliders active</string>
+    <string name="def_unify_actions_sub_off">Independent upper &amp; lower gesture sets</string>
+    <string name="cc_quick_search_hint">Find setting or section…</string>
+    <string name="cc_quick_search_empty">No matching settings</string>
+    <string name="cc_cd_search">Find setting</string>
+    <string name="core_first_swipe_toast">Core armed — slide up or inward on the glowing edge pill to try it</string>
 </resources>

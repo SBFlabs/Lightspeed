@@ -31,7 +31,7 @@
   </picture>
 </p>
 
-**Lightspeed** — автономный мета-лаунчер, слой жестового управления и плавающая рабочая среда для Android. Добавляет каталог приложений по категориям от края экрана, орбитальное кольцо избранного, командную палитру, аудио- и видеопанели и аппаратные жесты поверх любой оболочки Android без замены стандартного рабочего стола.
+**Lightspeed** сохраняет плавные жестовые анимации стандартного лаунчера и добавляет выдвижной каталог приложений от края экрана, орбитальное кольцо избранного, автономный центр поиска, плавающий трекпад и панели аудио/экрана для каждого приложения поверх любой оболочки Android. Без разрешения на интернет, без рекламы — работает через Спецвозможности с опциональным Shizuku.
 
 <a id="index"></a>
 <details>
@@ -137,10 +137,10 @@ adb shell settings put global animator_duration_scale 1.0
 
 Базовые жесты, Category Cruise, Deflectors, Search Hub, Sonic и Vista Decks, Cybernetic Trackpad, System Overrides и локальные резервные копии **бесплатны навсегда**.
 
-**Поддержите независимую разработку — $5 разово (навсегда):** помогает развивать проект без рекламы и офлайн, открывая **Lightspeed Infinity** (без регистрации · **поддержка карт и Google Pay** · 7-дневная офлайн-пробная версия · бесплатный код Google Play при выходе там).
+**Поддержите независимую разработку — $3 разово (навсегда):** помогает развивать проект без рекламы и офлайн, открывая **Lightspeed Infinity** (без регистрации · **поддержка карт и Google Pay** · 7-дневная офлайн-пробная версия · бесплатный код Google Play при выходе там).
 
 <p align="center">
-  <a href="https://buymeacoffee.com/sbflabs/e/579114"><img alt="Поддержать Lightspeed Infinity ($5 разово)" src="https://raw.githubusercontent.com/SBFlabs/Lightspeed/assets/badge-infinity.png" height="58" /></a>
+  <a href="https://buymeacoffee.com/sbflabs/e/579114"><img alt="Поддержать Lightspeed Infinity ($3 разово)" src="https://raw.githubusercontent.com/SBFlabs/Lightspeed/assets/badge-infinity.png" height="58" /></a>
 </p>
 
 <details>

@@ -31,7 +31,7 @@
   </picture>
 </p>
 
-**Lightspeed** is an offline Android meta-launcher, gesture control layer, and floating workstation. It adds an edge-triggered app drawer, orbital favorites ring, command palette, audio/display decks, and hardware gestures on top of any Android OEM — without replacing your home launcher.
+**Lightspeed** lets you keep your stock launcher's smooth gesture animations while adding an edge-triggered app drawer, orbital favorites ring, offline search hub, floating trackpad, and per-app audio/display decks on top of any Android OEM. Zero internet permission, zero ads, Accessibility-first with optional Shizuku.
 
 <a id="index"></a>
 <details>
@@ -247,10 +247,10 @@ adb shell settings delete global audio.zerosound.applist
 
 Core gestures, Category Cruise, Deflectors, Search Hub, Sonic &amp; Vista Decks, Cybernetic Trackpad, Space Pods, System Overrides, and full local Config Vault backups are **free forever**.
 
-**Support independent development — $5 one-time (lifetime):** directly keeps Lightspeed alive, ad-free, and offline, while unlocking **Lightspeed Infinity** (no account required · **Cards &amp; Google Pay supported** · 7-day offline trial · includes a free Google Play code if/when launched there).
+**Support independent development — $3 one-time (lifetime):** directly keeps Lightspeed alive, ad-free, and offline, while unlocking **Lightspeed Infinity** (no account required · **Cards &amp; Google Pay supported** · 7-day offline trial · includes a free Google Play code if/when launched there).
 
 <p align="center">
-  <a href="https://buymeacoffee.com/sbflabs/e/579114"><img alt="Support Lightspeed Infinity ($5 One-Time)" src="https://raw.githubusercontent.com/SBFlabs/Lightspeed/assets/badge-infinity.png" height="58" /></a>
+  <a href="https://buymeacoffee.com/sbflabs/e/579114"><img alt="Support Lightspeed Infinity ($3 One-Time)" src="https://raw.githubusercontent.com/SBFlabs/Lightspeed/assets/badge-infinity.png" height="58" /></a>
 </p>
 
 <details>

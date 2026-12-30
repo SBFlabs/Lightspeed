@@ -33,7 +33,7 @@
 
 <div dir="rtl">
 
-**Lightspeed** هو مشغّل فائق يعمل دون اتصال، وطبقة تحكم بالإيماءات، ومساحة عمل عائمة لنظام أندرويد. يضيف درج تطبيقات مصنّفاً من حافة الشاشة، وحلقات مفضلة مدارية، ولوحة أوامر، ولوحات صوت وشاشة، وإيماءات عتاد فوق أي واجهة أندرويد — دون استبدال مشغّل شاشتك الرئيسية.
+**Lightspeed** يتيح لك الاحتفاظ بسلاسة إيماءات مشغّل جهازك الأصلي مع إضافة درج تطبيقات من حافة الشاشة، وحلقة مفضلة مدارية، ومركز بحث محلي، ولوحة تتبع عائمة، ولوحات تحكم بالصوت والشاشة لكل تطبيق فوق أي واجهة أندرويد. بدون إذن إنترنت، وبلا إعلانات، ويعمل بخدمة إمكانية الوصول مع Shizuku اختيارياً.
 
 <a id="index"></a>
 <details>
@@ -139,10 +139,10 @@ adb shell settings put global animator_duration_scale 1.0
 
 الإيماءات الأساسية، وCategory Cruise، والعاكسات، وSearch Hub، وSonic وVista Decks، ولوحة اللمس، وتجاوزات النظام، والنسخ الاحتياطي المحلي **مجانية للأبد**.
 
-**ادعم التطوير المستقل — 5 دولارات لمرة واحدة (مدى الحياة):** يُبقي المشروع مستقلاً، بلا إعلانات، ودون اتصال، ويفتح **Lightspeed Infinity** (بدون إنشاء حساب · **يدعم البطاقات وGoogle Pay** · تجربة محلية 7 أيام · يشمل رمز Google Play مجاناً عند الإطلاق هناك).
+**ادعم التطوير المستقل — 3 دولارات لمرة واحدة (مدى الحياة):** يُبقي المشروع مستقلاً، بلا إعلانات، ودون اتصال، ويفتح **Lightspeed Infinity** (بدون إنشاء حساب · **يدعم البطاقات وGoogle Pay** · تجربة محلية 7 أيام · يشمل رمز Google Play مجاناً عند الإطلاق هناك).
 
 <p align="center">
-  <a href="https://buymeacoffee.com/sbflabs/e/579114"><img alt="دعم Lightspeed Infinity (5 دولارات لمرة واحدة)" src="https://raw.githubusercontent.com/SBFlabs/Lightspeed/assets/badge-infinity.png" height="58" /></a>
+  <a href="https://buymeacoffee.com/sbflabs/e/579114"><img alt="دعم Lightspeed Infinity (3 دولارات لمرة واحدة)" src="https://raw.githubusercontent.com/SBFlabs/Lightspeed/assets/badge-infinity.png" height="58" /></a>
 </p>
 
 <details>

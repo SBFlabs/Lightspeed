@@ -31,7 +31,7 @@
   </picture>
 </p>
 
-**Lightspeed** es un meta-launcher offline, capa de control gestual y estación de trabajo flotante para Android. Añade un cajón de apps por categorías desde el borde, anillos orbitales de favoritos, paleta de comandos, paneles de audio/pantalla y gestos de hardware sobre cualquier fabricante — sin reemplazar tu launcher principal.
+**Lightspeed** te permite conservar las animaciones fluidas de gestos de tu launcher original mientras añade un cajón de apps desde el borde, un anillo orbital de favoritos, un centro de búsqueda sin conexión, un trackpad flotante y paneles de audio/pantalla por app sobre cualquier Android. Sin permiso de internet, sin anuncios y con Accesibilidad primero más Shizuku opcional.
 
 <a id="index"></a>
 <details>
@@ -137,10 +137,10 @@ Consulta la lista completa de comandos SOS y automatización externa en [README.
 
 Los gestos principales, Category Cruise, Deflectors, Search Hub, Sonic y Vista Decks, Cybernetic Trackpad, System Overrides y los respaldos locales son **gratis para siempre**.
 
-**Apoya el desarrollo independiente — $5 pago único (de por vida):** mantiene vivo el proyecto sin anuncios y offline, desbloqueando **Lightspeed Infinity** (sin crear cuenta · **Tarjetas y Google Pay compatibles** · prueba offline de 7 días · incluye código gratuito de Google Play si se lanza allí).
+**Apoya el desarrollo independiente — $3 pago único (de por vida):** mantiene vivo el proyecto sin anuncios y offline, desbloqueando **Lightspeed Infinity** (sin crear cuenta · **Tarjetas y Google Pay compatibles** · prueba offline de 7 días · incluye código gratuito de Google Play si se lanza allí).
 
 <p align="center">
-  <a href="https://buymeacoffee.com/sbflabs/e/579114"><img alt="Apoyar Lightspeed Infinity ($5 pago único)" src="https://raw.githubusercontent.com/SBFlabs/Lightspeed/assets/badge-infinity.png" height="58" /></a>
+  <a href="https://buymeacoffee.com/sbflabs/e/579114"><img alt="Apoyar Lightspeed Infinity ($3 pago único)" src="https://raw.githubusercontent.com/SBFlabs/Lightspeed/assets/badge-infinity.png" height="58" /></a>
 </p>
 
 <details>

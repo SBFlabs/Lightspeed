@@ -234,7 +234,7 @@ adb shell settings delete global audio.zerosound.applist
 
 | Fleet | Devices |
 | :--- | :--- |
-| **Daily Test Fleet** | **Infinix Note 50s 5G+** (Android 16) · **Samsung Galaxy A24** (One UI 9 / Android 17) · **Lenovo Tab One / K9** (Android 15) · **TCL NXTPAPER 11 Plus** (Android 15) |
+| **Daily Test Fleet** | **Infinix Note 50s 5G+** (Android 16) · **Samsung Galaxy A24** (One UI 9 / Android 17) · **Lenovo Tab One / K9** (Android 15) · **TCL NXTPAPER 11 Plus** (Android 16) |
 | **Smoke-Tested** | **Huawei Nova 3i** (EMUI 9 / Android 9) · **Tecno Spark Go 1** (`arm64-v8a`, Android 14 Go) |
 
 - **AI-Assisted Development:** Built with substantial assistance from modern AI models, directed and tested daily on physical hardware by SBF Labs. The source code in this repository is the final authority on everything Lightspeed does.
@@ -243,7 +243,7 @@ adb shell settings delete global audio.zerosound.applist
 ---
 
 <a id="free-supporter-model"></a>
-## ∞ Free + Infinity <sup><a href="#index">↑</a></sup>
+## 🩵 Lightspeed ∞ <sup><a href="#index">↑</a></sup>
 
 Core gestures, Category Cruise, Deflectors, Search Hub, Sonic &amp; Vista Decks, Cybernetic Trackpad, Space Pods, System Overrides, and full local Config Vault backups are **free forever**.
 
@@ -254,11 +254,11 @@ Core gestures, Category Cruise, Deflectors, Search Hub, Sonic &amp; Vista Decks,
 </p>
 
 <details>
-<summary><sub>What Lightspeed Infinity unlocks &amp; how offline keys work</sub></summary>
+<summary><strong>✨ What Lightspeed ∞ Unlocks</strong></summary>
 
 - **Multi-Device Live Sync:** Offline folder sync across devices via WebDAV, Syncthing, Nextcloud, Koofr, or local/SD storage.
 - **All Infinity Themes &amp; Style Lab:** Every visual theme across Cockpit, Central Command, Trackpad &amp; cursors, and Astrogation Airlock — plus custom reticles and unlimited Cockpit Gear Sets.
-- **Offline RSA Key:** Zero accounts, zero servers; your files and configs stay safely on-device even if a 7-day trial ends.
+- **Offline RSA Key:** No account required, no servers; your files and configs stay safely on-device even if a 7-day trial ends.
 
 </details>
 

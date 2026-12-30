@@ -126,14 +126,14 @@ Consulta la lista completa de comandos SOS y automatización externa en [README.
 <a id="tested-fleet"></a>
 ## 🛠️ Flota Probada <sup><a href="#index">↑</a></sup>
 
-- **Pruebas diarias:** Infinix Note 50s 5G+ (Android 16) · Samsung Galaxy A24 (One UI 9 / Android 17) · Lenovo Tab One / K9 (Android 15) · TCL NXTPAPER 11 Plus (Android 15).
+- **Pruebas diarias:** Infinix Note 50s 5G+ (Android 16) · Samsung Galaxy A24 (One UI 9 / Android 17) · Lenovo Tab One / K9 (Android 15) · TCL NXTPAPER 11 Plus (Android 16).
 - **Pruebas básicas:** Huawei Nova 3i (Android 9) · Tecno Spark Go 1 (Android 14 Go).
 - **Comunidad e incidencias:** Discusión oficial en [**XDA Forums**](https://xdaforums.com/t/4804419/) (y novedades en [Reddit](https://www.reddit.com/r/SBFlabs/) y [YouTube](https://www.youtube.com/@SBFlabs)). Reporta errores con registros **Black Box** en [**GitHub Issues**](https://github.com/SBFlabs/Lightspeed/issues).
 
 ---
 
 <a id="free-supporter-model"></a>
-## ∞ Gratis + Infinity <sup><a href="#index">↑</a></sup>
+## 🩵 Lightspeed ∞ <sup><a href="#index">↑</a></sup>
 
 Los gestos principales, Category Cruise, Deflectors, Search Hub, Sonic y Vista Decks, Cybernetic Trackpad, System Overrides y los respaldos locales son **gratis para siempre**.
 
@@ -144,11 +144,11 @@ Los gestos principales, Category Cruise, Deflectors, Search Hub, Sonic y Vista D
 </p>
 
 <details>
-<summary><sub>Qué desbloquea Lightspeed Infinity y cómo funcionan las claves offline</sub></summary>
+<summary><strong>✨ Qué desbloquea Lightspeed ∞</strong></summary>
 
 - **Sincronización en vivo multidispositivo:** sincronización offline por carpeta vía WebDAV, Syncthing, Nextcloud, Koofr o almacenamiento local/SD.
 - **Todos los temas Infinity y Style Lab:** todos los temas visuales para Cockpit, Central Command, Trackpad y Airlock, retículas personalizadas y Gear Sets ilimitados.
-- **Clave RSA offline:** sin cuentas ni servidores; tus archivos y ajustes permanecen a salvo en tu dispositivo incluso si termina la prueba.
+- **Clave RSA offline:** sin cuenta requerida ni servidores; tus archivos y ajustes permanecen a salvo en tu dispositivo incluso si termina la prueba.
 
 </details>
 

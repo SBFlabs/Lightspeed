@@ -128,14 +128,14 @@ adb shell settings put global animator_duration_scale 1.0
 <a id="tested-fleet"></a>
 ## 🛠️ أسطول الاختبار <sup><a href="#index">↑</a></sup>
 
-- **الاختبار اليومي:** Infinix Note 50s 5G+ (Android 16) · Samsung Galaxy A24 (One UI 9 / Android 17) · Lenovo Tab One / K9 (Android 15) · TCL NXTPAPER 11 Plus (Android 15).
+- **الاختبار اليومي:** Infinix Note 50s 5G+ (Android 16) · Samsung Galaxy A24 (One UI 9 / Android 17) · Lenovo Tab One / K9 (Android 15) · TCL NXTPAPER 11 Plus (Android 16).
 - **اختبار سريع:** Huawei Nova 3i (Android 9) · Tecno Spark Go 1 (Android 14 Go).
 - **المجتمع والبلاغات:** النقاش الرسمي في [**XDA Forums**](https://xdaforums.com/t/4804419/) (مع تحديثات على [Reddit](https://www.reddit.com/r/SBFlabs/) و[YouTube](https://www.youtube.com/@SBFlabs))، وبلاغات الأعطال عبر [**GitHub Issues**](https://github.com/SBFlabs/Lightspeed/issues).
 
 ---
 
 <a id="free-supporter-model"></a>
-## ∞ مجاني + Infinity <sup><a href="#index">↑</a></sup>
+## 🩵 Lightspeed ∞ <sup><a href="#index">↑</a></sup>
 
 الإيماءات الأساسية، وCategory Cruise، والعاكسات، وSearch Hub، وSonic وVista Decks، ولوحة اللمس، وتجاوزات النظام، والنسخ الاحتياطي المحلي **مجانية للأبد**.
 
@@ -146,11 +146,11 @@ adb shell settings put global animator_duration_scale 1.0
 </p>
 
 <details>
-<summary><sub>ماذا يفتح Lightspeed Infinity وكيف تعمل المفاتيح المحلية</sub></summary>
+<summary><strong>✨ ما يفتحه Lightspeed ∞</strong></summary>
 
 - **المزامنة الحية بين الأجهزة:** مزامنة مجلدات دون اتصال عبر WebDAV أو Syncthing أو Nextcloud أو Koofr أو التخزين المحلي/SD.
 - **جميع مظاهر Infinity ومختبر التصميم:** كل المظاهر عبر Cockpit وCentral Command وTrackpad وAirlock، ومؤشرات مخصصة ومجموعات تروس غير محدودة.
-- **مفتاح RSA محلي:** بدون حسابات أو خوادم؛ تبقى ملفاتك وإعداداتك بأمان على جهازك حتى بعد انتهاء التجربة.
+- **مفتاح RSA محلي:** لا يلزم حساب ولا خوادم؛ تبقى ملفاتك وإعداداتك بأمان على جهازك حتى بعد انتهاء التجربة.
 
 </details>
 

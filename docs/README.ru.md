@@ -126,14 +126,14 @@ adb shell settings put global animator_duration_scale 1.0
 <a id="tested-fleet"></a>
 ## 🛠️ Тестовый флот <sup><a href="#index">↑</a></sup>
 
-- **Ежедневные тесты:** Infinix Note 50s 5G+ (Android 16) · Samsung Galaxy A24 (One UI 9 / Android 17) · Lenovo Tab One / K9 (Android 15) · TCL NXTPAPER 11 Plus (Android 15).
+- **Ежедневные тесты:** Infinix Note 50s 5G+ (Android 16) · Samsung Galaxy A24 (One UI 9 / Android 17) · Lenovo Tab One / K9 (Android 15) · TCL NXTPAPER 11 Plus (Android 16).
 - **Быстрая проверка:** Huawei Nova 3i (Android 9) · Tecno Spark Go 1 (Android 14 Go).
 - **Сообщество и ошибки:** Официальное обсуждение на [**XDA Forums**](https://xdaforums.com/t/4804419/) (обновления в [Reddit](https://www.reddit.com/r/SBFlabs/) и [YouTube](https://www.youtube.com/@SBFlabs)). Сообщайте об ошибках с логами **Black Box** в [**GitHub Issues**](https://github.com/SBFlabs/Lightspeed/issues).
 
 ---
 
 <a id="free-supporter-model"></a>
-## ∞ Бесплатно + Infinity <sup><a href="#index">↑</a></sup>
+## 🩵 Lightspeed ∞ <sup><a href="#index">↑</a></sup>
 
 Базовые жесты, Category Cruise, Deflectors, Search Hub, Sonic и Vista Decks, Cybernetic Trackpad, System Overrides и локальные резервные копии **бесплатны навсегда**.
 
@@ -144,11 +144,11 @@ adb shell settings put global animator_duration_scale 1.0
 </p>
 
 <details>
-<summary><sub>Что открывает Lightspeed Infinity и как работают офлайн-ключи</sub></summary>
+<summary><strong>✨ Что открывает Lightspeed ∞</strong></summary>
 
 - **Синхронизация между устройствами:** офлайн-синхронизация папок через WebDAV, Syncthing, Nextcloud, Koofr или локальное хранилище/SD.
 - **Все темы Infinity и Style Lab:** все визуальные темы для Cockpit, Central Command, Trackpad и Airlock, прицелы и безлимитные Cockpit Gear Sets.
-- **Офлайн RSA-ключ:** без аккаунтов и серверов; все файлы и настройки остаются в безопасности на устройстве даже после окончания пробного периода.
+- **Офлайн RSA-ключ:** аккаунт не нужен, серверов нет; все файлы и настройки остаются в безопасности на устройстве даже после окончания пробного периода.
 
 </details>
 

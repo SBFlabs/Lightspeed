@@ -126,14 +126,14 @@ Veja todos os comandos de recuperação e automação externa em [README.md](../
 <a id="tested-fleet"></a>
 ## 🛠️ Frota Testada <sup><a href="#index">↑</a></sup>
 
-- **Testes diários:** Infinix Note 50s 5G+ (Android 16) · Samsung Galaxy A24 (One UI 9 / Android 17) · Lenovo Tab One / K9 (Android 15) · TCL NXTPAPER 11 Plus (Android 15).
+- **Testes diários:** Infinix Note 50s 5G+ (Android 16) · Samsung Galaxy A24 (One UI 9 / Android 17) · Lenovo Tab One / K9 (Android 15) · TCL NXTPAPER 11 Plus (Android 16).
 - **Testes rápidos:** Huawei Nova 3i (Android 9) · Tecno Spark Go 1 (Android 14 Go).
 - **Comunidade e problemas:** Discussão oficial no [**XDA Forums**](https://xdaforums.com/t/4804419/) (com atualizações no [Reddit](https://www.reddit.com/r/SBFlabs/) e [YouTube](https://www.youtube.com/@SBFlabs)). Envie bugs e logs **Black Box** via [**GitHub Issues**](https://github.com/SBFlabs/Lightspeed/issues).
 
 ---
 
 <a id="free-supporter-model"></a>
-## ∞ Grátis + Infinity <sup><a href="#index">↑</a></sup>
+## 🩵 Lightspeed ∞ <sup><a href="#index">↑</a></sup>
 
 Gestos principais, Category Cruise, Deflectors, Search Hub, Sonic e Vista Decks, Cybernetic Trackpad, System Overrides e backups locais são **grátis para sempre**.
 
@@ -144,11 +144,11 @@ Gestos principais, Category Cruise, Deflectors, Search Hub, Sonic e Vista Decks,
 </p>
 
 <details>
-<summary><sub>O que o Lightspeed Infinity desbloqueia e como funcionam as chaves offline</sub></summary>
+<summary><strong>✨ O que Lightspeed ∞ desbloqueia</strong></summary>
 
 - **Sincronização ao Vivo entre dispositivos:** sincronização offline por pasta via WebDAV, Syncthing, Nextcloud, Koofr ou armazenamento local/SD.
 - **Todos os temas Infinity e Style Lab:** todos os temas visuais para Cockpit, Central Command, Trackpad e Airlock, retículas personalizadas e Gear Sets ilimitados.
-- **Chave RSA offline:** sem contas nem servidores; seus arquivos e ajustes ficam seguros no aparelho mesmo após o teste.
+- **Chave RSA offline:** sem conta necessária nem servidores; seus arquivos e ajustes ficam seguros no aparelho mesmo após o teste.
 
 </details>
 

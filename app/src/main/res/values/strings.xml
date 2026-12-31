@@ -97,20 +97,20 @@
     <string name="wn_offline_free_tagline" formatted="false">Offline · Zero Telemetry · Free Forever</string>
     <string name="wn_dont_show_again">Don\'t show this again</string>
     <string name="wn_mission_unlocked">Thank you for unlocking Lightspeed ∞ — you help keep Lightspeed free, offline, and source-available on GitHub.</string>
-    <string name="wn_mission_locked">Lightspeed ∞ ($5 one-time on Buy Me a Coffee · Google Pay) unlocks all signature themes, Multi-Device Live Sync &amp; unlimited Cockpit Gear sets. Tap here to view perks or enter a key.</string>
+    <string name="wn_mission_locked">Lightspeed ∞ ($3 one-time on Buy Me a Coffee · Google Pay) unlocks all signature themes, Multi-Device Live Sync &amp; unlimited Cockpit Gear sets. Tap here to view perks or enter a key.</string>
     <string name="wn_badge_new">NEW</string>
     <string name="wn_badge_polished">POLISHED</string>
     <string name="wn_badge_fixed">FIXED</string>
     <string name="wn_badge_hood">UNDER THE HOOD</string>
-    <string name="wn_hl_t1">Telemetry Controls, Airlock &amp; 1-Tap Sync</string>
-    <string name="wn_hl_b1">Added Center X, Drag Thruster FX, and Hide Drag Handles for Telemetry HUD, Event Horizon &amp; Monolith Infinity Airlock themes, an animated 1-tap Live Sync button on the collapsed card, and a first-swipe edge glow after setup.</string>
-    <string name="wn_hl_t2">Gesture Guides, Landscape &amp; Visual Polish</string>
-    <string name="wn_hl_b2">Expanded edge gestures with distinct Left/Right Gesture Guidance Animations, compacted Central Command &amp; onboarding for short landscape screens, upgraded the Guidebook &amp; in-app What\'s New cards, refined Gear Set 1, and gave Battery &amp; Watchdog distinct shield icons.</string>
-    <string name="wn_hl_t3">Airlock Shade, Cutout, HUD &amp; Thrusters</string>
-    <string name="wn_hl_b3">Fixed Astrogation Airlock firing after closing the Notification Shade, cutout-aware Top Sensor reach on teardrop notches, Telemetry HUD staying alive in fullscreen video with zero width wobble, and smooth thrusters on adaptive-Hz screens.</string>
-    <string name="wn_hl_t4">120Hz HUD Caching, Refactors &amp; Locales</string>
-    <string name="wn_hl_b4">Eliminated per-frame Telemetry HUD preference and font lookups, trimmed large source modules below 1,000 lines, fixed ES / PT / RU / AR button wrapping, and added AndroidHiddenApiBypass Apache 2.0 attribution.</string>
-    <string name="wn_hl_footnote">Note: Central Command runs as a single floating window that morphs sub-screens in place so Toasts, long screenshots &amp; live previews stay unobstructed without stacked-window lag (fullscreen video may drop to PiP on some devices; Category Cruise, Cockpit, Search Hub &amp; Decks stay PiP-free). Search Hub Actions also returned to its two-half Habits / Reminders layout.</string>
+    <string name="wn_hl_t1">Overlay Window Leak Extinguished</string>
+    <string name="wn_hl_b1">Fixed a v1.6.2+ lifecycle leak where invisible Left Deflector and Top Edge surfaces stacked up across unlocks and rotations, gradually slowing phones down over time.</string>
+    <string name="wn_hl_t2">Material 3 Edge-to-Edge Backdrop</string>
+    <string name="wn_hl_b2">Unified Central Command backdrop dimming in Material 3 and screenshot-blur themes so both the status bar and gesture navigation bar dim smoothly from edge to edge.</string>
+    <string name="wn_hl_t3">Reminder Mark Done &amp; Live Sync</string>
+    <string name="wn_hl_b3">Tapping Mark Done on a reminder now syncs right away so the same notification clears on your other devices when you unlock, open Category Cruise, or check Actions — including overdue reminders from before midnight.</string>
+    <string name="wn_hl_t4">Airlock Lock Grace &amp; Guardrails</string>
+    <string name="wn_hl_b4">Locking briefly during a long Astrogation Airlock game or video session now honors your full grace period on unlock, backed by automated build-time regression checks.</string>
+    <string name="wn_hl_footnote">Community Note: Frequent test builds reset the service on our own devices and hid the stacked-overlay leak until a user reported it. Thank you — feedback via GitHub Issues, private Security Advisories, email, Reddit, or XDA is always appreciated.</string>
     <string name="wn_supporter_title_unlocked">💙 Thank You, Lightspeed ∞ Founder</string>
     <string name="wn_supporter_title_locked">💙 Support Indie Development</string>
     <string name="wn_supporter_body_unlocked" formatted="false">Thanks for backing independent, offline Android development. Your support keeps Lightspeed\'s core free, ad-free, and source-available on GitHub.\n\nStarring the repo on GitHub helps others discover Lightspeed just as much.</string>
@@ -153,7 +153,7 @@
     <string name="core_restore_dialog_confirm">Choose Backup File</string>
     <string name="core_cancel">Cancel</string>
     <string name="inf_subtitle_unlocked">Flight Deck Unlocked • Lifetime Founder</string>
-    <string name="inf_subtitle_locked">One-time $5 Founder\'s License · Tap any perk below to explore</string>
+    <string name="inf_subtitle_locked">One-time $3 Founder\'s License · Tap any perk below to explore</string>
     <string name="inf_context_pill">Unlocks %1$s + all Founder perks forever</string>
     <string name="inf_perk_themes_title">All Infinity Themes &amp; Unlimited Gear Sets</string>
     <string name="inf_perk_themes_sub">Central Command, Cockpit Hangar, Trackpad &amp; Cursors, and Astrogation Airlock</string>
@@ -162,14 +162,14 @@
     <string name="inf_perk_trackpad_title">Trackpad Cursors &amp; Chassis Styles</string>
     <string name="inf_perk_trackpad_sub">Custom tactical cursors &amp; sculpted chassis styles</string>
     <string name="inf_perk_craft_title">Support Independent Offline Development</string>
-    <string name="inf_perk_craft_sub" formatted="false">Keep Lightspeed offline, ad-free &amp; evolving with a one-time $5 Founder\'s License.</string>
+    <string name="inf_perk_craft_sub" formatted="false">Keep Lightspeed offline, ad-free &amp; evolving with a one-time $3 Founder\'s License.</string>
     <string name="inf_btn_rocket_fuel">Buy Me a Can of Rocket Fuel</string>
     <string name="inf_founder_extra_support">Want to fuel ongoing updates even further? Extra coffee or monthly support keeps Lightspeed shipping.</string>
     <string name="inf_key_active">✓ KEY ACTIVE: %1$s</string>
     <string name="inf_cd_hide_key">Hide key</string>
     <string name="inf_cd_reveal_key">Reveal key</string>
     <string name="inf_close_deck">Close Deck</string>
-    <string name="inf_get_btn">Get Founder\'s Key — $5</string>
+    <string name="inf_get_btn">Get Founder\'s Key — $3</string>
     <string name="inf_get_btn_sub">Cards &amp; Google Pay · Instant Key</string>
     <string name="inf_google_play_note">No Buy Me a Coffee account required (Cards &amp; Google Pay). Your LSINF key appears immediately after checkout and includes a free Google Play code if/when launched.</string>
     <string name="inf_have_key_toggle_closed">Already have a key? Enter activation key ▾</string>
@@ -182,9 +182,9 @@
     <string name="inf_err_invalid">Invalid Infinity Key. Please check the code.</string>
     <string name="inf_authorize_key">Authorize Key</string>
     <string name="inf_preview_title">★ Previewing: %1$s</string>
-    <string name="inf_preview_sub">Founder\'s License ($5 one-time) unlocks all Infinity themes, unlimited Gear Sets &amp; custom styles.</string>
+    <string name="inf_preview_sub">Founder\'s License ($3 one-time) unlocks all Infinity themes, unlimited Gear Sets &amp; custom styles.</string>
     <string name="inf_preview_revert">Revert</string>
-    <string name="inf_btn_get_key_short">Get Key ($5)</string>
+    <string name="inf_btn_get_key_short">Get Key ($3)</string>
     <string name="inf_btn_enter_key_short">Enter Key</string>
     <string name="wn_btn_enter_key">Enter Key</string>
     <string name="gb_readme_title">Main Guidebook (GitHub README)</string>
@@ -283,7 +283,7 @@
     <string name="ck_browse_13_themes">◈ BROWSE 13 THEMES (FLIGHT DECK) ▸</string>
     <string name="ck_preview_bar_hdr">★ PREVIEW: %1$s</string>
     <string name="ck_preview_exit">✕ EXIT</string>
-    <string name="ck_preview_get_key">★ GET KEY ($5 · GOOGLE PAY)</string>
+    <string name="ck_preview_get_key">★ GET KEY ($3 · GOOGLE PAY)</string>
     <string name="ck_preview_enter_key">ENTER KEY</string>
     <string name="ck_gear_tip_1_left">Pull right to switch sets · slide left to cancel</string>
     <string name="ck_gear_tip_1_right">Pull left to switch sets · slide right to cancel</string>
@@ -1353,11 +1353,11 @@
     <string name="about_btn_lang">Language issue</string>
     <string name="about_hint_browser">Opens a pre-filled page in your browser. Nothing is sent until you submit it there.</string>
     <string name="about_gpay_note">Buy Me a Coffee (Lightspeed ∞) supports Google Pay.</string>
-    <string name="about_founder_title_locked">Lightspeed ∞ Founder\'s License ($5)</string>
+    <string name="about_founder_title_locked">Lightspeed ∞ Founder\'s License ($3)</string>
     <string name="about_founder_sub_locked">One-time offline unlock for 10 glass themes, ∞ gear sets, sculpted shapes &amp; trackpad styles. Cards &amp; Google Pay · Instant key.</string>
     <string name="inf_pricing_note" formatted="false">Includes a free Google Play code if/when launched there. Extra tips or monthly support on Buy Me a Coffee help keep updates shipping.</string>
-    <string name="about_founder_pricing_note" formatted="false">$5 one-time lifetime · No subscriptions. Early Founders keep lifetime access forever.</string>
-    <string name="wn_supporter_pricing_note" formatted="false">One-time $5 lifetime license with no subscriptions — and every early Founder keeps full lifetime access forever.</string>
+    <string name="about_founder_pricing_note" formatted="false">$3 one-time lifetime · No subscriptions. Early Founders keep lifetime access forever.</string>
+    <string name="wn_supporter_pricing_note" formatted="false">One-time $3 lifetime license with no subscriptions — and every early Founder keeps full lifetime access forever.</string>
     <string name="about_founder_title_unlocked">★ Lightspeed ∞ Founder Active</string>
     <string name="about_founder_sub_unlocked">Thank you for supporting independent, offline development. Tap to view your key.</string>
     <string name="about_no_browser">No browser found; link copied</string>
@@ -1400,7 +1400,7 @@
     <string name="fc_browse_13_themes">Browse 13 Themes ▸</string>
     <string name="fc_inf_footer_locked">Lightspeed ∞</string>
     <string name="fc_inf_footer_unlocked">★ Founder</string>
-    <string name="fc_inf_upgrade_gold">UNLOCK LIGHTSPEED ∞ · $5</string>
+    <string name="fc_inf_upgrade_gold">UNLOCK LIGHTSPEED ∞ · $3</string>
     <string name="fc_inf_perks_short">All Themes + ∞ Decks ▸</string>
     <string name="wd_sec_hdr">SYSTEM IMMUNITY &amp; WATCHDOGS</string>
     <string name="wd_fortified">FORTIFIED</string>
@@ -2636,9 +2636,9 @@ Write your note…</string>
     <string name="inf_perk_sync_title">Live Sync &amp; Auto-Backup (SAF)</string>
     <string name="inf_perk_sync_sub">Continuous auto-backup on 1 phone or live sync across devices (local, cloud &amp; WebDAV)</string>
     <string name="fc_inf_footer_trial">∞ Trial · %1$dd</string>
-    <string name="fc_inf_trial_upgrade" formatted="false">∞ TRIAL · %1$dD LEFT — GET $5 KEY</string>
+    <string name="fc_inf_trial_upgrade" formatted="false">∞ TRIAL · %1$dD LEFT — GET $3 KEY</string>
     <string name="inf_trial_ended_title">7-Day Infinity Trial Ended</string>
-    <string name="inf_trial_ended_body" formatted="false">Your core gestures, launchers, and 3 themes stay free forever. Your SAF sync files, custom themes, and extra Gear Sets remain safely saved on your device — unlock your one-time $5 Founder\'s Key anytime to resume using them.</string>
+    <string name="inf_trial_ended_body" formatted="false">Your core gestures, launchers, and 3 themes stay free forever. Your SAF sync files, custom themes, and extra Gear Sets remain safely saved on your device — unlock your one-time $3 Founder\'s Key anytime to resume using them.</string>
     <string name="inf_trial_continue_free">Continue Free</string>
     <string name="sdeck_preset_cinema">Film</string>
     <string name="sdeck_preset_podcast">Voice</string>

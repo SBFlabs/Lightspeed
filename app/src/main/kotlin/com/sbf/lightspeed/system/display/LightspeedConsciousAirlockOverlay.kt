@@ -174,7 +174,12 @@ object LightspeedConsciousAirlockOverlay {
     }
 
     fun onScreenLocked() {
-        sessionEngine.onScreenLocked(SystemClock.elapsedRealtime())
+        val now = SystemClock.elapsedRealtime()
+        val stampedPkg = sessionEngine.onScreenLocked(now)
+        val ctx = com.sbf.lightspeed.LightspeedAccessibilityService.instance
+        if (stampedPkg != null && ctx != null) {
+            runtimePrefs(ctx).edit().putLong("$KEY_GRACE_PREFIX$stampedPkg", now).apply()
+        }
         dismiss()
     }
 

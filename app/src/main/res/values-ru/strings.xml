@@ -95,20 +95,20 @@
     <string name="wn_offline_free_tagline" formatted="false">Офлайн · Ноль телеметрии · Бесплатно навсегда</string>
     <string name="wn_dont_show_again">Больше не показывать</string>
     <string name="wn_mission_unlocked">Спасибо за активацию Lightspeed ∞ — вы помогаете Lightspeed оставаться бесплатным, офлайн и открытым на GitHub.</string>
-    <string name="wn_mission_locked">Lightspeed ∞ ($5 разово на Buy Me a Coffee · Google Pay) открывает все фирменные темы, синхронизацию между устройствами и безлимит Наборов кокпита. Нажмите, чтобы узнать больше или ввести ключ.</string>
+    <string name="wn_mission_locked">Lightspeed ∞ ($3 разово на Buy Me a Coffee · Google Pay) открывает все фирменные темы, синхронизацию между устройствами и безлимит Наборов кокпита. Нажмите, чтобы узнать больше или ввести ключ.</string>
     <string name="wn_badge_new">НОВОЕ</string>
     <string name="wn_badge_polished">УЛУЧШЕНО</string>
     <string name="wn_badge_fixed">ИСПРАВЛЕНО</string>
     <string name="wn_badge_hood">ВНУТРИ</string>
-    <string name="wn_hl_t1">Настройки HUD, Шлюз и синхронизация в 1 тап</string>
-    <string name="wn_hl_b1">Добавили Центр X, переключатели эффектов тяги и скрытия ручек в Telemetry HUD, темы Infinity Event Horizon и Monolith для Шлюза, анимированную кнопку быстрой синхронизации на свёрнутой карточке и подсветку края после настройки.</string>
-    <string name="wn_hl_t2">Подсказки жестов, ландшафт и дизайн</string>
-    <string name="wn_hl_b2">Добавили зеркальные анимации-подсказки для левого и правого краёв, сделали Центральный пульт компактнее в низком ландшафте, обновили Справочник и карточки «Что нового», улучшили Набор 1 и разделили иконки Батареи и Стража.</string>
-    <string name="wn_hl_t3">Шторка, вырез, HUD и двигатели тяги</string>
-    <string name="wn_hl_b3">Исправили срабатывание Шлюза после закрытия шторки уведомлений, охват верхнего сенсора под каплевидным вырезом, работу Telemetry HUD без скачков ширины поверх видео и плавную тягу на адаптивных экранах.</string>
-    <string name="wn_hl_t4">Кэш 120 Гц, рефакторинг и локали</string>
-    <string name="wn_hl_b4">Убрали чтение настроек и шрифтов в каждом кадре Telemetry HUD, сократили крупные модули ниже 1000 строк, исправили переносы кнопок в ES/PT/RU/AR и добавили лицензию Apache 2.0 для AndroidHiddenApiBypass.</string>
-    <string name="wn_hl_footnote">Примечание: Центр управления работает в одном плавающем окне, плавно переключая экраны внутри него, чтобы тосты, длинные скриншоты и превью не перекрывались (видео может перейти в PiP на некоторых устройствах; Category Cruise, Кокпит, Поисковый хаб и Панели остаются без PiP). Вкладка действий вернулась к двойному макету Привычки / Напоминания.</string>
+    <string name="wn_hl_t1">Устранена утечка наложенных окон</string>
+    <string name="wn_hl_b1">Исправили утечку с v1.6.2, из-за которой невидимые слои Левого дефлектора и Верхнего края накапливались при разблокировке и поворотах экрана, постепенно замедляя телефон.</string>
+    <string name="wn_hl_t2">Фон от края до края в Material 3</string>
+    <string name="wn_hl_b2">Объединили затемнение фона Центрального пульта в Material 3 и режиме скриншот-блюра, чтобы оно ровно покрывало и строку состояния, и жестовую панель навигации.</string>
+    <string name="wn_hl_t3">Отметка «Готово» и живая синхронизация</string>
+    <string name="wn_hl_b3">Нажатие «Готово» в уведомлении сразу синхронизируется, чтобы то же уведомление исчезало на остальных устройствах при разблокировке, открытии Category Cruise или вкладки Задач — включая просроченные напоминания до полуночи.</string>
+    <string name="wn_hl_t4">Льготное время Шлюза и автопроверки</string>
+    <string name="wn_hl_b4">Краткая блокировка экрана во время долгой игры или видео в Астрошлюзе теперь сохраняет полный период отсрочки при разблокировке, а проверки сборки защищают от возврата ошибок.</string>
+    <string name="wn_hl_footnote">Заметка для сообщества: частая установка тестовых сборок перезапускала службу на наших устройствах и скрывала накопление слоёв, пока пользователь не сообщил об этом. Спасибо — отзывы через GitHub, приватные отчёты безопасности, почту, Reddit или XDA всегда ценны.</string>
     <string name="wn_supporter_title_unlocked">💙 Спасибо, основатель Lightspeed ∞</string>
     <string name="wn_supporter_title_locked">💙 Поддержать независимую разработку</string>
     <string name="wn_supporter_body_unlocked" formatted="false">Спасибо за поддержку независимого офлайн-проекта для Android. Благодаря вам ядро Lightspeed остаётся бесплатным, без рекламы и с открытым кодом на GitHub.\n\nЗвёздочка репозиторию на GitHub точно так же помогает другим узнать о Lightspeed.</string>
@@ -151,7 +151,7 @@
     <string name="core_restore_dialog_confirm">Выбрать файл копии</string>
     <string name="core_cancel">Отмена</string>
     <string name="inf_subtitle_unlocked">Панель полёта открыта • Пожизненный основатель</string>
-    <string name="inf_subtitle_locked">Разовая лицензия основателя $5 · Нажмите на любой бонус для обзора</string>
+    <string name="inf_subtitle_locked">Разовая лицензия основателя $3 · Нажмите на любой бонус для обзора</string>
     <string name="inf_context_pill">Открывает %1$s и все бонусы основателя навсегда</string>
     <string name="inf_perk_themes_title">Все темы Infinity и безлимитные наборы</string>
     <string name="inf_perk_themes_sub">Центр управления, Кокпит, Трекпад и курсоры, Шлюз фокуса</string>
@@ -160,14 +160,14 @@
     <string name="inf_perk_trackpad_title">12 курсоров и стилей трекпада</string>
     <string name="inf_perk_trackpad_sub">7 тактических курсоров + 5 профилированных корпусов</string>
     <string name="inf_perk_craft_title">Поддержка независимой офлайн-разработки</string>
-    <string name="inf_perk_craft_sub" formatted="false">Помогите Lightspeed оставаться офлайн, без рекламы и развиваться — разовая лицензия основателя $5.</string>
+    <string name="inf_perk_craft_sub" formatted="false">Помогите Lightspeed оставаться офлайн, без рекламы и развиваться — разовая лицензия основателя $3.</string>
     <string name="inf_btn_rocket_fuel">Угостить канистрой топлива</string>
     <string name="inf_founder_extra_support">Хотите ещё сильнее поддержать развитие? Разовый донат или ежемесячная поддержка помогают выпускать обновления.</string>
     <string name="inf_key_active">✓ КЛЮЧ АКТИВЕН: %1$s</string>
     <string name="inf_cd_hide_key">Скрыть ключ</string>
     <string name="inf_cd_reveal_key">Показать ключ</string>
     <string name="inf_close_deck">Закрыть панель</string>
-    <string name="inf_get_btn">Получить ключ основателя — $5</string>
+    <string name="inf_get_btn">Получить ключ основателя — $3</string>
     <string name="inf_get_btn_sub">Карты и Google Pay · Ключ сразу</string>
     <string name="inf_google_play_note">Аккаунт Buy Me a Coffee не требуется (карты и Google Pay). Ключ LSINF отображается сразу после оплаты и включает бесплатный код Google Play после релиза.</string>
     <string name="inf_have_key_toggle_closed">Уже есть ключ? Введите ключ активации ▾</string>
@@ -180,9 +180,9 @@
     <string name="inf_err_invalid">Неверный ключ Infinity. Проверьте код.</string>
     <string name="inf_authorize_key">Активировать ключ</string>
     <string name="inf_preview_title">★ Предпросмотр: %1$s</string>
-    <string name="inf_preview_sub">Лицензия основателя ($5 разово) открывает все темы Infinity, безлимитные наборы и стили.</string>
+    <string name="inf_preview_sub">Лицензия основателя ($3 разово) открывает все темы Infinity, безлимитные наборы и стили.</string>
     <string name="inf_preview_revert">Вернуть</string>
-    <string name="inf_btn_get_key_short">Ключ ($5)</string>
+    <string name="inf_btn_get_key_short">Ключ ($3)</string>
     <string name="inf_btn_enter_key_short">Ввести ключ</string>
     <string name="wn_btn_enter_key">Ввести ключ</string>
     <string name="gb_readme_title">Главный справочник (GitHub README)</string>
@@ -281,7 +281,7 @@
     <string name="ck_browse_13_themes">◈ ОБЗОР 13 ТЕМ (ПАНЕЛЬ ПОЛЁТА) ▸</string>
     <string name="ck_preview_bar_hdr">★ ПРОСМОТР: %1$s</string>
     <string name="ck_preview_exit">✕ ВЫХОД</string>
-    <string name="ck_preview_get_key">★ КЛЮЧ ($5 · GOOGLE PAY)</string>
+    <string name="ck_preview_get_key">★ КЛЮЧ ($3 · GOOGLE PAY)</string>
     <string name="ck_preview_enter_key">ВВЕСТИ КЛЮЧ</string>
     <string name="ck_gear_tip_1_left">Тяните вправо для смены набора · влево для отмены</string>
     <string name="ck_gear_tip_1_right">Тяните влево для смены набора · вправо для отмены</string>
@@ -1351,11 +1351,11 @@
     <string name="about_btn_lang">Ошибка перевода</string>
     <string name="about_hint_browser">Откроет предзаполненную страницу в браузере. Ничего не отправляется, пока вы сами не подтвердите отправку.</string>
     <string name="about_gpay_note">Buy Me a Coffee (Lightspeed ∞) поддерживает Google Pay.</string>
-    <string name="about_founder_title_locked">Лицензия основателя Lightspeed ∞ ($5)</string>
+    <string name="about_founder_title_locked">Лицензия основателя Lightspeed ∞ ($3)</string>
     <string name="about_founder_sub_locked">Разовая офлайн-разблокировка: 10 стеклянных тем, ∞ наборов, фигурные контуры и стили трекпада. Карты и Google Pay · Мгновенный ключ.</string>
     <string name="inf_pricing_note" formatted="false">Включает бесплатный код Google Play, если приложение выйдет там. Разовая или ежемесячная поддержка на Buy Me a Coffee ускоряет обновления.</string>
-    <string name="about_founder_pricing_note" formatted="false">$5 разово навсегда · Без подписок. Ранние основатели сохраняют доступ навсегда.</string>
-    <string name="wn_supporter_pricing_note" formatted="false">Разовая пожизненная лицензия за $5 без подписок — каждый ранний основатель сохраняет полный доступ навсегда.</string>
+    <string name="about_founder_pricing_note" formatted="false">$3 разово навсегда · Без подписок. Ранние основатели сохраняют доступ навсегда.</string>
+    <string name="wn_supporter_pricing_note" formatted="false">Разовая пожизненная лицензия за $3 без подписок — каждый ранний основатель сохраняет полный доступ навсегда.</string>
     <string name="about_founder_title_unlocked">★ Основатель Lightspeed ∞ активен</string>
     <string name="about_founder_sub_unlocked">Спасибо за поддержку независимой офлайн-разработки. Нажмите, чтобы посмотреть ключ.</string>
     <string name="about_no_browser">Браузер не найден; ссылка скопирована</string>
@@ -1398,7 +1398,7 @@
     <string name="fc_browse_13_themes">Обзор 13 тем ▸</string>
     <string name="fc_inf_footer_locked">Lightspeed ∞</string>
     <string name="fc_inf_footer_unlocked">★ Основатель</string>
-    <string name="fc_inf_upgrade_gold">ОТКРЫТЬ LIGHTSPEED ∞ · $5</string>
+    <string name="fc_inf_upgrade_gold">ОТКРЫТЬ LIGHTSPEED ∞ · $3</string>
     <string name="fc_inf_perks_short">Все темы + ∞ наборов ▸</string>
     <string name="wd_sec_hdr">СИСТЕМНЫЙ ИММУНИТЕТ И СТОРОЖА</string>
     <string name="wd_fortified">УКРЕПЛЕНО</string>
@@ -2620,9 +2620,9 @@
     <string name="inf_perk_sync_title">Живая синхронизация и автобэкап (SAF)</string>
     <string name="inf_perk_sync_sub">Постоянный автобэкап на одном телефоне или синхронизация между устройствами (локально, облако и WebDAV)</string>
     <string name="fc_inf_footer_trial">∞ Пробный · %1$dд</string>
-    <string name="fc_inf_trial_upgrade" formatted="false">∞ ПРОБНЫЙ · ОСТАЛОСЬ %1$dД — КЛЮЧ ЗА $5</string>
+    <string name="fc_inf_trial_upgrade" formatted="false">∞ ПРОБНЫЙ · ОСТАЛОСЬ %1$dД — КЛЮЧ ЗА $3</string>
     <string name="inf_trial_ended_title">7-дневный пробный период Infinity завершён</string>
-    <string name="inf_trial_ended_body" formatted="false">Основные жесты, лаунчеры и 3 темы остаются бесплатными навсегда. Ваши файлы SAF, темы и дополнительные Gear Sets надёжно сохранены на устройстве — разблокируйте ключ основателя ($5 один раз) в любое время.</string>
+    <string name="inf_trial_ended_body" formatted="false">Основные жесты, лаунчеры и 3 темы остаются бесплатными навсегда. Ваши файлы SAF, темы и дополнительные Gear Sets надёжно сохранены на устройстве — разблокируйте ключ основателя ($3 один раз) в любое время.</string>
     <string name="inf_trial_continue_free">Продолжить бесплатно</string>
     <string name="sdeck_preset_cinema">Кино</string>
     <string name="sdeck_preset_podcast">Голос</string>

@@ -294,6 +294,7 @@ fun MainSettingsScreen(
     }
 
     val isBoundedWindowBlur = CentralCommandActivity.isBoundedWindowBlurActive
+    val useComposeOuterScrim = CentralCommandOverlayHost.isShowing()
     val entranceSlidePx = with(androidx.compose.ui.platform.LocalDensity.current) { 18.dp.toPx() }
 
     Box(
@@ -303,11 +304,20 @@ fun MainSettingsScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer {
-                        val enterProgress = (1f - entrySlideFraction.value).coerceIn(0f, 1f)
-                        alpha = (targetScrimOpacity * enterProgress).coerceIn(0f, 0.95f)
-                    }
-                    .background(Color.Black)
+                    .then(
+                        if (useComposeOuterScrim) {
+                            Modifier
+                                .graphicsLayer {
+                                    val enterProgress = (1f - entrySlideFraction.value).coerceIn(0f, 1f)
+                                    alpha = (targetScrimOpacity * enterProgress).coerceIn(0f, 0.95f)
+                                }
+                                .background(Color.Black)
+                        } else {
+                            // Activity host drives edge-to-edge FLAG_DIM_BEHIND across status & nav bars;
+                            // keep this full-size transparent scrim layer for outside tap & long-press dismiss.
+                            Modifier
+                        }
+                    )
                     .overlayScrimDismiss(
                         context = context,
                         onTapOutside = { dismissAction() }

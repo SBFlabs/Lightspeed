@@ -298,13 +298,11 @@ class CentralCommandActivity : ComponentActivity() {
                 }
             }
 
-            // Only dim at WindowManager level when bounded native blur is active (no Compose outer scrim),
-            // scaling smoothly with open/close transition progress so dim never pops early or lingers.
-            val targetWindowDim = if (useNative) {
-                BackdropBlurModeManager.scaleTransitionDimAmount(effectiveDimAmount, progress)
-            } else {
-                0f
-            }
+            // Always drive WindowManager FLAG_DIM_BEHIND for Central Command's outer backdrop
+            // (both bounded native blur AND Material 3 / screenshot-blur modes) so the dimmed
+            // backdrop spans 100% edge-to-edge behind status bar & gesture navigation bar instead
+            // of clipping inside the floating window's Compose bounds.
+            val targetWindowDim = BackdropBlurModeManager.scaleTransitionDimAmount(effectiveDimAmount, progress)
             if (kotlin.math.abs(lastAppliedWindowDim - targetWindowDim) > 0.004f || targetWindowDim == 0f) {
                 BackdropBlurModeManager.applyWindowDimAmount(window, targetWindowDim)
                 lastAppliedWindowDim = targetWindowDim
@@ -313,7 +311,12 @@ class CentralCommandActivity : ComponentActivity() {
         } else {
             isCrossWindowBlurActive = false
             isBoundedWindowBlurActive = false
-            BackdropBlurModeManager.applyWindowDimAmount(window, 0f)
+            val progress = windowTransitionFraction.coerceIn(0f, 1f)
+            val targetWindowDim = BackdropBlurModeManager.scaleTransitionDimAmount(effectiveDimAmount, progress)
+            if (kotlin.math.abs(lastAppliedWindowDim - targetWindowDim) > 0.004f || targetWindowDim == 0f) {
+                BackdropBlurModeManager.applyWindowDimAmount(window, targetWindowDim)
+                lastAppliedWindowDim = targetWindowDim
+            }
             return 0
         }
     }

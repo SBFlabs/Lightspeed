@@ -87,9 +87,11 @@ object LightspeedSafSyncEngine {
     @Volatile private var activeRunStartMs: Long = 0L
     @Volatile private var activeRunJob: Job? = null
     private var debounceJob: Job? = null
-    @Volatile private var pendingCoalescedSync = false
+    @Volatile private var pendingCoalescedMode: SafSyncMergeLogic.SyncPassMode? = null
     @Volatile private var lastAutoPullSuccessMs = 0L
+    @Volatile private var lastActionsPullSuccessMs = 0L
     @Volatile private var lastAutoPullDispatchMs = 0L
+    @Volatile private var lastActionsPullDispatchMs = 0L
     @Volatile private var lastScreenTimePullMs = 0L
 
     private val observerLock = Any()
@@ -226,13 +228,21 @@ object LightspeedSafSyncEngine {
             .commit()
     }
 
-    /** Lightweight, debounced/coalesced Screen Unlock entry point (`ACTION_USER_PRESENT`). */
+    /** Clears pending-dirty flag synchronously after an awaited notification Mark Done push succeeds. */
+    fun clearPendingDirtySync(context: Context) {
+        val appCtx = context.applicationContext
+        appCtx.defaultPrefs().edit()
+            .putBoolean(LightspeedPreferences.KEY_SAF_SYNC_PENDING_DIRTY, false)
+            .commit()
+    }
+
+    /** Lightweight, debounced/coalesced Screen Unlock entry point (`ACTION_USER_PRESENT` or unlocked `ACTION_SCREEN_ON`). */
     fun onScreenUnlocked(context: Context) {
         val appCtx = context.applicationContext
         setScreenInteractive(appCtx, true)
         scheduleAutoPull(
             context = appCtx,
-            minIntervalMs = AUTO_PULL_COOLDOWN_MS,
+            minIntervalMs = AUTO_PULL_INTERACTIVE_COOLDOWN_MS,
             source = PullSource.SCREEN_UNLOCK
         )
     }
@@ -345,7 +355,7 @@ object LightspeedSafSyncEngine {
             activeRunId = runIdGenerator.incrementAndGet()
             activeRunJob?.cancel()
             activeRunJob = null
-            pendingCoalescedSync = false
+            pendingCoalescedMode = null
         }
         appCtx.defaultPrefs().edit()
             .remove(LightspeedPreferences.KEY_SAF_SYNC_TREE_URI)
@@ -518,6 +528,25 @@ object LightspeedSafSyncEngine {
         job != null && job.isActive && (System.currentTimeMillis() - activeRunStartMs) < SAF_SYNC_TIMEOUT_MS
     }
 
+    private fun enqueueCoalescedMode(mode: SafSyncMergeLogic.SyncPassMode) {
+        synchronized(runLock) {
+            pendingCoalescedMode = SafSyncMergeLogic.coalesceSyncPassMode(pendingCoalescedMode, mode)
+        }
+    }
+
+    private suspend fun drainCoalescedIfNeeded(
+        appCtx: Context,
+        uri: Uri,
+        isBackgroundAutoPull: Boolean
+    ) {
+        val nextMode = synchronized(runLock) {
+            val m = pendingCoalescedMode
+            pendingCoalescedMode = null
+            m
+        } ?: return
+        executeSyncPass(appCtx, uri, isBackgroundAutoPull = isBackgroundAutoPull, mode = nextMode)
+    }
+
     fun scheduleDebouncedSync(
         context: Context,
         delayMs: Long = 1500L,
@@ -532,24 +561,21 @@ object LightspeedSafSyncEngine {
             .apply()
         if (!bypassOnEditGate && !getSyncTriggers(appCtx).onEdit) return
         if (isSyncActivelyRunning()) {
-            pendingCoalescedSync = true
+            enqueueCoalescedMode(SafSyncMergeLogic.SyncPassMode.FULL)
             return
         }
         debounceJob?.cancel()
         debounceJob = scope.launch {
             delay(delayMs)
-            executeSyncPass(appCtx, uri, isBackgroundAutoPull = false)
-            if (pendingCoalescedSync) {
-                pendingCoalescedSync = false
-                executeSyncPass(appCtx, uri, isBackgroundAutoPull = false)
-            }
+            executeSyncPass(appCtx, uri, isBackgroundAutoPull = false, mode = SafSyncMergeLogic.SyncPassMode.FULL)
+            drainCoalescedIfNeeded(appCtx, uri, isBackgroundAutoPull = false)
         }
     }
 
     /**
      * Throttled automatic pull/sync for foreground/unlock/Search Hub/Screen Time open.
-     * Coalesces with active syncs and only enforces full [minIntervalMs] cooldown after a successful sync
-     * so transient cold-start provider retries are never penalized for 60s.
+     * Coalesces with active syncs and only enforces full [minIntervalMs] cooldown after a successful full sync
+     * so partial passes (Screen Time / Actions) and cold-start provider retries never penalize full pulls.
      */
     fun scheduleAutoPull(
         context: Context,
@@ -581,7 +607,7 @@ object LightspeedSafSyncEngine {
             return
         }
         if (isSyncActivelyRunning()) {
-            pendingCoalescedSync = true
+            enqueueCoalescedMode(SafSyncMergeLogic.SyncPassMode.FULL)
             return
         }
         lastAutoPullDispatchMs = now
@@ -589,17 +615,89 @@ object LightspeedSafSyncEngine {
         debounceJob?.cancel()
         debounceJob = scope.launch {
             delay(initialDelayMs)
-            executeSyncPass(appCtx, uri, isBackgroundAutoPull = true)
-            if (pendingCoalescedSync) {
-                pendingCoalescedSync = false
-                executeSyncPass(appCtx, uri, isBackgroundAutoPull = true)
-            }
+            executeSyncPass(appCtx, uri, isBackgroundAutoPull = true, mode = SafSyncMergeLogic.SyncPassMode.FULL)
+            drainCoalescedIfNeeded(appCtx, uri, isBackgroundAutoPull = true)
         }
     }
 
     /**
+     * Lightweight Actions-only pull for Category Cruise and Search Hub Actions tab.
+     * Uses its own cooldown independent of Screen-Time-only passes so cross-device "Mark Done"
+     * dismissals always propagate rapidly without scanning Notes or Config Vault.
+     */
+    fun requestActionsPull(
+        context: Context,
+        minIntervalMs: Long = AUTO_PULL_INTERACTIVE_COOLDOWN_MS
+    ) {
+        val appCtx = context.applicationContext
+        if (!LightspeedInfinityManager.isUnlocked(appCtx)) return
+        if (!isSyncEnabled(appCtx)) return
+        if (!getSyncScope(appCtx).actions) return
+        val uri = getTreeUri(appCtx) ?: return
+        val hasPendingDirty = appCtx.defaultPrefs().getBoolean(LightspeedPreferences.KEY_SAF_SYNC_PENDING_DIRTY, false)
+        val triggerEnabled = getSyncTriggers(appCtx).appOpen || hasPendingDirty
+        val now = System.currentTimeMillis()
+        if (!SafSyncMergeLogic.shouldDispatchAutoPull(
+                triggerEnabled = triggerEnabled,
+                hasPendingDirty = hasPendingDirty,
+                nowMs = now,
+                lastSuccessMs = lastActionsPullSuccessMs,
+                lastDispatchMs = lastActionsPullDispatchMs,
+                cooldownMs = minIntervalMs,
+                inFlightGuardMs = AUTO_PULL_INFLIGHT_GUARD_MS
+            )
+        ) {
+            return
+        }
+        if (isSyncActivelyRunning()) {
+            enqueueCoalescedMode(SafSyncMergeLogic.SyncPassMode.ACTIONS_ONLY)
+            return
+        }
+        lastActionsPullDispatchMs = now
+        scope.launch {
+            executeSyncPass(appCtx, uri, isBackgroundAutoPull = true, mode = SafSyncMergeLogic.SyncPassMode.ACTIONS_ONLY)
+            drainCoalescedIfNeeded(appCtx, uri, isBackgroundAutoPull = true)
+        }
+    }
+
+    /**
+     * Awaited fast Actions-only push for notification "Mark Done" inside `BroadcastReceiver.goAsync()`.
+     * Bypasses the `onEdit` trigger gate and skips Notes/Screen Time/Vault so `actions.json` is
+     * flushed before Android drops the broadcast execution window.
+     */
+    suspend fun pushActionsNow(context: Context, timeoutMs: Long = 7_500L): Boolean = withContext(Dispatchers.IO) {
+        val appCtx = context.applicationContext
+        if (!LightspeedInfinityManager.isUnlocked(appCtx)) return@withContext false
+        if (!isSyncEnabled(appCtx)) return@withContext false
+        if (!getSyncScope(appCtx).actions) return@withContext false
+        val uri = getTreeUri(appCtx) ?: return@withContext false
+        debounceJob?.cancel()
+        val pushed = withTimeoutOrNull(timeoutMs) {
+            val runningJob = synchronized(runLock) { activeRunJob }
+            if (runningJob != null && runningJob.isActive) {
+                try {
+                    runningJob.join()
+                } catch (_: Exception) {
+                }
+            }
+            val result = executeSyncPass(
+                context = appCtx,
+                treeUri = uri,
+                isBackgroundAutoPull = false,
+                mode = SafSyncMergeLogic.SyncPassMode.ACTIONS_ONLY
+            )
+            result.state == SyncState.SYNCED
+        } ?: false
+        if (pushed) {
+            scope.launch { drainCoalescedIfNeeded(appCtx, uri, isBackgroundAutoPull = true) }
+        }
+        pushed
+    }
+
+    /**
      * Light trigger for Category Cruise enter-view: one Screen-Time-only pass (no notes/actions/vault),
-     * throttled to [SCREEN_TIME_PULL_COOLDOWN_MS], fire-and-forget on IO. No timers, no idle cost.
+     * throttled to [SCREEN_TIME_PULL_COOLDOWN_MS], fire-and-forget on IO. Never poisons full/Actions cooldown
+     * and always drains any coalesced sync queued while it was running.
      */
     fun requestScreenTimePull(context: Context) {
         val appCtx = context.applicationContext
@@ -610,10 +708,14 @@ object LightspeedSafSyncEngine {
         val uri = getTreeUri(appCtx) ?: return
         val now = System.currentTimeMillis()
         if (now - lastScreenTimePullMs < SCREEN_TIME_PULL_COOLDOWN_MS) return
-        if (isSyncActivelyRunning()) return
+        if (isSyncActivelyRunning()) {
+            enqueueCoalescedMode(SafSyncMergeLogic.SyncPassMode.SCREEN_TIME_ONLY)
+            return
+        }
         lastScreenTimePullMs = now
         scope.launch {
-            executeSyncPass(appCtx, uri, isBackgroundAutoPull = true, screenTimeOnly = true)
+            executeSyncPass(appCtx, uri, isBackgroundAutoPull = true, mode = SafSyncMergeLogic.SyncPassMode.SCREEN_TIME_ONLY)
+            drainCoalescedIfNeeded(appCtx, uri, isBackgroundAutoPull = true)
         }
     }
 
@@ -624,14 +726,16 @@ object LightspeedSafSyncEngine {
         }
         val uri = getTreeUri(appCtx) ?: return@withContext refreshStatus(appCtx)
         debounceJob?.cancel()
-        executeSyncPass(appCtx, uri, isBackgroundAutoPull = false)
+        val res = executeSyncPass(appCtx, uri, isBackgroundAutoPull = false, mode = SafSyncMergeLogic.SyncPassMode.FULL)
+        drainCoalescedIfNeeded(appCtx, uri, isBackgroundAutoPull = false)
+        res
     }
 
     private suspend fun executeSyncPass(
         context: Context,
         treeUri: Uri,
         isBackgroundAutoPull: Boolean,
-        screenTimeOnly: Boolean = false
+        mode: SafSyncMergeLogic.SyncPassMode = SafSyncMergeLogic.SyncPassMode.FULL
     ): SyncStatusInfo = withContext(Dispatchers.IO) {
         val currentJob = coroutineContext[Job]
         val myRunId: Long
@@ -639,7 +743,7 @@ object LightspeedSafSyncEngine {
             val now = System.currentTimeMillis()
             val existingJob = activeRunJob
             if (existingJob != null && existingJob.isActive && (now - activeRunStartMs) < SAF_SYNC_TIMEOUT_MS) {
-                pendingCoalescedSync = true
+                pendingCoalescedMode = SafSyncMergeLogic.coalesceSyncPassMode(pendingCoalescedMode, mode)
                 return@withContext _status.value
             }
             myRunId = runIdGenerator.incrementAndGet()
@@ -702,110 +806,81 @@ object LightspeedSafSyncEngine {
                     val deviceId = getOrCreateDeviceId(context)
                     val domainErrors = mutableListOf<String>()
 
-                    if (syncScope.notes && !screenTimeOnly) {
+                    val isFull = (mode == SafSyncMergeLogic.SyncPassMode.FULL)
+                    val runActions = (mode == SafSyncMergeLogic.SyncPassMode.FULL || mode == SafSyncMergeLogic.SyncPassMode.ACTIONS_ONLY)
+                    val runScreenTime = (mode == SafSyncMergeLogic.SyncPassMode.FULL || mode == SafSyncMergeLogic.SyncPassMode.SCREEN_TIME_ONLY)
+
+                    suspend fun runDomain(label: String, recordError: Boolean = true, block: suspend () -> Boolean) {
                         try {
-                            if (SafSyncDomainWorkers.syncNotes(context, resolver, treeUri, syncRootId, deviceId)) {
-                                anyLocalChange = true
-                            }
+                            if (block()) anyLocalChange = true
                         } catch (e: SecurityException) {
                             throw e
                         } catch (e: kotlinx.coroutines.CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            Log.e(TAG, "Notes sync failed", e)
-                            domainErrors.add("Notes: ${e.message?.take(60) ?: e.javaClass.simpleName}")
-                        }
-                    }
-                    if (syncScope.actions && !screenTimeOnly) {
-                        try {
-                            if (SafSyncDomainWorkers.syncActions(context, resolver, treeUri, syncRootId)) {
-                                anyLocalChange = true
+                            if (recordError) {
+                                Log.e(TAG, "$label sync failed", e)
+                                domainErrors.add("$label: ${e.message?.take(60) ?: e.javaClass.simpleName}")
+                            } else {
+                                Log.w(TAG, "$label sync skipped (${e.message})")
                             }
-                        } catch (e: SecurityException) {
-                            throw e
-                        } catch (e: kotlinx.coroutines.CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            Log.e(TAG, "Actions sync failed", e)
-                            domainErrors.add("Actions: ${e.message?.take(60) ?: e.javaClass.simpleName}")
-                        }
-                    }
-                    if (syncScope.screenTime) {
-                        try {
-                            if (SafSyncDomainWorkers.syncScreenTimeConfig(context, resolver, treeUri, syncRootId)) {
-                                anyLocalChange = true
-                            }
-                            if (SafSyncDomainWorkers.syncDailyScreenTimeUsage(
-                                    context = context,
-                                    resolver = resolver,
-                                    treeUri = treeUri,
-                                    syncRootId = syncRootId,
-                                    deviceId = deviceId,
-                                    currentSnapshots = _remoteScreenTimeSnapshots.value,
-                                    onUpdateSnapshots = { updated ->
-                                        if (activeRunId == myRunId) _remoteScreenTimeSnapshots.value = updated
-                                    }
-                                )
-                            ) {
-                                anyLocalChange = true
-                            }
-                        } catch (e: SecurityException) {
-                            throw e
-                        } catch (e: kotlinx.coroutines.CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            Log.e(TAG, "Screen Time sync failed", e)
-                            domainErrors.add("Screen Time: ${e.message?.take(60) ?: e.javaClass.simpleName}")
-                        }
-                    }
-                    if (enabledVaultSlices.isNotEmpty() && !screenTimeOnly) {
-                        try {
-                            if (SafSyncDomainWorkers.syncConfigVault(
-                                    context = context,
-                                    resolver = resolver,
-                                    treeUri = treeUri,
-                                    syncRootId = syncRootId,
-                                    deviceId = deviceId,
-                                    enabledSliceIds = enabledVaultSlices
-                                )
-                            ) {
-                                anyLocalChange = true
-                            }
-                        } catch (e: SecurityException) {
-                            throw e
-                        } catch (e: kotlinx.coroutines.CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            Log.e(TAG, "Config Vault sync failed", e)
-                            domainErrors.add("Vault: ${e.message?.take(60) ?: e.javaClass.simpleName}")
                         }
                     }
 
-                    if (!screenTimeOnly) {
-                        try {
-                            if (SafSyncDomainWorkers.syncTriggerConfig(context, resolver, treeUri, syncRootId)) {
-                                anyLocalChange = true
-                            }
-                        } catch (e: SecurityException) {
-                            throw e
-                        } catch (e: kotlinx.coroutines.CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            Log.w(TAG, "Sync trigger prefs sync skipped (${e.message})")
+                    if (syncScope.notes && isFull) {
+                        runDomain("Notes") { SafSyncDomainWorkers.syncNotes(context, resolver, treeUri, syncRootId, deviceId) }
+                    }
+                    if (syncScope.actions && runActions) {
+                        runDomain("Actions") { SafSyncDomainWorkers.syncActions(context, resolver, treeUri, syncRootId) }
+                    }
+                    if (syncScope.screenTime && runScreenTime) {
+                        runDomain("Screen Time") {
+                            val cfgChanged = SafSyncDomainWorkers.syncScreenTimeConfig(context, resolver, treeUri, syncRootId)
+                            val usageChanged = SafSyncDomainWorkers.syncDailyScreenTimeUsage(
+                                context = context,
+                                resolver = resolver,
+                                treeUri = treeUri,
+                                syncRootId = syncRootId,
+                                deviceId = deviceId,
+                                currentSnapshots = _remoteScreenTimeSnapshots.value,
+                                onUpdateSnapshots = { updated ->
+                                    if (activeRunId == myRunId) _remoteScreenTimeSnapshots.value = updated
+                                }
+                            )
+                            cfgChanged || usageChanged
+                        }
+                    }
+                    if (enabledVaultSlices.isNotEmpty() && isFull) {
+                        runDomain("Vault") {
+                            SafSyncDomainWorkers.syncConfigVault(
+                                context = context,
+                                resolver = resolver,
+                                treeUri = treeUri,
+                                syncRootId = syncRootId,
+                                deviceId = deviceId,
+                                enabledSliceIds = enabledVaultSlices
+                            )
+                        }
+                    }
+                    if (isFull) {
+                        runDomain("Sync trigger prefs", recordError = false) {
+                            SafSyncDomainWorkers.syncTriggerConfig(context, resolver, treeUri, syncRootId)
                         }
                     }
 
-                    if (syncScope.screenTime && activeRunId == myRunId) {
+                    if (syncScope.screenTime && runScreenTime && activeRunId == myRunId) {
                         // Repaint any visible Screen Time HUD so freshly pulled remote snapshots show immediately.
                         com.sbf.lightspeed.LightspeedCruiseHudPods.onSnapshotUpdated?.invoke()
                     }
 
-                    val inv = try {
-                        SafSyncDomainWorkers.inspectRemoteFolderLocked(resolver, treeUri)
-                    } catch (_: Exception) {
-                        _remoteInventory.value
+                    if (isFull) {
+                        val inv = try {
+                            SafSyncDomainWorkers.inspectRemoteFolderLocked(resolver, treeUri)
+                        } catch (_: Exception) {
+                            _remoteInventory.value
+                        }
+                        if (activeRunId == myRunId) _remoteInventory.value = inv
                     }
-                    if (activeRunId == myRunId) _remoteInventory.value = inv
 
                     if (domainErrors.isNotEmpty()) {
                         val summary = domainErrors.joinToString("; ").take(140)
@@ -817,12 +892,17 @@ object LightspeedSafSyncEngine {
                         err
                     } else {
                         val now = System.currentTimeMillis()
-                        lastAutoPullSuccessMs = now
+                        if (SafSyncMergeLogic.shouldUpdateFullPullTimestamp(mode)) {
+                            lastAutoPullSuccessMs = now
+                        }
+                        if (syncScope.actions && runActions) {
+                            lastActionsPullSuccessMs = now
+                        }
                         context.defaultPrefs().edit()
                             .putLong(LightspeedPreferences.KEY_SAF_SYNC_LAST_TS, now)
                             .putString(LightspeedPreferences.KEY_SAF_SYNC_LAST_STATUS, "ok")
                             .apply {
-                                if (!screenTimeOnly) {
+                                if (isFull) {
                                     putBoolean(LightspeedPreferences.KEY_SAF_SYNC_PENDING_DIRTY, false)
                                 }
                             }

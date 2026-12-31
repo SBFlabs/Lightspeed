@@ -728,4 +728,38 @@ object SafSyncMergeLogic {
         if (!hasPendingDirty && nowMs - lastSuccessMs < cooldownMs) return false
         return true
     }
+
+    enum class SyncPassMode {
+        FULL,
+        ACTIONS_ONLY,
+        SCREEN_TIME_ONLY
+    }
+
+    /** Coalesces a queued sync mode with an incoming request without ever dropping a wider domain. */
+    fun coalesceSyncPassMode(pending: SyncPassMode?, incoming: SyncPassMode): SyncPassMode = when {
+        pending == null -> incoming
+        pending == incoming -> pending
+        else -> SyncPassMode.FULL
+    }
+
+    /** Partial passes (Screen Time only / Actions only) must never advance the full-sync cooldown timestamp. */
+    fun shouldUpdateFullPullTimestamp(mode: SyncPassMode): Boolean = (mode == SyncPassMode.FULL)
+
+    /**
+     * Decides whether an active posted reminder notification for [item] should be dismissed on a
+     * peer device after SAF sync. Handles same-day completions, cross-midnight completions (where
+     * yesterday's reminder was marked done after midnight), and remotely deleted items (`item == null`).
+     */
+    fun shouldDismissActiveNotification(
+        item: ActionItem?,
+        targetDateKey: String?,
+        postDateKey: String?,
+        todayKey: String
+    ): Boolean {
+        if (item == null) return true
+        val effectiveDate = targetDateKey?.trim()?.takeIf { it.isNotEmpty() }
+            ?: postDateKey?.trim()?.takeIf { it.isNotEmpty() }
+            ?: todayKey
+        return item.isDoneToday(effectiveDate) || item.isDoneToday(todayKey)
+    }
 }

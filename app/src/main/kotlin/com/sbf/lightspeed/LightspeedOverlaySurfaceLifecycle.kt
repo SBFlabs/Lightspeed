@@ -4,12 +4,35 @@ import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.util.Log
 import android.view.View
+import android.view.WindowManager
 import com.sbf.lightspeed.system.LightspeedKeyEngine
 import com.sbf.lightspeed.system.LightspeedMediaManager
 import com.sbf.lightspeed.system.LightspeedNotificationListener
 import com.sbf.lightspeed.system.LightspeedPreferences
 import com.sbf.lightspeed.system.defaultPrefs
 import com.sbf.lightspeed.system.logSwallowed
+
+/**
+ * True while a view is registered with [WindowManager] — including the pre-VSync window right
+ * after `wm.addView()` when `parent` is already a `ViewRootImpl` while `isAttachedToWindow` is
+ * still `false`. Always use this instead of bare `isAttachedToWindow` for add/remove lifecycle guards.
+ */
+internal fun View?.isAddedToWindowManager(): Boolean =
+    this != null && (isAttachedToWindow || parent != null)
+
+/**
+ * Safely detaches a view from [WindowManager] whenever it is attached OR still pending first VSync
+ * (`parent != null`), preventing orphaned duplicate overlay windows across rapid visibility updates.
+ */
+internal fun View?.safeRemoveFromWindowManager(wm: WindowManager?, logScope: String) {
+    if (this == null || wm == null) return
+    if (!isAddedToWindowManager()) return
+    try {
+        wm.removeView(this)
+    } catch (e: Exception) {
+        logSwallowed("LightspeedOverlaySurfaceLifecycle", logScope, e)
+    }
+}
 
 /**
  * On-demand WindowManager attachment lifecycle for persistent Accessibility overlays.
@@ -116,8 +139,8 @@ internal fun LightspeedAccessibilityService.shouldAttachNotchCapsuleOverlay(
 internal fun LightspeedAccessibilityService.ensureStatusBarOverlayForHud(): LightspeedStatusBarOverlay? {
     if (!LightspeedPreferences.isMasterFlightArmed(this) || isPassThroughActive) return null
     val existing = statusBarOverlayView
-    if (existing != null && existing.isAttachedToWindow) {
-        existing.visibility = View.VISIBLE
+    if (existing.isAddedToWindowManager()) {
+        existing!!.visibility = View.VISIBLE
         return existing
     }
     setupStatusBarVisualOverlayOnly(defaultPrefs())
@@ -129,13 +152,7 @@ internal fun LightspeedAccessibilityService.detachStatusBarVisualOverlayIfIdle()
     val existing = statusBarOverlayView ?: return
     if (existing.isHudActive()) return
     statusBarOverlayView = null
-    try {
-        if (existing.isAttachedToWindow) {
-            windowManager?.removeView(existing)
-        }
-    } catch (e: Exception) {
-        logSwallowed("LightspeedOverlaySurfaceLifecycle", "detachStatusBarVisualOverlayIfIdle", e)
-    }
+    existing.safeRemoveFromWindowManager(windowManager, "detachStatusBarVisualOverlayIfIdle")
 }
 
 internal fun LightspeedAccessibilityService.syncNotchOverlayAttachment(
@@ -144,9 +161,9 @@ internal fun LightspeedAccessibilityService.syncNotchOverlayAttachment(
 ) {
     if (shouldAttachNotchCapsuleOverlay(prefs, shouldHideTopHud)) {
         val existing = notchOverlayView
-        if (existing == null || !existing.isAttachedToWindow) {
+        if (!existing.isAddedToWindowManager()) {
             setupNotchOverlay()
-        } else if (existing.visibility != View.VISIBLE) {
+        } else if (existing!!.visibility != View.VISIBLE) {
             existing.visibility = View.VISIBLE
             existing.updateCapsuleLayout()
         }
@@ -158,13 +175,7 @@ internal fun LightspeedAccessibilityService.syncNotchOverlayAttachment(
 internal fun LightspeedAccessibilityService.detachNotchOverlayNow() {
     val existing = notchOverlayView ?: return
     notchOverlayView = null
-    try {
-        if (existing.isAttachedToWindow) {
-            windowManager?.removeView(existing)
-        }
-    } catch (e: Exception) {
-        logSwallowed("LightspeedOverlaySurfaceLifecycle", "detachNotchOverlayNow", e)
-    }
+    existing.safeRemoveFromWindowManager(windowManager, "detachNotchOverlayNow")
 }
 
 internal fun LightspeedAccessibilityService.syncLeftWingAttachment(
@@ -181,10 +192,8 @@ internal fun LightspeedAccessibilityService.syncLeftWingAttachment(
             leftWingWindowParams.flags = leftWingWindowParams.flags and android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
         }
         val existing = leftWingOverlayView
-        if (existing == null || !existing.isAttachedToWindow) {
-            existing?.let {
-                try { if (it.isAttachedToWindow) wm.removeView(it) } catch (_: Exception) {}
-            }
+        if (!existing.isAddedToWindowManager()) {
+            existing.safeRemoveFromWindowManager(wm, "syncLeftWingAttachment:stale")
             val wing = LightspeedLeftWingOverlay(this, this)
             wing.isLockscreenPillOnly = pillOnlyMode
             leftWingOverlayView = wing
@@ -192,25 +201,27 @@ internal fun LightspeedAccessibilityService.syncLeftWingAttachment(
                 wm.addView(wing, leftWingWindowParams)
                 wing.updateMetricsDimensions()
                 wing.post {
-                    if (wing.isAttachedToWindow || wing.parent != null) {
+                    if (wing.isAddedToWindowManager()) {
                         wing.updateMetricsDimensions()
                         wing.invalidate()
                     }
                 }
             } catch (e: Exception) {
+                leftWingOverlayView = null
                 logSwallowed("LightspeedOverlaySurfaceLifecycle", "syncLeftWingAttachment:add", e)
             }
         } else {
+            val activeWing = existing!!
             if (isCruiseIdle && hadNotTouchable) {
                 try {
-                    wm.updateViewLayout(existing, leftWingWindowParams)
+                    wm.updateViewLayout(activeWing, leftWingWindowParams)
                 } catch (_: Exception) {}
             }
-            existing.setLockscreenPillOnlyMode(pillOnlyMode)
-            if (existing.visibility != View.VISIBLE) {
-                existing.visibility = View.VISIBLE
+            activeWing.setLockscreenPillOnlyMode(pillOnlyMode)
+            if (activeWing.visibility != View.VISIBLE) {
+                activeWing.visibility = View.VISIBLE
             }
-            existing.postInvalidate()
+            activeWing.postInvalidate()
         }
     } else {
         val existing = leftWingOverlayView ?: return
@@ -219,13 +230,7 @@ internal fun LightspeedAccessibilityService.syncLeftWingAttachment(
             return
         }
         leftWingOverlayView = null
-        try {
-            if (existing.isAttachedToWindow) {
-                wm.removeView(existing)
-            }
-        } catch (e: Exception) {
-            logSwallowed("LightspeedOverlaySurfaceLifecycle", "syncLeftWingAttachment:remove", e)
-        }
+        existing.safeRemoveFromWindowManager(wm, "syncLeftWingAttachment:remove")
     }
 }
 
@@ -239,13 +244,13 @@ internal fun LightspeedAccessibilityService.ensureCruiseOverlayAttached(): Light
     if ((windowParams.flags and android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) != 0) {
         windowParams.flags = windowParams.flags and android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
     }
-    if (!view.isAttachedToWindow) {
+    if (!view.isAddedToWindowManager()) {
         try {
             wm.addView(view, windowParams)
             view.visibility = View.VISIBLE
             view.updateMetricsDimensions()
             view.post {
-                if (view.isAttachedToWindow || view.parent != null) {
+                if (view.isAddedToWindowManager()) {
                     view.updateMetricsDimensions()
                     view.invalidate()
                 }
@@ -276,12 +281,6 @@ internal fun LightspeedAccessibilityService.syncCruiseOverlayAttachment(
             existing.visibility = View.GONE
             return
         }
-        if (existing.isAttachedToWindow) {
-            try {
-                wm.removeView(existing)
-            } catch (e: Exception) {
-                logSwallowed("LightspeedOverlaySurfaceLifecycle", "syncCruiseOverlayAttachment:remove", e)
-            }
-        }
+        existing.safeRemoveFromWindowManager(wm, "syncCruiseOverlayAttachment:remove")
     }
 }

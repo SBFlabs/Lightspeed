@@ -687,6 +687,15 @@ def check_overlay_attach_layout_guard() -> list[str]:
         violations.append(
             "[CENTRAL_COMMAND_EDGE_TO_EDGE] CentralCommandActivity must call WindowCompat.setDecorFitsSystemWindows(window, false) and FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS so status & nav bars dim cleanly on tablets"
         )
+    if "val targetWindowDim = if (useNative)" in cc_act or "BackdropBlurModeManager.applyWindowDimAmount(window, 0f)\n            return 0" in cc_act:
+        violations.append(
+            "[CC_M3_EDGE_TO_EDGE_DIM] CentralCommandActivity must drive WindowManager FLAG_DIM_BEHIND for BOTH native-blur AND Material 3 / non-native-blur themes so the backdrop covers status & nav bars edge-to-edge"
+        )
+    main_screen_txt = strip_kotlin_comments((KT_DIR / "settings" / "MainSettingsScreen.kt").read_text(encoding="utf-8"))
+    if "val useComposeOuterScrim = CentralCommandOverlayHost.isShowing()" not in main_screen_txt:
+        violations.append(
+            "[CC_M3_EDGE_TO_EDGE_DIM] MainSettingsScreen must only paint a Compose Color.Black outer backdrop when hosted in CentralCommandOverlayHost (never clipping over Activity FLAG_DIM_BEHIND in Material 3)"
+        )
     if "LightspeedOverlayDismissCoordinator.dismissAll" not in cc_act:
         violations.append(
             "[OUTSIDE_TOUCH_LONG_PRESS] CentralCommandActivity must preserve long-press outside-window dismissAll alongside short-tap dismiss"
@@ -711,6 +720,30 @@ def check_overlay_attach_layout_guard() -> list[str]:
         if banned in en_strings:
             violations.append(
                 f"[INFINITY_COPY_HYGIENE] values/strings.xml contains banned copy {banned!r}; use clean honest wording"
+            )
+    # Guard against pre-VSync WindowManager orphan/duplicate overlay leaks (v1.6.2 Samsung S26 Ultra bug):
+    # Bare `isAttachedToWindow` (without `parent != null` or `isAddedToWindowManager()`) is false right
+    # after `wm.addView()` until next VSync, causing duplicate Left Deflector / Top Edge windows to stack.
+    wm_lifecycle_files = [
+        KT_DIR / "LightspeedOverlaySurfaceLifecycle.kt",
+        KT_DIR / "LightspeedAccessibilityOverlays.kt",
+        KT_DIR / "system" / "bot" / "LightspeedBotTrackpadOverlay.kt",
+    ]
+    bare_remove_re = re.compile(r"if\s*\([^)]*\.isAttachedToWindow\s*\)[^{;\n]*removeView")
+    bare_recreate_re = re.compile(r"==\s*null\s*\|\|\s*(?:![\w.]+\.isAttachedToWindow|[\w.?]+\.isAttachedToWindow\s*==\s*false)")
+    for path in wm_lifecycle_files:
+        cleaned = strip_kotlin_comments(path.read_text(encoding="utf-8"))
+        rel = path.relative_to(ROOT_DIR).as_posix()
+        for m in bare_remove_re.finditer(cleaned):
+            if "parent" not in m.group(0):
+                ln = cleaned.count("\n", 0, m.start()) + 1
+                violations.append(
+                    f"[WM_ORPHAN_GUARD] {rel}:{ln} -> removeView guarded by bare isAttachedToWindow; use isAddedToWindowManager() / safeRemoveFromWindowManager()"
+                )
+        for m in bare_recreate_re.finditer(cleaned):
+            ln = cleaned.count("\n", 0, m.start()) + 1
+            violations.append(
+                f"[WM_ORPHAN_GUARD] {rel}:{ln} -> overlay attach check uses bare isAttachedToWindow without parent != null; use isAddedToWindowManager()"
             )
     return violations
 

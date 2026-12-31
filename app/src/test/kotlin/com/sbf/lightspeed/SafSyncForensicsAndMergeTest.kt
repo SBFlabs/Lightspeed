@@ -303,4 +303,97 @@ class SafSyncForensicsAndMergeTest {
             )
         )
     }
+
+    @Test
+    fun syncPassMode_coalescingAndFullPullTimestampGuard() {
+        assertEquals(
+            SafSyncMergeLogic.SyncPassMode.ACTIONS_ONLY,
+            SafSyncMergeLogic.coalesceSyncPassMode(null, SafSyncMergeLogic.SyncPassMode.ACTIONS_ONLY)
+        )
+        assertEquals(
+            SafSyncMergeLogic.SyncPassMode.ACTIONS_ONLY,
+            SafSyncMergeLogic.coalesceSyncPassMode(
+                SafSyncMergeLogic.SyncPassMode.ACTIONS_ONLY,
+                SafSyncMergeLogic.SyncPassMode.ACTIONS_ONLY
+            )
+        )
+        assertEquals(
+            SafSyncMergeLogic.SyncPassMode.FULL,
+            SafSyncMergeLogic.coalesceSyncPassMode(
+                SafSyncMergeLogic.SyncPassMode.SCREEN_TIME_ONLY,
+                SafSyncMergeLogic.SyncPassMode.ACTIONS_ONLY
+            )
+        )
+        assertEquals(
+            SafSyncMergeLogic.SyncPassMode.FULL,
+            SafSyncMergeLogic.coalesceSyncPassMode(
+                SafSyncMergeLogic.SyncPassMode.ACTIONS_ONLY,
+                SafSyncMergeLogic.SyncPassMode.FULL
+            )
+        )
+        assertTrue(SafSyncMergeLogic.shouldUpdateFullPullTimestamp(SafSyncMergeLogic.SyncPassMode.FULL))
+        assertFalse(SafSyncMergeLogic.shouldUpdateFullPullTimestamp(SafSyncMergeLogic.SyncPassMode.SCREEN_TIME_ONLY))
+        assertFalse(SafSyncMergeLogic.shouldUpdateFullPullTimestamp(SafSyncMergeLogic.SyncPassMode.ACTIONS_ONLY))
+    }
+
+    @Test
+    fun shouldDismissActiveNotification_handlesCrossMidnightAndDeletedItems() {
+        val dailyPill = com.sbf.lightspeed.search.ActionItem(
+            id = "pill_1",
+            title = "Take Pill",
+            repeatDaily = true,
+            recurrence = com.sbf.lightspeed.search.ActionRecurrenceMode.DAILY,
+            completedDates = listOf("2026-12-30")
+        )
+        // Cross-midnight: fired on 2026-12-30, marked done on 2026-12-30, peer syncs on 2026-12-31
+        assertTrue(
+            SafSyncMergeLogic.shouldDismissActiveNotification(
+                item = dailyPill,
+                targetDateKey = "2026-12-30",
+                postDateKey = "2026-12-30",
+                todayKey = "2026-12-31"
+            )
+        )
+        // Legacy notification without targetDateKey falls back to postDateKey
+        assertTrue(
+            SafSyncMergeLogic.shouldDismissActiveNotification(
+                item = dailyPill,
+                targetDateKey = null,
+                postDateKey = "2026-12-30",
+                todayKey = "2026-12-31"
+            )
+        )
+        // Fresh reminder posted today (2026-12-31) must NOT be dismissed because only yesterday was done
+        assertFalse(
+            SafSyncMergeLogic.shouldDismissActiveNotification(
+                item = dailyPill,
+                targetDateKey = "2026-12-31",
+                postDateKey = "2026-12-31",
+                todayKey = "2026-12-31"
+            )
+        )
+        // Remotely deleted item dismisses lingering notification
+        assertTrue(
+            SafSyncMergeLogic.shouldDismissActiveNotification(
+                item = null,
+                targetDateKey = "2026-12-31",
+                postDateKey = "2026-12-31",
+                todayKey = "2026-12-31"
+            )
+        )
+        // Non-daily item respects done flag
+        val oneTimeDone = com.sbf.lightspeed.search.ActionItem(
+            id = "task_1",
+            title = "Pay bill",
+            done = true
+        )
+        assertTrue(
+            SafSyncMergeLogic.shouldDismissActiveNotification(
+                item = oneTimeDone,
+                targetDateKey = "2026-12-31",
+                postDateKey = "2026-12-31",
+                todayKey = "2026-12-31"
+            )
+        )
+    }
 }

@@ -588,14 +588,14 @@ private fun ReleaseHighlightSectionsContent() {
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         WhatsNewPosterCard(
-            badge = lsString(R.string.wn_badge_new),
+            badge = lsString(R.string.wn_badge_fixed),
             title = lsString(R.string.wn_hl_t1),
             body = lsString(R.string.wn_hl_b1),
-            accent = lsColors.accentInfo,
+            accent = lsColors.accentOk,
             schematicKind = 0
         )
         WhatsNewPosterCard(
-            badge = lsString(R.string.wn_badge_polished),
+            badge = lsString(R.string.wn_badge_fixed),
             title = lsString(R.string.wn_hl_t2),
             body = lsString(R.string.wn_hl_b2),
             accent = primary,
@@ -605,7 +605,7 @@ private fun ReleaseHighlightSectionsContent() {
             badge = lsString(R.string.wn_badge_fixed),
             title = lsString(R.string.wn_hl_t3),
             body = lsString(R.string.wn_hl_b3),
-            accent = lsColors.accentOk,
+            accent = lsColors.accentInfo,
             schematicKind = 2
         )
         WhatsNewPosterCard(
@@ -793,47 +793,88 @@ private fun WhatsNewMiniSchematic(kind: Int, accent: Color) {
         val stroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
         when (kind) {
             0 -> {
-                drawRoundRect(accent, Offset(w * 0.08f, h * 0.12f), Size(w * 0.84f, h * 0.28f), CornerRadius(h * 0.14f), style = stroke)
-                drawLine(accent, Offset(w * 0.26f, h * 0.26f), Offset(w * 0.74f, h * 0.26f), strokeWidth = sw, cap = StrokeCap.Round)
-                drawArc(accent, startAngle = -140f, sweepAngle = 250f, useCenter = false, topLeft = Offset(w * 0.26f, h * 0.50f), size = Size(w * 0.48f, h * 0.42f), style = stroke)
-            }
-            1 -> {
-                drawRoundRect(accent, Offset(w * 0.10f, h * 0.10f), Size(w * 0.80f, h * 0.38f), CornerRadius(h * 0.08f), style = stroke)
-                drawLine(accent, Offset(w * 0.14f, h * 0.62f), Offset(w * 0.14f, h * 0.90f), strokeWidth = sw, cap = StrokeCap.Round)
-                drawLine(accent, Offset(w * 0.22f, h * 0.76f), Offset(w * 0.44f, h * 0.76f), strokeWidth = sw, cap = StrokeCap.Round)
-                drawLine(accent, Offset(w * 0.86f, h * 0.62f), Offset(w * 0.86f, h * 0.90f), strokeWidth = sw, cap = StrokeCap.Round)
-                drawLine(accent.copy(alpha = 0.7f), Offset(w * 0.78f, h * 0.76f), Offset(w * 0.56f, h * 0.76f), strokeWidth = sw, cap = StrokeCap.Round)
-            }
-            2 -> {
-                drawRoundRect(accent, Offset(w * 0.12f, h * 0.08f), Size(w * 0.76f, h * 0.20f), CornerRadius(h * 0.07f), style = stroke)
-                drawCircle(accent, radius = w * 0.055f, center = Offset(w * 0.50f, h * 0.18f))
-                val shield = Path().apply {
-                    moveTo(w * 0.50f, h * 0.38f)
-                    lineTo(w * 0.76f, h * 0.48f)
-                    lineTo(w * 0.76f, h * 0.68f)
-                    lineTo(w * 0.50f, h * 0.92f)
-                    lineTo(w * 0.24f, h * 0.68f)
-                    lineTo(w * 0.24f, h * 0.48f)
+                // Multi-color Fire Hydrant (red) spraying water stream (cyan/accent) onto flame (orange/gold)
+                val hydrantRed = LightspeedTokens.StatusErrorPulse
+                val hydrantStroke = LightspeedTokens.StatusErrorSoft
+                val waterCyan = LightspeedTokens.StatusCyan
+                val flameOrange = LightspeedTokens.StatusCautionAmber
+                val flameGold = LightspeedTokens.StatusGold
+
+                // Hydrant base, body, dome cap & nozzles
+                drawRoundRect(hydrantRed.copy(alpha = 0.85f), Offset(w * 0.08f, h * 0.78f), Size(w * 0.30f, h * 0.09f), CornerRadius(h * 0.04f))
+                drawRoundRect(hydrantRed.copy(alpha = 0.28f), Offset(w * 0.13f, h * 0.38f), Size(w * 0.20f, h * 0.41f), CornerRadius(h * 0.05f))
+                drawRoundRect(hydrantStroke, Offset(w * 0.13f, h * 0.38f), Size(w * 0.20f, h * 0.41f), CornerRadius(h * 0.05f), style = stroke)
+                drawArc(hydrantRed.copy(alpha = 0.35f), startAngle = 180f, sweepAngle = 180f, useCenter = true, topLeft = Offset(w * 0.13f, h * 0.27f), size = Size(w * 0.20f, h * 0.22f))
+                drawArc(hydrantStroke, startAngle = 180f, sweepAngle = 180f, useCenter = false, topLeft = Offset(w * 0.13f, h * 0.27f), size = Size(w * 0.20f, h * 0.22f), style = stroke)
+                drawRoundRect(hydrantStroke, Offset(w * 0.20f, h * 0.21f), Size(w * 0.06f, h * 0.07f), CornerRadius(h * 0.02f))
+                drawRoundRect(waterCyan, Offset(w * 0.33f, h * 0.47f), Size(w * 0.08f, h * 0.09f), CornerRadius(h * 0.02f))
+
+                // Pressurized water stream quenching flame
+                val streamTop = Path().apply {
+                    moveTo(w * 0.41f, h * 0.51f)
+                    quadraticTo(w * 0.56f, h * 0.48f, w * 0.70f, h * 0.58f)
+                }
+                val streamBot = Path().apply {
+                    moveTo(w * 0.41f, h * 0.54f)
+                    quadraticTo(w * 0.56f, h * 0.55f, w * 0.68f, h * 0.67f)
+                }
+                drawPath(streamTop, accent, style = stroke)
+                drawPath(streamBot, waterCyan.copy(alpha = 0.85f), style = Stroke(width = sw * 0.75f, cap = StrokeCap.Round))
+                drawCircle(waterCyan, radius = w * 0.026f, center = Offset(w * 0.57f, h * 0.42f))
+
+                // Layered orange & gold flame (right)
+                val outerFlame = Path().apply {
+                    moveTo(w * 0.76f, h * 0.86f)
+                    quadraticTo(w * 0.60f, h * 0.82f, w * 0.66f, h * 0.60f)
+                    quadraticTo(w * 0.72f, h * 0.46f, w * 0.78f, h * 0.26f)
+                    quadraticTo(w * 0.94f, h * 0.48f, w * 0.90f, h * 0.72f)
+                    quadraticTo(w * 0.88f, h * 0.85f, w * 0.76f, h * 0.86f)
                     close()
                 }
-                drawPath(shield, accent.copy(alpha = 0.15f))
-                drawPath(shield, accent, style = stroke)
+                val innerFlame = Path().apply {
+                    moveTo(w * 0.77f, h * 0.83f)
+                    quadraticTo(w * 0.69f, h * 0.79f, w * 0.73f, h * 0.64f)
+                    quadraticTo(w * 0.77f, h * 0.56f, w * 0.80f, h * 0.46f)
+                    quadraticTo(w * 0.86f, h * 0.60f, w * 0.84f, h * 0.76f)
+                    quadraticTo(w * 0.82f, h * 0.82f, w * 0.77f, h * 0.83f)
+                    close()
+                }
+                drawPath(outerFlame, flameOrange.copy(alpha = 0.34f))
+                drawPath(outerFlame, flameOrange, style = stroke)
+                drawPath(innerFlame, flameGold.copy(alpha = 0.72f))
+            }
+            1 -> {
+                // Edge-to-edge dimmed phone frame with floating card inside
+                drawRoundRect(accent.copy(alpha = 0.18f), Offset(w * 0.18f, h * 0.06f), Size(w * 0.64f, h * 0.88f), CornerRadius(h * 0.12f))
+                drawRoundRect(accent, Offset(w * 0.18f, h * 0.06f), Size(w * 0.64f, h * 0.88f), CornerRadius(h * 0.12f), style = stroke)
+                drawRoundRect(accent, Offset(w * 0.28f, h * 0.24f), Size(w * 0.44f, h * 0.52f), CornerRadius(h * 0.08f), style = stroke)
+            }
+            2 -> {
+                // Check badge + sync arc (cross-device reminder Mark Done)
+                drawRoundRect(accent, Offset(w * 0.10f, h * 0.10f), Size(w * 0.80f, h * 0.32f), CornerRadius(h * 0.10f), style = stroke)
+                val check = Path().apply {
+                    moveTo(w * 0.22f, h * 0.26f)
+                    lineTo(w * 0.30f, h * 0.34f)
+                    lineTo(w * 0.42f, h * 0.20f)
+                }
+                drawPath(check, accent, style = stroke)
+                drawArc(accent, startAngle = -140f, sweepAngle = 250f, useCenter = false, topLeft = Offset(w * 0.26f, h * 0.52f), size = Size(w * 0.48f, h * 0.40f), style = stroke)
             }
             else -> {
-                val pulse = Path().apply {
-                    moveTo(w * 0.06f, h * 0.38f)
-                    lineTo(w * 0.28f, h * 0.38f)
-                    lineTo(w * 0.38f, h * 0.16f)
-                    lineTo(w * 0.50f, h * 0.56f)
-                    lineTo(w * 0.62f, h * 0.26f)
-                    lineTo(w * 0.72f, h * 0.38f)
-                    lineTo(w * 0.94f, h * 0.38f)
+                // Shield + clock hands (Airlock lock-screen grace & guardrails)
+                val shield = Path().apply {
+                    moveTo(w * 0.50f, h * 0.08f)
+                    lineTo(w * 0.84f, h * 0.22f)
+                    lineTo(w * 0.84f, h * 0.56f)
+                    lineTo(w * 0.50f, h * 0.92f)
+                    lineTo(w * 0.16f, h * 0.56f)
+                    lineTo(w * 0.16f, h * 0.22f)
+                    close()
                 }
-                drawPath(pulse, accent, style = stroke)
-                for (i in 0..2) {
-                    val left = w * (0.10f + i * 0.29f)
-                    drawRoundRect(accent.copy(alpha = 1f - i * 0.22f), Offset(left, h * 0.68f), Size(w * 0.22f, h * 0.22f), CornerRadius(h * 0.05f), style = stroke)
-                }
+                drawPath(shield, accent.copy(alpha = 0.14f))
+                drawPath(shield, accent, style = stroke)
+                drawLine(accent, Offset(w * 0.50f, h * 0.50f), Offset(w * 0.50f, h * 0.32f), strokeWidth = sw, cap = StrokeCap.Round)
+                drawLine(accent, Offset(w * 0.50f, h * 0.50f), Offset(w * 0.64f, h * 0.56f), strokeWidth = sw, cap = StrokeCap.Round)
             }
         }
     }

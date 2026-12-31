@@ -259,8 +259,12 @@ object LightspeedBotTrackpadOverlay {
         } ?: return
 
         if (isCursorActive && !isSuppressedByOverlayHost()) {
-            if (cursorCanvasView == null || cursorCanvasView?.isAttachedToWindow == false) {
-                cursorCanvasView?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+            if (cursorCanvasView == null || (!cursorCanvasView!!.isAttachedToWindow && cursorCanvasView!!.parent == null)) {
+                cursorCanvasView?.let {
+                    if (it.isAttachedToWindow || it.parent != null) {
+                        try { wm.removeView(it) } catch (_: Exception) {}
+                    }
+                }
                 val cursorView = CursorCanvasView(svc).apply {
                     visibility = View.VISIBLE
                 }
@@ -274,7 +278,9 @@ object LightspeedBotTrackpadOverlay {
             cursorCanvasView?.postInvalidateOnAnimation()
         } else {
             cursorCanvasView?.let { c ->
-                try { if (c.isAttachedToWindow) wm.removeView(c) } catch (_: Exception) {}
+                if (c.isAttachedToWindow || c.parent != null) {
+                    try { wm.removeView(c) } catch (_: Exception) {}
+                }
             }
             cursorCanvasView = null
         }
@@ -311,8 +317,12 @@ object LightspeedBotTrackpadOverlay {
 
         if (shouldShowLeft) {
             val existing = leftFlankView
-            if (existing == null || !existing.isAttachedToWindow) {
-                existing?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+            if (existing == null || (!existing.isAttachedToWindow && existing.parent == null)) {
+                existing?.let {
+                    if (it.isAttachedToWindow || it.parent != null) {
+                        try { wm.removeView(it) } catch (_: Exception) {}
+                    }
+                }
                 try {
                     val leftView = TrackpadFlankView(svc, isLeft = true)
                     wm.addView(leftView, leftView.createLayoutParams())
@@ -329,15 +339,21 @@ object LightspeedBotTrackpadOverlay {
                 v.cancelPendingTaps()
                 v.cancelLinger()
                 v.retractInternal()
-                try { if (v.isAttachedToWindow) wm.removeView(v) } catch (_: Exception) {}
+                if (v.isAttachedToWindow || v.parent != null) {
+                    try { wm.removeView(v) } catch (_: Exception) {}
+                }
             }
             leftFlankView = null
         }
 
         if (shouldShowRight) {
             val existing = rightFlankView
-            if (existing == null || !existing.isAttachedToWindow) {
-                existing?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+            if (existing == null || (!existing.isAttachedToWindow && existing.parent == null)) {
+                existing?.let {
+                    if (it.isAttachedToWindow || it.parent != null) {
+                        try { wm.removeView(it) } catch (_: Exception) {}
+                    }
+                }
                 try {
                     val rightView = TrackpadFlankView(svc, isLeft = false)
                     wm.addView(rightView, rightView.createLayoutParams())
@@ -354,7 +370,9 @@ object LightspeedBotTrackpadOverlay {
                 v.cancelPendingTaps()
                 v.cancelLinger()
                 v.retractInternal()
-                try { if (v.isAttachedToWindow) wm.removeView(v) } catch (_: Exception) {}
+                if (v.isAttachedToWindow || v.parent != null) {
+                    try { wm.removeView(v) } catch (_: Exception) {}
+                }
             }
             rightFlankView = null
         }

@@ -398,8 +398,29 @@ internal object SafSyncDomainWorkers {
             } catch (_: Exception) {
             }
         }
-        // Always sweep active notifications for any item already completed today (idempotent no-op if none active)
+        // Always sweep active notifications for any item already completed (including cross-midnight
+        // reminders where yesterday's notification was marked done after midnight, or deleted items)
         // so cross-device "Mark Done" reliably clears peer device notifications on unlock/pull.
+        val itemsById = result.items.associateBy { it.id }
+        try {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
+            val active = nm?.activeNotifications.orEmpty()
+            val zone = java.time.ZoneId.systemDefault()
+            for (sbn in active) {
+                val chId = sbn.notification?.channelId.orEmpty()
+                if (!chId.startsWith("search_hub_reminders")) continue
+                val itemId = sbn.tag?.takeIf { it.isNotBlank() } ?: continue
+                val item = itemsById[itemId]
+                val targetDateKey = sbn.notification?.extras?.getString(SearchReminderReceiver.EXTRA_TARGET_DATE)
+                val postDateKey = if (sbn.postTime > 0L) {
+                    java.time.Instant.ofEpochMilli(sbn.postTime).atZone(zone).toLocalDate().toString()
+                } else null
+                if (SafSyncMergeLogic.shouldDismissActiveNotification(item, targetDateKey, postDateKey, todayKey)) {
+                    nm?.cancel(itemId, sbn.id)
+                }
+            }
+        } catch (_: Exception) {
+        }
         for (completed in result.items) {
             if (completed.isDoneToday(todayKey)) {
                 try {

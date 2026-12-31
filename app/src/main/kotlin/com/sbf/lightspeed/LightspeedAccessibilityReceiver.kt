@@ -108,11 +108,10 @@ internal fun LightspeedAccessibilityService.registerSystemStateReceiver() {
                     val keyguardManager = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
                     val isLocked = keyguardManager?.isKeyguardLocked == true
                     if (!isLocked) {
-                        com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.setScreenInteractive(this@registerSystemStateReceiver, true)
+                        com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.onScreenUnlocked(this@registerSystemStateReceiver)
                     }
 
                     updateOverlaysVisibility(isLocked, null)
-                    ensureOverlaysAttached()
                     resyncOverlayMetrics()
                     com.sbf.lightspeed.system.LightspeedMediaManager.ensureSessionMonitorRegistered(this@registerSystemStateReceiver)
                     com.sbf.lightspeed.system.LightspeedNotificationListener.requestRebindIfNeeded(this@registerSystemStateReceiver)
@@ -137,7 +136,6 @@ internal fun LightspeedAccessibilityService.registerSystemStateReceiver() {
                     com.sbf.lightspeed.system.display.LightspeedEyeCareEngine.onScreenStateChanged(this@registerSystemStateReceiver, true)
 
                     updateOverlaysVisibility(isLocked, null)
-                    ensureOverlaysAttached()
                     resyncOverlayMetrics()
                     com.sbf.lightspeed.system.LightspeedMediaManager.ensureSessionMonitorRegistered(this@registerSystemStateReceiver)
                     com.sbf.lightspeed.system.LightspeedNotificationListener.requestRebindIfNeeded(this@registerSystemStateReceiver)

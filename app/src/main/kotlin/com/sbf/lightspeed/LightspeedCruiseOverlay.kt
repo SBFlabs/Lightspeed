@@ -314,6 +314,7 @@ class LightspeedCruiseOverlay @JvmOverloads constructor(
                 } else if ((value == CruiseLayer.CATEGORY || value == CruiseLayer.GRID || value == CruiseLayer.STICKY_PIN) && !categoryTipRotatedForSession) {
                     categoryTipRotatedForSession = true
                     categoryCruiseTipIndex = (categoryCruiseTipIndex + 1) % CATEGORY_CRUISE_TIP_COUNT
+                    com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.requestActionsPull(context)
                 } else if (value == CruiseLayer.FAVORITES_GEARS) {
                     gearSetTipIndex = (gearSetTipIndex + 1) % GEAR_SET_TIP_COUNT
                 }

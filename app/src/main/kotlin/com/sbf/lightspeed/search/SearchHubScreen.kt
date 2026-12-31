@@ -154,6 +154,14 @@ fun SearchHubScreen(
             minIntervalMs = com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.AUTO_PULL_INTERACTIVE_COOLDOWN_MS
         )
     }
+    LaunchedEffect(activeTab) {
+        if (activeTab == 1) {
+            com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.requestActionsPull(
+                context = context,
+                minIntervalMs = 5_000L
+            )
+        }
+    }
     LaunchedEffect(settingsRevision) {
         if (settingsRevision > 0) {
             agendaRefreshSignal++

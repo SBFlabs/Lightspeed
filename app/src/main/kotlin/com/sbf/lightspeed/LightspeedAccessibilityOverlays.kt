@@ -490,6 +490,10 @@ private fun applyNativeBackEdgeInsetScale(context: Context, isLeft: Boolean, res
 }
 
 internal fun LightspeedAccessibilityService.updateOverlaysVisibilityInternal(isLocked: Boolean? = null, currentPkg: String? = null) {
+    if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+        handler.post { updateOverlaysVisibilityInternal(isLocked, currentPkg) }
+        return
+    }
     val prefs = defaultPrefs()
 
     // 0. Master Flight Deck Standby Guard: If disarmed or in pass-through touch mode, dismantle all overlays instantly
@@ -499,7 +503,7 @@ internal fun LightspeedAccessibilityService.updateOverlaysVisibilityInternal(isL
         detachNotchOverlayNow()
         sensorTouchOverlayView?.let {
             if (!it.isScrubInProgress()) {
-                try { if (it.isAttachedToWindow) windowManager?.removeView(it) } catch (_: Exception) {}
+                it.safeRemoveFromWindowManager(windowManager, "disarm:topSensor")
                 sensorTouchOverlayView = null
             } else {
                 it.visibility = View.GONE
@@ -507,7 +511,7 @@ internal fun LightspeedAccessibilityService.updateOverlaysVisibilityInternal(isL
         }
         bottomSensorTouchOverlayView?.let {
             if (!it.isScrubInProgress()) {
-                try { if (it.isAttachedToWindow) windowManager?.removeView(it) } catch (_: Exception) {}
+                it.safeRemoveFromWindowManager(windowManager, "disarm:bottomSensor")
                 bottomSensorTouchOverlayView = null
             } else {
                 it.visibility = View.GONE
@@ -591,7 +595,7 @@ internal fun LightspeedAccessibilityService.updateOverlaysVisibilityInternal(isL
 
     val statusBarSuppressed = hideRailOnLock || isRefueling || isInfinixStandby || isDoze || isSuppressedByOrientation()
     if (shouldAttachStatusBarVisualOverlay(prefs, suppressed = statusBarSuppressed)) {
-        if (statusBarOverlayView == null || statusBarOverlayView?.isAttachedToWindow == false) {
+        if (!statusBarOverlayView.isAddedToWindowManager()) {
             setupStatusBarVisualOverlayOnly(prefs)
         }
         statusBarOverlayView?.visibility = if (statusBarSuppressed && statusBarOverlayView?.isHudActive() != true) View.GONE else View.VISIBLE
@@ -606,14 +610,14 @@ internal fun LightspeedAccessibilityService.updateOverlaysVisibilityInternal(isL
     if (topSensorHardSuppressed) {
         sensorTouchOverlayView?.let {
             if (!it.isScrubInProgress()) {
-                try { if (it.isAttachedToWindow) windowManager?.removeView(it) } catch (_: Exception) {}
+                it.safeRemoveFromWindowManager(windowManager, "topSensorHardSuppressed")
                 sensorTouchOverlayView = null
             } else {
                 it.visibility = View.GONE
             }
         }
     } else {
-        if (sensorTouchOverlayView == null || sensorTouchOverlayView?.isAttachedToWindow == false) {
+        if (!sensorTouchOverlayView.isAddedToWindowManager()) {
             setupSensorTouchOverlay(prefs)
         }
         sensorTouchOverlayView?.visibility = if (hideSensorWhileOverlayExpanded) View.GONE else View.VISIBLE
@@ -626,14 +630,14 @@ internal fun LightspeedAccessibilityService.updateOverlaysVisibilityInternal(isL
     if (bottomSensorHardSuppressed) {
         bottomSensorTouchOverlayView?.let {
             if (!it.isScrubInProgress()) {
-                try { if (it.isAttachedToWindow) windowManager?.removeView(it) } catch (_: Exception) {}
+                it.safeRemoveFromWindowManager(windowManager, "bottomSensorHardSuppressed")
                 bottomSensorTouchOverlayView = null
             } else {
                 it.visibility = View.GONE
             }
         }
     } else {
-        if (bottomSensorTouchOverlayView == null || bottomSensorTouchOverlayView?.isAttachedToWindow == false) {
+        if (!bottomSensorTouchOverlayView.isAddedToWindowManager()) {
             setupBottomSensorTouchOverlay(prefs)
         }
         bottomSensorTouchOverlayView?.visibility = if (hideSensorWhileOverlayExpanded) View.GONE else View.VISIBLE
@@ -752,20 +756,15 @@ internal fun LightspeedAccessibilityService.setupOrientationAnchor() {
 internal fun LightspeedAccessibilityService.updateForcedOrientationInternal(orientation: Int) {
     handler.post {
         if (orientation == ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
-            orientationAnchorView?.let { anchor ->
-                try {
-                    if (anchor.isAttachedToWindow) windowManager?.removeView(anchor)
-                } catch (e: Exception) {
-                    Log.w("LightspeedAccessibility", "Failed detaching idle orientation anchor", e)
-                }
-            }
+            orientationAnchorView?.safeRemoveFromWindowManager(windowManager, "orientationAnchor:detach")
             orientationAnchorView = null
             orientationAnchorParams = null
             return@post
         }
         val anchor = orientationAnchorView
         val params = orientationAnchorParams
-        if (anchor == null || params == null || !anchor.isAttachedToWindow) {
+        if (params == null || !anchor.isAddedToWindowManager()) {
+            anchor.safeRemoveFromWindowManager(windowManager, "orientationAnchor:stale")
             orientationAnchorView = null
             orientationAnchorParams = null
             setupOrientationAnchor()

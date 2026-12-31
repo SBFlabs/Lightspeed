@@ -13,6 +13,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.sbf.lightspeed.R
+import com.sbf.lightspeed.system.defaultPrefs
 import com.sbf.lightspeed.system.logSwallowed
 import com.sbf.lightspeed.system.lsString
 import kotlinx.coroutines.launch
@@ -42,7 +43,7 @@ class SearchReminderReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun dispatchReceiveAsync(context: Context, intent: Intent) {
+    private suspend fun dispatchReceiveAsync(context: Context, intent: Intent) {
         val action = intent.action
         if (action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_MY_PACKAGE_REPLACED) {
             rearmAll(context)
@@ -95,6 +96,11 @@ class SearchReminderReceiver : BroadcastReceiver() {
                     .setContentText(contentText)
                     .setOnlyAlertOnce(true)
                     .setAutoCancel(true)
+                    .addExtras(
+                        android.os.Bundle().apply {
+                            putString(EXTRA_TARGET_DATE, targetDateKey)
+                        }
+                    )
                 if (accentArgb != null) {
                     builder.setColor(accentArgb)
                 }
@@ -129,28 +135,46 @@ class SearchReminderReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun handleMarkDoneAction(context: Context, intent: Intent) {
+    private suspend fun handleMarkDoneAction(context: Context, intent: Intent) {
         val itemId = intent.getStringExtra(EXTRA_ITEM_ID).orEmpty()
         val isDaily = intent.getBooleanExtra(EXTRA_IS_DAILY, false)
         val dayPhase = HabitDayPhase.fromWire(intent.getStringExtra(EXTRA_DAY_PHASE))
         if (itemId.isBlank()) return
+        val appCtx = context.applicationContext ?: context
         val nowMs = System.currentTimeMillis()
         val targetDateKey = resolveMarkDoneDateKey(
             intentDateKey = intent.getStringExtra(EXTRA_TARGET_DATE),
             fallbackDate = java.time.LocalDate.now()
         )
-        val items = ActionItemStore.load(context)
+        val hadPriorDirty = appCtx.defaultPrefs().getBoolean(
+            com.sbf.lightspeed.system.LightspeedPreferences.KEY_SAF_SYNC_PENDING_DIRTY,
+            false
+        )
+        val items = ActionItemStore.load(appCtx)
         val (updated, changed) = markActionItemDone(items, itemId, targetDateKey, nowMs)
         if (changed) {
-            ActionItemStore.save(context, updated)
-        }
-        dismissNotification(context, itemId, isDaily, dayPhase)
-        if (changed) {
-            val appCtx = context.applicationContext ?: context
-            // Persist dirty flag synchronously before BroadcastReceiver exits so Screen Unlock
-            // guarantees cross-device sync even if Android Doze defers background execution.
+            // Save directly without spawning a competing 1500ms full-sync debounce; we await a fast
+            // Actions-only push inside goAsync() below before the BroadcastReceiver exits.
+            ActionItemStore.saveWithoutTombstoneDiff(appCtx, updated)
             com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.markPendingDirtySync(appCtx)
-            com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(appCtx, delayMs = 250L)
+        }
+        dismissNotification(appCtx, itemId, isDaily, dayPhase)
+        if (changed) {
+            val pushed = com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.pushActionsNow(
+                context = appCtx,
+                timeoutMs = 7_500L
+            )
+            if (pushed && !hadPriorDirty) {
+                com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.clearPendingDirtySync(appCtx)
+            } else if (!pushed) {
+                // Keep pending-dirty set so Screen Unlock / next open flushes it, plus schedule a retry
+                // in case the process remains alive after Doze or transient SAF provider contention.
+                com.sbf.lightspeed.system.sync.LightspeedSafSyncEngine.scheduleDebouncedSync(
+                    context = appCtx,
+                    delayMs = 2_000L,
+                    bypassOnEditGate = true
+                )
+            }
         }
     }
 
@@ -168,10 +192,12 @@ class SearchReminderReceiver : BroadcastReceiver() {
             anchorMonth = target.anchorMonth,
             anchorDayOfMonth = target.anchorDayOfMonth
         ) ?: return
+        // Advance local reminder timestamp without bumping updatedAt or triggering remote sync
+        // so peer devices' automatic alarm firing never overwrites a user's cross-device Mark Done.
         val updated = items.map {
-            if (it.id == itemId) it.copy(reminderAtMs = nextMs, updatedAt = nowMs) else it
+            if (it.id == itemId) it.copy(reminderAtMs = nextMs) else it
         }
-        ActionItemStore.save(context, updated)
+        ActionItemStore.saveWithoutTombstoneDiff(context, updated)
         schedule(
             context = context,
             itemId = target.id,

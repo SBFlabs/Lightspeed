@@ -264,6 +264,45 @@ class AirlockSessionEngineTest {
     }
 
     @Test
+    fun longGameSessionThenBriefScreenLockStaysWithinGraceOnUnlock() {
+        // User opens Brawl Stars and proceeds at t = 1m
+        engine.onProceed(brawl, 1 * min)
+
+        // Plays continuously for 12 minutes (> 10m grace) with zero intermediate window events,
+        // then locks the screen at t = 13m. Grace must be stamped at lock time (13m).
+        val stampedPkg = engine.onScreenLocked(nowMs = 13 * min)
+        assertEquals(brawl, stampedPkg)
+        assertEquals(13 * min, engine.getGraceTimestamp(brawl))
+
+        // Unlocks 2 minutes later (t = 15m, well within 10m grace from lock) -> must NOT fire Airlock
+        val briefUnlock = engine.evaluateAppEvent(
+            packageName = brawl,
+            className = "com.supercell.titan.GameApp",
+            isFullScreen = true,
+            isOverlayEvent = false,
+            isGated = true,
+            isInteractiveAndUnlocked = true,
+            nowMs = 15 * min,
+            gracePeriodMs = 10 * min
+        )
+        assertEquals(Decision.SKIP_WITHIN_GRACE, briefUnlock.decision)
+
+        // Locking again at t = 16m and unlocking 11 minutes later (t = 27m) -> MUST fire Airlock
+        engine.onScreenLocked(nowMs = 16 * min)
+        val afterGraceUnlock = engine.evaluateAppEvent(
+            packageName = brawl,
+            className = "com.supercell.titan.GameApp",
+            isFullScreen = true,
+            isOverlayEvent = false,
+            isGated = true,
+            isInteractiveAndUnlocked = true,
+            nowMs = 27 * min,
+            gracePeriodMs = 10 * min
+        )
+        assertEquals(Decision.SHOW, afterGraceUnlock.decision)
+    }
+
+    @Test
     fun genuineHomeExitAndReopenAfterGraceTriggersAirlock() {
         engine.onProceed(yt, 1 * min)
         engine.onSystemHomeOrRecentsPressed(clearSession = true, nowMs = 2 * min)

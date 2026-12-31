@@ -91,14 +91,19 @@ class AirlockSessionEngine {
     }
 
     /**
-     * Marks screen lock / keyguard active: ends any continuous authorized session
-     * and resets the active foreground app so unlocking after grace expires re-gates cleanly.
+     * Marks screen lock / keyguard active: stamps the exiting session's grace timestamp so
+     * unlocking within the user's configured grace period (e.g. locking briefly during a 10+ min
+     * game/video session) honors grace cleanly, while unlocking after grace expires re-gates.
+     * Returns the package whose grace timestamp was stamped (if any) so callers can persist it.
      */
-    fun onScreenLocked(nowMs: Long) {
+    fun onScreenLocked(nowMs: Long): String? {
+        val stampedPkg = activeAuthorizedSessionPkg
+        stampGraceBeforeEndingSession(nowMs)
         isNotificationShadeActive = false
         preShadeAuthorizedPkg = null
         activeAuthorizedSessionPkg = null
         activeForegroundApp = null
+        return stampedPkg
     }
 
     /**

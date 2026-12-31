@@ -96,20 +96,20 @@
     <string name="wn_offline_free_tagline" formatted="false">Sin Conexión · Cero Telemetría · Gratis para Siempre</string>
     <string name="wn_dont_show_again">No volver a mostrar esto</string>
     <string name="wn_mission_unlocked">Gracias por desbloquear Lightspeed ∞: ayudas a mantener Lightspeed gratuito, sin conexión y con código disponible en GitHub.</string>
-    <string name="wn_mission_locked">Lightspeed ∞ (US$ 5 pago único en Buy Me a Coffee · Google Pay) desbloquea todos los temas exclusivos, Sincronización en Vivo y conjuntos ilimitados de Cockpit. Toca aquí para ver beneficios o ingresar una clave.</string>
+    <string name="wn_mission_locked">Lightspeed ∞ (US$ 3 pago único en Buy Me a Coffee · Google Pay) desbloquea todos los temas exclusivos, Sincronización en Vivo y conjuntos ilimitados de Cockpit. Toca aquí para ver beneficios o ingresar una clave.</string>
     <string name="wn_badge_new">NUEVO</string>
     <string name="wn_badge_polished">PULIDO</string>
     <string name="wn_badge_fixed">CORREGIDO</string>
     <string name="wn_badge_hood">INTERNO</string>
-    <string name="wn_hl_t1">Controles HUD, Airlock y Sincronía en 1 Toque</string>
-    <string name="wn_hl_b1">Añadimos Centrar X, efectos de propulsión y ocultar asas en Telemetry HUD, temas Infinity Event Horizon y Monolith para Airlock, botón animado de sincronía rápida en la tarjeta plegada y brillo guía tras activar el núcleo.</string>
-    <string name="wn_hl_t2">Guías de Gestos, Paisaje y Diseño</string>
-    <string name="wn_hl_b2">Ampliamos los gestos de borde con Animaciones Guía espejadas izquierda/derecha, compactamos Central Command en pantallas horizontales cortas, renovamos la Guía y Novedades, ajustamos Gear Set 1 y diferenciamos iconos de Batería y Watchdog.</string>
-    <string name="wn_hl_t3">Airlock, Notch, HUD y Propulsores</string>
-    <string name="wn_hl_b3">Corregimos el disparo de Astrogation Airlock al cerrar notificaciones, el alcance del Sensor Superior bajo notches de gota, la estabilidad y ancho fijo del Telemetry HUD en vídeo y los propulsores en pantallas de Hz adaptativos.</string>
-    <string name="wn_hl_t4">Caché 120Hz, Refactor e Idiomas</string>
-    <string name="wn_hl_b4">Eliminamos lecturas por fotograma en Telemetry HUD, mantuvimos todos los módulos bajo 1.000 líneas, corregimos saltos de botones en ES/PT/RU/AR y añadimos atribución Apache 2.0 de AndroidHiddenApiBypass.</string>
-    <string name="wn_hl_footnote">Nota: Central Command funciona como una única ventana flotante que transforma subpantallas en su lugar para mantener visibles toasts, capturas largas y vistas previas sin ventanas apiladas (el vídeo puede pasar a PiP en algunos equipos; Category Cruise, Cockpit, Search Hub y Decks siguen sin PiP). Acciones de Search Hub volvió a su vista dividida de Hábitos y Recordatorios.</string>
+    <string name="wn_hl_t1">Fuga de ventanas superpuestas corregida</string>
+    <string name="wn_hl_b1">Corregimos una fuga presente desde v1.6.2 que apilaba superficies invisibles del Deflector Izquierdo y el Borde Superior al desbloquear o rotar, ralentizando el teléfono con el tiempo.</string>
+    <string name="wn_hl_t2">Fondo de borde a borde en Material 3</string>
+    <string name="wn_hl_b2">Unificamos el atenuado del fondo de Central Command en Material 3 y desenfoque por captura para cubrir suavemente tanto la barra de estado como la de navegación por gestos.</string>
+    <string name="wn_hl_t3">Marcar listo y sincronización en vivo</string>
+    <string name="wn_hl_b3">Tocar Marcar listo en un recordatorio ahora sincroniza al instante para que la misma notificación se limpie en tus otros dispositivos al desbloquear, abrir Category Cruise o revisar Acciones, incluso recordatorios pendientes de antes de medianoche.</string>
+    <string name="wn_hl_t4">Gracia al bloquear Airlock y controles</string>
+    <string name="wn_hl_b4">Bloquear brevemente tras una sesión larga de juego o vídeo en Astrogation Airlock ahora respeta el tiempo de gracia completo al desbloquear, respaldado por pruebas automáticas de compilación.</string>
+    <string name="wn_hl_footnote">Nota de comunidad: instalar compilaciones de prueba a menudo reiniciaba el servicio y ocultó el apilado de capas hasta que un usuario lo reportó. Gracias — tus comentarios por GitHub, reportes privados de seguridad, correo, Reddit o XDA siempre son bienvenidos.</string>
     <string name="wn_supporter_title_unlocked">💙 Gracias, Fundador de Lightspeed ∞</string>
     <string name="wn_supporter_title_locked">💙 Apoya el Desarrollo Independiente</string>
     <string name="wn_supporter_body_unlocked" formatted="false">Gracias por respaldar el desarrollo independiente y sin conexión para Android. Tu apoyo mantiene el núcleo de Lightspeed gratis, sin anuncios y con código disponible en GitHub.\n\nDar una estrella al repositorio en GitHub ayuda igual a que otros descubran Lightspeed.</string>
@@ -152,7 +152,7 @@
     <string name="core_restore_dialog_confirm">Elegir Archivo de Copia</string>
     <string name="core_cancel">Cancelar</string>
     <string name="inf_subtitle_unlocked">Deck de Vuelo Desbloqueado • Fundador de por Vida</string>
-    <string name="inf_subtitle_locked">Licencia Fundador única (US$ 5) · Toca cualquier ventaja abajo</string>
+    <string name="inf_subtitle_locked">Licencia Fundador única (US$ 3) · Toca cualquier ventaja abajo</string>
     <string name="inf_context_pill">Desbloquea %1$s + todas las ventajas para siempre</string>
     <string name="inf_perk_themes_title">Todos los Temas Infinity y Conjuntos Ilimitados</string>
     <string name="inf_perk_themes_sub">Central Command, Cockpit Hangar, Trackpad y Cursores, y Astrogation Airlock</string>
@@ -161,14 +161,14 @@
     <string name="inf_perk_trackpad_title">12 Cursores y Estilos del Trackpad</string>
     <string name="inf_perk_trackpad_sub">7 cursores tácticos + 5 chasis esculpidos</string>
     <string name="inf_perk_craft_title">Apoya el Desarrollo Offline Independiente</string>
-    <string name="inf_perk_craft_sub" formatted="false">Mantén Lightspeed offline, sin anuncios y en evolución con una Licencia de Fundador de US$ 5 pago único.</string>
+    <string name="inf_perk_craft_sub" formatted="false">Mantén Lightspeed offline, sin anuncios y en evolución con una Licencia de Fundador de US$ 3 pago único.</string>
     <string name="inf_btn_rocket_fuel">Invítame una Lata de Combustible</string>
     <string name="inf_founder_extra_support">¿Quieres impulsar aún más el desarrollo? Un café extra o apoyo mensual ayuda a seguir lanzando mejoras.</string>
     <string name="inf_key_active">✓ CLAVE ACTIVA: %1$s</string>
     <string name="inf_cd_hide_key">Ocultar clave</string>
     <string name="inf_cd_reveal_key">Mostrar clave</string>
     <string name="inf_close_deck">Cerrar Deck</string>
-    <string name="inf_get_btn">Obtener Clave Fundador — US$ 5</string>
+    <string name="inf_get_btn">Obtener Clave Fundador — US$ 3</string>
     <string name="inf_get_btn_sub">Tarjetas y Google Pay · Clave Instantánea</string>
     <string name="inf_google_play_note">No requiere cuenta de Buy Me a Coffee (Tarjetas y Google Pay). Tu clave LSINF aparece al instante tras pagar e incluye un código gratis de Google Play cuando se lance.</string>
     <string name="inf_have_key_toggle_closed">¿Ya tienes una clave? Ingresar clave de activación ▾</string>
@@ -181,9 +181,9 @@
     <string name="inf_err_invalid">Clave Infinity inválida. Verifica el código.</string>
     <string name="inf_authorize_key">Autorizar Clave</string>
     <string name="inf_preview_title">★ Vista previa: %1$s</string>
-    <string name="inf_preview_sub">La Licencia Fundador (US$ 5 pago único) desbloquea todos los temas Infinity, conjuntos ∞ y estilos.</string>
+    <string name="inf_preview_sub">La Licencia Fundador (US$ 3 pago único) desbloquea todos los temas Infinity, conjuntos ∞ y estilos.</string>
     <string name="inf_preview_revert">Revertir</string>
-    <string name="inf_btn_get_key_short">Clave ($5)</string>
+    <string name="inf_btn_get_key_short">Clave ($3)</string>
     <string name="inf_btn_enter_key_short">Ingresar Clave</string>
     <string name="wn_btn_enter_key">Ingresar Clave</string>
     <string name="gb_readme_title">Guía Principal (GitHub README)</string>
@@ -282,7 +282,7 @@
     <string name="ck_browse_13_themes">◈ VER 13 TEMAS (DECK DE VUELO) ▸</string>
     <string name="ck_preview_bar_hdr">★ VISTA PREVIA: %1$s</string>
     <string name="ck_preview_exit">✕ SALIR</string>
-    <string name="ck_preview_get_key">★ OBTENER CLAVE (US$ 5 · GOOGLE PAY)</string>
+    <string name="ck_preview_get_key">★ OBTENER CLAVE (US$ 3 · GOOGLE PAY)</string>
     <string name="ck_preview_enter_key">CLAVE</string>
     <string name="ck_gear_tip_1_left">Tira a la derecha para cambiar · izquierda cancela</string>
     <string name="ck_gear_tip_1_right">Tira a la izquierda para cambiar · derecha cancela</string>
@@ -1352,11 +1352,11 @@
     <string name="about_btn_lang">Error de idioma</string>
     <string name="about_hint_browser">Abre una página prellenada en tu navegador. Nada se envía hasta que lo confirmes allí.</string>
     <string name="about_gpay_note">Buy Me a Coffee (Lightspeed ∞) admite Google Pay.</string>
-    <string name="about_founder_title_locked">Licencia Fundador Lightspeed ∞ (US$ 5)</string>
+    <string name="about_founder_title_locked">Licencia Fundador Lightspeed ∞ (US$ 3)</string>
     <string name="about_founder_sub_locked">Desbloqueo único sin conexión para 10 temas de cristal, conjuntos ∞, formas esculpidas y estilos de trackpad. Tarjetas y Google Pay · Clave al instante.</string>
     <string name="inf_pricing_note" formatted="false">Incluye código gratis de Google Play si se lanza allí. Propinas o apoyo mensual en Buy Me a Coffee mantienen vivas las actualizaciones.</string>
-    <string name="about_founder_pricing_note" formatted="false">US$ 5 pago único vitalicio · Sin suscripciones. Los primeros Fundadores conservan acceso de por vida.</string>
-    <string name="wn_supporter_pricing_note" formatted="false">Licencia vitalicia única de US$ 5 sin suscripciones — y todos los primeros Fundadores conservan acceso de por vida para siempre.</string>
+    <string name="about_founder_pricing_note" formatted="false">US$ 3 pago único vitalicio · Sin suscripciones. Los primeros Fundadores conservan acceso de por vida.</string>
+    <string name="wn_supporter_pricing_note" formatted="false">Licencia vitalicia única de US$ 3 sin suscripciones — y todos los primeros Fundadores conservan acceso de por vida para siempre.</string>
     <string name="about_founder_title_unlocked">★ Fundador Lightspeed ∞ Activo</string>
     <string name="about_founder_sub_unlocked">Gracias por apoyar el desarrollo independiente y sin conexión. Toca para ver tu clave.</string>
     <string name="about_no_browser">No se encontró navegador; enlace copiado</string>
@@ -1399,7 +1399,7 @@
     <string name="fc_browse_13_themes">Ver 13 Temas ▸</string>
     <string name="fc_inf_footer_locked">Lightspeed ∞</string>
     <string name="fc_inf_footer_unlocked">★ Fundador</string>
-    <string name="fc_inf_upgrade_gold">DESBLOQUEAR LIGHTSPEED ∞ · US$ 5</string>
+    <string name="fc_inf_upgrade_gold">DESBLOQUEAR LIGHTSPEED ∞ · US$ 3</string>
     <string name="fc_inf_perks_short">Todos los Temas + ∞ ▸</string>
     <string name="wd_sec_hdr">INMUNIDAD DEL SISTEMA Y VIGILANTES</string>
     <string name="wd_fortified">FORTIFICADO</string>
@@ -2635,9 +2635,9 @@ Escribe tu nota…</string>
     <string name="inf_perk_sync_title">Sincronización en vivo y copia automática (SAF)</string>
     <string name="inf_perk_sync_sub">Copia automática continua en 1 teléfono o sincronización entre dispositivos (local, nube y WebDAV)</string>
     <string name="fc_inf_footer_trial">∞ Prueba · %1$dd</string>
-    <string name="fc_inf_trial_upgrade" formatted="false">∞ PRUEBA · QUEDAN %1$dD — CLAVE $5</string>
+    <string name="fc_inf_trial_upgrade" formatted="false">∞ PRUEBA · QUEDAN %1$dD — CLAVE $3</string>
     <string name="inf_trial_ended_title">Finalizó la prueba Infinity de 7 días</string>
-    <string name="inf_trial_ended_body" formatted="false">Tus gestos principales, lanzadores y 3 temas siguen siendo gratis para siempre. Tus archivos SAF, temas personalizados y Gear Sets extra siguen guardados de forma segura en tu dispositivo — desbloquea tu clave de fundador de pago único ($5) cuando quieras.</string>
+    <string name="inf_trial_ended_body" formatted="false">Tus gestos principales, lanzadores y 3 temas siguen siendo gratis para siempre. Tus archivos SAF, temas personalizados y Gear Sets extra siguen guardados de forma segura en tu dispositivo — desbloquea tu clave de fundador de pago único ($3) cuando quieras.</string>
     <string name="inf_trial_continue_free">Seguir gratis</string>
     <string name="sdeck_preset_cinema">Cine</string>
     <string name="sdeck_preset_podcast">Voz</string>

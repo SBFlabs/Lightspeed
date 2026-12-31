@@ -1,0 +1,7 @@
+🚒 v1.6.4 — Surface Containment Hotfix
+
+• Fixed: Resolved a v1.6.2+ overlay lifecycle leak where invisible Left Deflector, Top/Bottom Sensor Area, Status Bar, Notch, and Trackpad surfaces stacked up across unlocks and rotations, slowing phones down over time.
+• Fixed: Material 3 and screenshot-blur Central Command themes now dim the status bar and gesture navigation bar edge to edge.
+• Fixed: Astrogation Airlock now starts your grace window when you lock the screen after a long game or video session instead of from original app launch time.
+• Fixed: Tapping Mark Done on a reminder now syncs right away so the same notification clears on your other devices when you unlock, open Category Cruise, or check Actions — including overdue reminders from before midnight.
+• Under the Hood: Added automated build-time regression checks covering overlay attachment lifecycle and Material 3 edge-to-edge backdrop dimming.

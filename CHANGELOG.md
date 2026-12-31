@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.4] - 2026-12-31 — 🚒 Surface Containment Hotfix
+
+### 🐛 What's Fixed
+- **Stacked Overlay Surface Leak Extinguished:** Fixed a v1.6.2+ overlay lifecycle leak where invisible Left Deflector, Top/Bottom Sensor Area, Status Bar HUD, Notch Capsule, Orientation Anchor, and Trackpad flank surfaces could skip removal before the first display frame and stack up across unlocks and rotations, gradually slowing devices down over time.
+- **Material 3 Edge-to-Edge Backdrop:** Unified Central Command backdrop dimming across Material 3, screenshot-blur, and native-blur themes so the dimmed backdrop covers both the status bar and gesture navigation bar cleanly on Android 15, 16, and 17.
+- **Astrogation Airlock Lock-Screen Grace:** Locking the screen after a long uninterrupted session (such as fullscreen games) now starts your configured grace period from lock time rather than original app launch time.
+- **Cross-Device Reminder Mark Done & Live Sync Reliability:** Tapping **Mark Done** on a reminder notification now syncs right away (with offline/doze fallback), peer recurring alarms no longer overwrite completions, and the same notification clears automatically on your other devices when you unlock, open Category Cruise, or check Search Hub's Actions tab — including overdue reminders from before midnight.
+
+### 🛠️ Under the Hood
+- **Permanent Automated Regression Guards & Unit Coverage:** Added build-time regression checks blocking unguarded overlay removal/recreation and Material 3 backdrop clipping, alongside JVM unit tests for lock-screen Airlock grace, sync pass coalescing, and cross-midnight reminder dismissal.
+- **Community Note:** Frequent test builds reset the service on our own devices and masked the stacked-surface leak until a community member reported it. Honest, timely bug reports — via GitHub public issues, private GitHub Security Advisories, email, Reddit, or XDA — are always welcome and appreciated.
+
+
 ## [1.6.3] - 2026-12-30 — ⚡ Telemetry Calibration & Airlock Seal
 
 ### ✨ What's New
